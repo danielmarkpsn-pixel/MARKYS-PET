@@ -42,6 +42,7 @@ func run() -> void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://markys_test_ui.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
 	await process_frame
 	verify(ui.screen=="select","fresh launch opens egg selection")
@@ -49,14 +50,23 @@ func run() -> void:
 		ui.selected=idx
 		ui.redraw()
 		await process_frame
-	ui.screen="hatch"
-	ui.cracks=0
-	ui.redraw()
+	ui.start_incubation()
 	ui.hatch()
 	ui.hatch()
 	ui.hatch()
+	verify(ui.screen=="hatch","tapping does not skip incubation")
+	ui.app_active=false
+	var prior:float=ui.incubation_elapsed
+	ui.advance_incubation(180)
+	verify(ui.screen=="hatch" and ui.incubation_elapsed==prior,"incubation pauses when backgrounded")
+	ui.app_active=true
+	ui.advance_incubation(90)
+	verify(ui.screen=="hatch" and ui.incubation_elapsed>=90,"incubation progresses only in foreground")
+	ui.save_incubation()
+	verify(FileAccess.file_exists(ui.incubation_path()),"incubation progress persists")
+	ui.advance_incubation(90)
 	await process_frame
-	verify(ui.screen=="name","three taps hatch egg")
+	verify(ui.screen=="name","three minute incubation finishes")
 	ui.name_field.text="Nimbus"
 	ui.adopt()
 	await process_frame

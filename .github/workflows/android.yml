@@ -1,4 +1,4 @@
-name: MARKYS PET Android
+name: Encantics Android
 
 on:
   workflow_dispatch:
@@ -58,6 +58,7 @@ jobs:
           mkdir -p build
           touch build/.gdignore
           godot --headless --path . --script res://tests/test_pet.gd | tee build/test-results.txt
+          godot --headless --path . --script res://tests/test_world.gd --fixed-fps 60 | tee -a build/test-results.txt
 
       - name: Capturas para inspeção visual
         continue-on-error: true
@@ -65,6 +66,15 @@ jobs:
         run: |
           if command -v xvfb-run >/dev/null; then
             xvfb-run -a timeout 45 godot --path . --script res://tests/preview.gd
+          fi
+
+      - name: Gravar demonstração da jogabilidade
+        continue-on-error: true
+        shell: bash
+        run: |
+          if command -v xvfb-run >/dev/null && command -v ffmpeg >/dev/null; then
+            xvfb-run -a timeout 100 godot --path . --resolution 480x900 --fixed-fps 30 --write-movie "$PWD/build/encantics-demo.avi" --script res://tests/demo.gd
+            ffmpeg -y -i build/encantics-demo.avi -vf "scale=480:900:flags=lanczos" -c:v libx264 -crf 23 -pix_fmt yuv420p -movflags +faststart -an build/encantics-demo.mp4
           fi
 
       - name: Configurar Android SDK e templates
@@ -116,19 +126,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/MARKYS-PET-v0.2-debug.apk"
-          test -s build/MARKYS-PET-v0.2-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/MARKYS-PET-v0.2-debug.apk
-          (cd build && sha256sum MARKYS-PET-v0.2-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.3-debug.apk"
+          test -s build/Encantics-v0.3-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.3-debug.apk
+          (cd build && sha256sum Encantics-v0.3-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: MARKYS-PET-v0.2-ANDROID
+          name: ENCANTICS-v0.3-ANDROID
           path: |
-            build/MARKYS-PET-v0.2-debug.apk
+            build/Encantics-v0.3-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png
+            build/encantics-demo.mp4
           if-no-files-found: error
           retention-days: 14

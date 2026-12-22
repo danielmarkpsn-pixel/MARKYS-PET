@@ -1,0 +1,125 @@
+extends SceneTree
+
+const Scene = preload("res://main.tscn")
+var failures := 0
+
+func verify(ok: bool, description: String) -> void:
+	if ok: print("PASS: "+description)
+	else:
+		failures+=1
+		printerr("FAIL: "+description)
+
+func frames(count: int) -> void:
+	for i in range(count):
+		await physics_frame
+	await process_frame
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func run() -> void:
+	var ui=Scene.instantiate()
+	ui.pet.save_path="user://encantics_physics_test.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
+	root.add_child(ui)
+	ui.pet.start(0,"Draco",ui.now())
+	ui.screen="house"
+	ui.room=0
+	ui.redraw()
+	await frames(4)
+	var w=ui.art.world
+	verify(w.actor is CharacterBody2D and w.prop is RigidBody2D,"real Godot physics bodies")
+	verify(ui.art.walk_regions.size()==12 and ui.art.sleep_regions.size()==6,"all walking and sleep frames loaded")
+	var x:float=w.actor.position.x
+	w.walk_to(346)
+	await frames(80)
+	verify(w.actor.position.x>x+70 and w.actor.position.x<=365,"draco walks to touch destination")
+	var floor_y:float=w.actor.position.y
+	w.jump()
+	await frames(9)
+	verify(w.actor.position.y<floor_y-25,"jump rises against gravity")
+	await frames(75)
+	verify(absf(w.actor.position.y-w.FLOOR_Y)<3,"jump lands on physical floor")
+	var foot:Vector2=w.actor.position
+	w.pointer_down(foot-Vector2(0,83))
+	w.pointer_move(Vector2(210,100))
+	verify(w.drag=="pet" and w.actor.position.y<250,"drag lifts draco")
+	w.pointer_up(Vector2(210,100))
+	await frames(70)
+	verify(absf(w.actor.position.y-w.FLOOR_Y)<4,"released draco falls and lands")
+	ui.pet.needs[2]=20
+	ui.toggle_sleep()
+	await frames(200)
+	verify(w.resting and w.rest_progress>.9,"walk to bed and settle into sleeping pose")
+	var energy:float=ui.pet.needs[2]
+	await frames(80)
+	verify(ui.pet.needs[2]>energy+.3,"sleep restores energy over elapsed foreground time")
+	ui.toggle_sleep()
+	ui.room=1
+	ui.redraw()
+	await frames(3)
+	w=ui.art.world
+	ui.pet.needs[0]=42
+	var coins:int=ui.pet.coins
+	var mouth:Vector2=w.visual_feet()-Vector2(0,110)
+	w.pointer_down(w.prop.position)
+	w.pointer_move(mouth)
+	w.pointer_up(mouth)
+	verify(ui.pet.needs[0]>63 and ui.pet.coins==coins-5,"drag food to mouth actually feeds")
+	w.pointer_down(w.prop.position)
+	w.pointer_move(Vector2(380,180))
+	w.pointer_up(Vector2(380,180))
+	await frames(100)
+	verify(not w.prop.freeze and w.prop.position.y>265,"missed food drop falls under physics")
+	ui.room=2
+	ui.pet.needs[1]=40
+	ui.redraw()
+	await frames(3)
+	w=ui.art.world
+	var center:Vector2=w.visual_feet()-Vector2(0,90)
+	w.pointer_down(w.prop.position)
+	for i in range(8):
+		if not w.pressed: break
+		w.pointer_move(center+Vector2(-45 if i%2==0 else 45,0))
+	verify(ui.pet.needs[1]>71 and ui.art.hygiene>71,"soap rub cleans and updates visible dirt")
+	ui.room=3
+	ui.redraw()
+	await frames(4)
+	w=ui.art.world
+	# Drop a ball from height and sample the velocity sign at ground impact.
+	w.prop.freeze=false
+	w.prop.position=Vector2(305,110)
+	w.prop.linear_velocity=Vector2(75,0)
+	var fell:=false
+	var bounced:=false
+	for i in range(90):
+		await physics_frame
+		if w.prop.position.y>210: fell=true
+		if fell and w.prop.linear_velocity.y < -20: bounced=true
+	verify(fell and bounced and w.prop.position.y<=w.FLOOR_Y,"ball falls, contacts floor and bounces")
+	w.prop.freeze=true
+	w.prop.position=Vector2(350,250)
+	w.pointer_down(w.prop.position)
+	w.pointer_move(Vector2(285,200))
+	w.pointer_up(Vector2(285,200))
+	verify(w.chase_left>0 and not w.prop.freeze,"throw starts draco pursuit")
+	ui.pet.needs[3]=40
+	ui.pet.needs[2]=70
+	ui.pet.needs[1]=80
+	ui.pet.needs[0]=80
+	w.prop.freeze=false
+	w.prop.position=w.actor.position+Vector2(32,-18)
+	w.prop.linear_velocity=Vector2.ZERO
+	w.kick_cooldown=0
+	w.chase_left=2
+	await frames(4)
+	verify(ui.pet.needs[3]>40 and ui.pet.needs[2]<70 and ui.pet.needs[1]<80 and ui.pet.needs[0]<80,"real ball contact increases fun and consumes energy, hunger, hygiene")
+	verify(ui.pet.save(),"updated draco state persists")
+	var save_path:String=ui.pet.save_path
+	root.remove_child(ui)
+	ui.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	print("PHYSICS TESTS: %d failures" % failures)
+	quit(1 if failures else 0)

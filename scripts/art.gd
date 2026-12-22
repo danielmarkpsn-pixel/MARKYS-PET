@@ -14,6 +14,7 @@ var reaction_until := 0.0
 var reaction_start := 0.0
 var effect := ""
 var reveal_until := 0.0
+var warm_until := 0.0
 var mood := "happy"
 var atlas: Texture2D
 var pet_atlas: Texture2D
@@ -35,6 +36,19 @@ const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const ATLAS_PATH := "res://assets/rooms.webp"
 const PET_ATLAS_PATH := "res://assets/pets.webp"
 const EGG_ATLAS_PATH := "res://assets/eggs.webp"
+const WorldScript=preload("res://scripts/pet_world.gd")
+const WALK_ATLAS_PATH := "res://assets/walk.webp"
+const SLEEP_ATLAS_PATH := "res://assets/sleep.webp"
+static var walk_atlas: Texture2D
+static var walk_regions: Array[Rect2]=[]
+static var sleep_atlas: Texture2D
+static var sleep_regions: Array[Rect2]=[]
+var world
+var hunger := 80.0
+var hygiene := 85.0
+var energy := 85.0
+var health := 100.0
+var magic_power := 40.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,15 +75,51 @@ func _ready() -> void:
 				if region.size.x<2 or region.size.y<2: region=Rect2i(Vector2i.ZERO,tile)
 				egg_regions.append(Rect2(cell.position+region.position,region.size))
 		egg_atlas=cached_eggs
+	if ResourceLoader.exists(WALK_ATLAS_PATH) and walk_atlas==null:
+		walk_atlas=load(WALK_ATLAS_PATH)
+		walk_regions=split_atlas(walk_atlas,3,4)
+	if ResourceLoader.exists(SLEEP_ATLAS_PATH) and sleep_atlas==null:
+		sleep_atlas=load(SLEEP_ATLAS_PATH)
+		sleep_regions=split_atlas(sleep_atlas,3,2)
 	for i in range(48):
 		var angle:=TAU*i/48.0
 		circle_points.append(Vector2(cos(angle),sin(angle)))
+
+func split_atlas(tex: Texture2D, cols: int, rows: int) -> Array[Rect2]:
+	var regions: Array[Rect2]=[]
+	var img:=tex.get_image()
+	var tile:=Vector2i(img.get_width()/cols,img.get_height()/rows)
+	for i in range(cols*rows):
+		var cell:=Rect2i(Vector2i(i%cols,i/cols)*tile,tile)
+		var region:=img.get_region(cell).get_used_rect()
+		if region.size.x<2 or region.size.y<2: region=Rect2i(Vector2i.ZERO,tile)
+		regions.append(Rect2(cell.position+region.position,region.size))
+	return regions
+
+func enable_world() -> void:
+	if is_instance_valid(world): return
+	world=WorldScript.new()
+	world.room=room
+	world.scale=size/Vector2(440,400)
+	add_child(world)
+	mouse_filter=Control.MOUSE_FILTER_STOP
+
+func _gui_input(event: InputEvent) -> void:
+	if not is_instance_valid(world): return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		var p:Vector2=event.position/(size/Vector2(440,400))
+		if event.pressed: world.pointer_down(p)
+		else: world.pointer_up(p)
+		accept_event()
+	elif event is InputEventMouseMotion and world.pressed:
+		world.pointer_move(event.position/(size/Vector2(440,400)))
+		accept_event()
 
 func _process(delta: float) -> void:
 	t += delta
 	breath = sin(t*2.8)*0.025
 	redraw_time += delta
-	if redraw_time >= 1.0/30.0:
+	if redraw_time >= (1.0/60.0 if is_instance_valid(world) else 1.0/30.0):
 		redraw_time=0.0
 		queue_redraw()
 
@@ -149,9 +199,11 @@ func effects() -> void:
 	var fade:=1.0-progress
 	var color:=Color(DATA.SPECIES[species].light)
 	color.a=fade
+	var center:=Vector2(220,232)
+	if is_instance_valid(world): center=world.visual_feet()-Vector2(0,95)
 	for i in range(12):
 		var a:=i*TAU/12+t*.9
-		var p:=Vector2(220+cos(a)*(66+progress*105),232+sin(a)*(58+progress*68)-progress*34)
+		var p:=center+Vector2(cos(a)*(66+progress*105),sin(a)*(58+progress*68)-progress*34)
 		var r:=maxf(2,7+sin(i+t*7)*3)
 		match effect:
 			"bath":
@@ -167,7 +219,7 @@ func effects() -> void:
 			"magic": sigil(p,r+3,color)
 			_: star(p,r,color)
 	if effect=="food" and progress<.52:
-		var p:=Vector2(218,235)-Vector2(0,30*(1-progress))
+		var p:=center-Vector2(2,30*(1-progress))
 		oval(p,Vector2(18,15),Color("#e98a66"),Color("#80494a"),2)
 		oval(p+Vector2(-5,-6),Vector2(5,4),Color("#ffd49f"))
 		line(p-Vector2(0,15),p-Vector2(-5,22),Color("#4c815b"),3)
@@ -209,6 +261,11 @@ func _draw() -> void:
 		for i in range(5):
 			oval(Vector2(0,87),Vector2(68-i*8,14-i*1.6),Color(.26,.16,.17,.08))
 		egg(Vector2(0,-9),1.48,true)
+		if warm_until>t:
+			for i in range(12):
+				var a:=TAU*i/12+t*2.7
+				var p:=Vector2(cos(a)*97,sin(a)*105)
+				star(p,maxf(3,8*(warm_until-t)/1.2),Color("#fff0bc"),5)
 		draw_set_transform(Vector2.ZERO,0,sc)
 	else:
 		var bob := sin(t*2.6)*3.0
@@ -223,10 +280,38 @@ func _draw() -> void:
 			spin=.09
 			squash=Vector2(1.05,.91+breath)
 		var scale_factor := 1.03 + stage * 0.085
-		draw_set_transform(Vector2(220,237+bob)*sc,spin,sc*scale_factor*squash)
+		var anchor:=Vector2(220,237+bob)
+		var direction:=1.0
+		if is_instance_valid(world):
+			var feet:Vector2=world.visual_feet()
+			# The shadow belongs to the ground, not the jumping or held sprite.
+			var altitude:=maxf(0,WorldScript.FLOOR_Y-world.actor.position.y)
+			var shadow_y:=feet.y if world.resting and room==0 else WorldScript.FLOOR_Y
+			var shadow_alpha:=clampf(1-altitude/250,.17,1)
+			for i in range(5):
+				oval(Vector2(feet.x,shadow_y),Vector2((60-i*8)*shadow_alpha,13-i*1.5),Color(.04,.10,.13,.073*shadow_alpha))
+			scale_factor*=world.visual_scale()
+			direction=world.facing
+			if world.moving:
+				bob=sin(world.gait*PI)*2.8
+				spin=sin(world.gait*PI)*.018
+				squash=Vector2(1.0,1.0+sin(world.gait*PI)*.018)
+			elif world.is_airborne():
+				bob=0
+				spin=clampf(world.actor.velocity.x/1500,-.13,.13)
+				squash=Vector2(.97,1.04)
+			elif world.resting:
+				bob=0
+				spin=0
+				squash=Vector2(1.0,1.0+breath*.8)
+			squash.x*=lerpf(.87,1.08,clampf(hunger/100.0,0,1))
+			anchor=feet-Vector2(0,91*scale_factor*squash.y)+Vector2(0,bob*.3)
+		draw_set_transform(anchor*sc,spin,sc*scale_factor*squash*Vector2(direction,1))
 		if pet_atlas!=null and pet_regions.size()==6: sprite_pet()
 		else: creature()
 		draw_set_transform(Vector2.ZERO,0,sc)
+	if mode=="pet" and is_instance_valid(world):
+		draw_prop(sc)
 	if mode == "pet" and reaction_until > t:
 		effects()
 		rounded(Rect2(61,11,318,40),Color("#162c369e"),Color("#ffe4b6a0"),16)
@@ -240,33 +325,108 @@ func _draw() -> void:
 		draw_rect(Rect2(0,0,440,400),Color(1,.94,.75,pow(1-u,4)*.83))
 
 func sprite_pet() -> void:
-	# Trim transparent margins, preserve aspect ratio and ground the baby on the rug.
+	var tex:=pet_atlas
 	var region:=pet_regions[species]
 	var h:=202.0
+	var is_resting:=sleeping
+	if is_instance_valid(world):
+		is_resting=world.resting
+		if world.resting and sleep_atlas!=null and sleep_regions.size()==6:
+			tex=sleep_atlas
+			region=sleep_regions[species]
+			h=126.0
+		elif (world.moving or world.is_airborne()) and walk_atlas!=null and walk_regions.size()==12:
+			tex=walk_atlas
+			var frame:=int(floor(world.gait))%2
+			region=walk_regions[species+frame*6]
+			h=171.0
+	elif sleeping and sleep_atlas!=null and sleep_regions.size()==6:
+		tex=sleep_atlas
+		region=sleep_regions[species]
+		h=126.0
 	var w:=h*region.size.x/region.size.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
-	for i in range(6):
-		oval(Vector2(0,84),Vector2(w*(.42-i*.038),17-i*1.6),Color(.05,.12,.16,.065))
+	if not is_instance_valid(world):
+		for i in range(6):
+			oval(Vector2(0,84),Vector2(w*(.42-i*.038),17-i*1.6),Color(.05,.12,.16,.065))
 	var modulate_color:=Color.WHITE
-	if sleeping: modulate_color=Color("#cfdefa")
-	if mood=="sad": modulate_color=Color("#dfdce6")
-	# A bigger youngster/adult gains visible elemental aura, not just size.
-	if stage>0:
+	if is_resting: modulate_color=Color("#cfdefa")
+	if mood=="sad" or health<45: modulate_color=Color("#d5d3de")
+	elif mood=="tired": modulate_color=Color("#e0dcdf")
+	# Growth and magical power physically alter the aura.
+	var sparks:=stage*4+floori(magic_power/30)
+	if sparks>0 and not is_resting:
 		var light:=Color(DATA.SPECIES[species].light)
-		for i in range(stage*6):
-			var a:=TAU*i/(stage*6)+t*.6
-			light.a=.65+.32*sin(t*3+i)
-			sigil(Vector2(cos(a)*w*.66,sin(a)*97-17),4+stage*2,light)
-	draw_texture_rect_region(pet_atlas,rect,region,modulate_color)
-	if sleeping:
+		for i in range(sparks):
+			var a:=TAU*i/sparks+t*.6
+			light.a=.4+.32*sin(t*3+i)
+			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
+	draw_texture_rect_region(tex,rect,region,modulate_color)
+	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
+	var grime:=clampi(ceili((88-hygiene)/12.0),0,7)
+	for i in range(grime):
+		var p:=Vector2((float((i*17)%45)-22.0)*w/90.0,91-h*(.12+float((i*13)%30)/100.0))
+		var c:=Color(.37,.24,.16,clampf((88-hygiene)/90.0,.17,.57))
+		oval(p,Vector2(7+(i%3)*2,5+(i%2)*2),c)
+		oval(p+Vector2(5,-5),Vector2(3,3),c)
+	if is_resting:
 		for i in range(3):
-			draw_string(BOLD,Vector2(w*.46+i*10,-100-i*19+sin(t*2+i)*5),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,16+i*4,Color("#fff8dd"))
+			draw_string(BOLD,Vector2(w*.40+i*10,38-h-i*19+sin(t*2+i)*5),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,16+i*4,Color("#fff8dd"))
 	elif mood=="sad":
-		# Weathered, floating tear cue makes the mood legible even on a small screen.
-		var p:=Vector2(w*.42,-43+sin(t*2)*8)
-		oval(p,Vector2(5,9),Color("#8fe2f0d9"),Color("#ffffff"),1)
+		var p:=Vector2(w*.24,81-h*.64+sin(t*2)*8)
+		oval(p,Vector2(4,8),Color("#8fe2f0d9"),Color("#ffffff"),1)
 	elif reaction_until>t and effect=="cuddle":
-		heart(Vector2(w*.42,-88-sin(t*3)*6),11,Color("#fbb5cb"))
+		heart(Vector2(w*.35,72-h),11,Color("#fbb5cb"))
+
+func draw_prop(sc: Vector2) -> void:
+	if world.prop_kind=="": return
+	var p:Vector2=world.prop.position
+	var dragging:bool=world.drag=="prop"
+	var kind:String=world.prop_kind
+	var alt:=maxf(0,WorldScript.FLOOR_Y-p.y)
+	oval(Vector2(p.x,WorldScript.FLOOR_Y),Vector2(17*maxf(.3,1-alt/220),5),Color(.1,.14,.13,.19))
+	if world.prop.freeze and not dragging:
+		draw_arc(p,24+sin(t*3)*2,0,TAU,32,Color("#ffebbbbd"),2.2,true)
+	draw_set_transform(p*sc,world.prop.rotation,sc)
+	match kind:
+		"ball":
+			oval(Vector2.ZERO,Vector2(18,18),Color("#b7884c"),Color("#fff0ce"),2)
+			oval(Vector2(-1,-1),Vector2(16,16),Color("#e7b65e"))
+			draw_arc(Vector2.ZERO,13,-PI/2,PI/2,32,Color("#855b4b"),3,true)
+			draw_arc(Vector2.ZERO,13,PI/2,PI*1.5,32,Color("#fff4c2"),2,true)
+			line(Vector2(-16,0),Vector2(16,0),Color("#9b6746"),2)
+			oval(Vector2(-7,-9),Vector2(5,4),Color("#fff4d2"))
+		"fruit","banquet":
+			var r:=1.25 if kind=="banquet" else 1.0
+			oval(Vector2(-6,1)*r,Vector2(13,15)*r,Color("#ae423d"),Color("#8b4536"),1.4)
+			oval(Vector2(6,1)*r,Vector2(13,15)*r,Color("#e4774b"),Color("#9b573a"),1.4)
+			oval(Vector2(-8,-6)*r,Vector2(5,5)*r,Color("#ffc897"))
+			line(Vector2(0,-11)*r,Vector2(1,-20)*r,Color("#775038"),3)
+			oval(Vector2(8,-17)*r,Vector2(8,4)*r,Color("#77bd79"))
+		"soap":
+			rounded(Rect2(-20,-11,40,22),Color("#abd9e9"),Color("#447f92"),7,2)
+			rounded(Rect2(-17,-10,34,13),Color("#dcfbff"),Color.TRANSPARENT,6)
+			star(Vector2.ZERO,7,Color("#6baec6"))
+		"potion":
+			oval(Vector2(0,3),Vector2(14,16),Color("#9fe5b0"),Color("#336f59"),2)
+			rounded(Rect2(-5,-19,10,11),Color("#cb9e6b"),Color("#7f694e"),3)
+			oval(Vector2(-6,-1),Vector2(4,6),Color.WHITE)
+			line(Vector2(-7,6),Vector2(7,6),Color("#edffe5"),2)
+		"magic":
+			poly([Vector2(0,-23),Vector2(15,-5),Vector2(10,19),Vector2(0,25),Vector2(-11,14),Vector2(-15,-4)],Color("#71cfe1"),Color("#f2f8ff"),2.5)
+			poly([Vector2(0,-23),Vector2(0,24),Vector2(-15,-4)],Color("#aedfee"))
+			star(Vector2(4,-5),8,Color.WHITE)
+	draw_set_transform(Vector2.ZERO,0,sc)
+	if dragging:
+		star(p+Vector2(21,-18),5,GOLD)
+	if kind=="soap" and world.scrub>0:
+		var feet:Vector2=world.visual_feet()
+		var progress:float=world.scrub/160.0
+		for i in range(ceili(progress*16)):
+			var q:=feet+Vector2(cos(i*2.45)*54,-37-float((i*17)%96))
+			oval(q,Vector2(6+(i%3)*3,6+(i%3)*3),Color("#c9f7ff8c"),Color("#f4ffff"),1)
+		rounded(Rect2(feet.x-56,feet.y-198,112,9),Color("#183c4a"),Color("#e4fcf4"),5,1)
+		rounded(Rect2(feet.x-55,feet.y-197,maxf(2,110*progress),7),Color("#a6f0dc"),Color.TRANSPARENT,4)
 
 func scene_background() -> void:
 	var wall := Color("#cfae9c")

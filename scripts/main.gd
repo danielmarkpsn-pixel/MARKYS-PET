@@ -49,6 +49,16 @@ var tune := AudioStreamWAV.new()
 var rng := RandomNumberGenerator.new()
 var status := ""
 var cuddle_ready := 0.0
+var active_tick := 0.0
+var sleep_button: Button
+const INCUBATION_SECONDS := 180.0
+var incubation_elapsed := 0.0
+var incubation_species := -1
+var incubation_save_tick := 0.0
+var incubation_label: Label
+var incubation_fill: Panel
+var incubation_hint: Label
+var app_active := true
 
 func now() -> float:
 	return Time.get_unix_time_from_system()
@@ -73,20 +83,37 @@ func _ready() -> void:
 		status = "Que bom que você voltou, %s!" % pet.pet_name
 		redraw()
 	else:
+		load_incubation()
 		redraw()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		app_active=false
+		if not pet.born and incubation_species>=0: save_incubation()
 		if pet.born:
 			pet.advance(now())
 			pet.save()
-	if what == NOTIFICATION_APPLICATION_RESUMED and pet.born:
-		pet.advance(now())
-		pet.save()
-		refresh_stats()
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		app_active=true
+		if pet.born:
+			pet.advance(now())
+			pet.save()
+			refresh_stats()
 
 func _process(delta: float) -> void:
 	elapsed += delta
+	if app_active and screen=="hatch": advance_incubation(delta)
+	if app_active and pet.born and screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
+		active_tick+=delta
+		if active_tick>=1.0:
+			active_tick-=1.0
+			if pet.sleeping and art.world.resting:
+				pet.needs[2]=minf(100.0,float(pet.needs[2])+.75)
+			elif not pet.sleeping:
+				pet.needs[0]=maxf(0,float(pet.needs[0])-.065)
+				pet.needs[1]=maxf(0,float(pet.needs[1])-.025)
+				pet.needs[2]=maxf(0,float(pet.needs[2])-.065)
+			refresh_stats()
 	if pet.born:
 		save_tick += delta
 		if save_tick >= 10.0:
@@ -210,6 +237,12 @@ func redraw() -> void:
 	level_label=null
 	stage_label=null
 	xp_fill=null
+	sleep_button=null
+	incubation_label=null
+	incubation_fill=null
+	incubation_hint=null
+	if DisplayServer.get_name()!="headless":
+		DisplayServer.screen_set_keep_on(screen=="hatch")
 	panel(Rect2(0,0,480,900),BG,0)
 	# Dark layered backdrop and thin gilded outline.
 	panel(Rect2(9,10,462,880),Color("#19343d"),27,Color("#78806d"))
@@ -224,19 +257,18 @@ func redraw() -> void:
 		"result": draw_result()
 
 func brand(subtitle: String) -> void:
-	label(Rect2(24,25,432,30),"M A R K Y S",18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(24,55,432,58),"PET",49,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	glyph(Rect2(113,71,31,31),"magic",GOLD)
-	glyph(Rect2(336,71,31,31),"magic",GOLD)
+	label(Rect2(26,39,428,72),"Encantics",47,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	glyph(Rect2(30,63,26,26),"magic",GOLD)
+	glyph(Rect2(424,63,26,26),"magic",GOLD)
 	label(Rect2(35,120,410,24),subtitle,16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func footer(line: String) -> void:
 	label(Rect2(25,852,430,25),line,13,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_select() -> void:
-	brand("O DESPERTAR DA MAGIA")
+	brand("O DESPERTAR DOS DRACOS")
 	label(Rect2(25,158,430,44),"Escolha seu ovo",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(25,195,430,26),"Seis elementos. Uma amizade para a vida.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,195,430,26),"Seis Dracos elementais. Escolha seu ovo.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(6):
 		var x:=30+(i%2)*215
 		var y:=242+floori(float(i)/2.0)*169
@@ -257,22 +289,77 @@ func draw_select() -> void:
 		for s in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(s,transparent_style)
 		hit.pressed.connect(func(): selected=i; ping(); redraw())
 		content.add_child(hit)
-	button(Rect2(32,759,416,64),"Incubar ovo",func(): cracks=0; screen="hatch"; ping(); redraw(),palette(),BG,22)
+	button(Rect2(32,759,416,64),"Retomar incubação" if incubation_species==selected and incubation_elapsed>0 else "Incubar ovo",start_incubation,palette(),BG,22)
 	footer("Sua jornada começa aqui.")
 
+func incubation_path() -> String:
+	return pet.save_path+".egg"
+
+func save_incubation() -> void:
+	if incubation_species<0: return
+	var path:=incubation_path()
+	var f:=FileAccess.open(path+".tmp",FileAccess.WRITE)
+	if f==null: return
+	f.store_string(JSON.stringify({"species":incubation_species,"elapsed":incubation_elapsed}))
+	f.close()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(path+".tmp"),ProjectSettings.globalize_path(path))
+
+func load_incubation() -> void:
+	if not FileAccess.file_exists(incubation_path()): return
+	var f:=FileAccess.open(incubation_path(),FileAccess.READ)
+	if f==null: return
+	var d=JSON.parse_string(f.get_as_text())
+	if not d is Dictionary: return
+	incubation_species=clampi(int(d.get("species",0)),0,5)
+	selected=incubation_species
+	incubation_elapsed=clampf(float(d.get("elapsed",0)),0,INCUBATION_SECONDS)
+	cracks=clampi(floori(incubation_elapsed/INCUBATION_SECONDS*3),0,3)
+	screen="name" if incubation_elapsed>=INCUBATION_SECONDS else "hatch"
+
+func start_incubation() -> void:
+	if incubation_species!=selected:
+		incubation_species=selected
+		incubation_elapsed=0
+	incubation_save_tick=0
+	cracks=clampi(floori(incubation_elapsed/INCUBATION_SECONDS*3),0,3)
+	screen="name" if incubation_elapsed>=INCUBATION_SECONDS else "hatch"
+	save_incubation()
+	ping()
+	redraw()
+
+func advance_incubation(seconds: float) -> void:
+	if not app_active or screen!="hatch" or seconds<=0: return
+	incubation_elapsed=minf(INCUBATION_SECONDS,incubation_elapsed+seconds)
+	incubation_save_tick+=seconds
+	cracks=clampi(floori(incubation_elapsed/INCUBATION_SECONDS*3),0,3)
+	if is_instance_valid(art): art.cracks=cracks
+	if is_instance_valid(incubation_label):
+		var remaining:=maxi(0,ceili(INCUBATION_SECONDS-incubation_elapsed))
+		incubation_label.text="%02d:%02d" % [remaining/60,remaining%60]
+		incubation_fill.size.x=400*incubation_elapsed/INCUBATION_SECONDS
+	if incubation_save_tick>=5.0:
+		incubation_save_tick=0
+		save_incubation()
+	if incubation_elapsed>=INCUBATION_SECONDS:
+		save_incubation()
+		screen="name"
+		ping()
+		redraw()
+
 func draw_hatch() -> void:
-	brand("O DESPERTAR DA MAGIA")
+	brand("O DESPERTAR DOS DRACOS")
 	label(Rect2(20,151,440,41),"Ovo de "+Pet.SPECIES[selected].element,28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(20,214,440,400),PANEL,14,Color("#597476"))
 	art=make_art(Rect2(20,214,440,400),selected,"egg")
 	art.cracks=cracks
-	label(Rect2(30,636,420,35),"Sinta a magia do ovo...",22,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(30,677,420,43),"Toques: %d de 3" % cracks,17,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	for i in range(3):
-		panel(Rect2(174+i*48,724,36,9),GOLD if i<cracks else Color("#38545c"),5)
-	button(Rect2(32,765,416,61),"Aquecer o ovo",hatch,palette(),BG,21)
-	footer("O ovo precisa da sua energia.")
-	button(Rect2(24,31,77,32),"Voltar",func(): screen="select"; redraw(),PANEL,CREAM,13,10)
+	incubation_hint=label(Rect2(30,623,420,31),"Mantenha Encantics aberto para incubar",16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var remaining:=maxi(0,ceili(INCUBATION_SECONDS-incubation_elapsed))
+	incubation_label=label(Rect2(30,661,420,49),"%02d:%02d" % [remaining/60,remaining%60],34,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(40,719,400,12),Color("#38545c"),6)
+	incubation_fill=panel(Rect2(40,719,maxf(1,400*incubation_elapsed/INCUBATION_SECONDS),12),palette(),6)
+	button(Rect2(32,759,416,64),"Aquecer o ovo",hatch,palette(),BG,21)
+	footer("O tempo pausa fora do aplicativo.")
+	button(Rect2(24,31,77,32),"Voltar",func(): save_incubation(); screen="select"; redraw(),PANEL,CREAM,13,10)
 	var tap:=Button.new()
 	tap.position=Vector2(20,214)
 	tap.size=Vector2(440,400)
@@ -284,18 +371,17 @@ func draw_hatch() -> void:
 
 func hatch() -> void:
 	if screen!="hatch": return
-	cracks+=1
 	ping()
-	if cracks>=3: screen="name"
-	redraw()
+	if is_instance_valid(art): art.warm_until=art.t+1.2
+	if is_instance_valid(incubation_hint): incubation_hint.text="O ovo sentiu o calor do seu carinho!"
 
 func draw_name() -> void:
 	brand("UMA NOVA AMIZADE")
-	label(Rect2(25,150,430,44),"Ele nasceu!",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,150,430,44),"Seu Draco nasceu!",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(20,211,440,400),selected,"pet",3)
 	art.reveal_until=art.t+1.4
 	label(Rect2(28,626,424,34),Pet.SPECIES[selected].kind,21,palette(),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(32,663,416,31),"Como seu pet vai se chamar?",17,MUTED,BOLD)
+	label(Rect2(32,663,416,31),"Como seu Draco vai se chamar?",17,MUTED,BOLD)
 	name_field=LineEdit.new()
 	name_field.position=Vector2(32,700)
 	name_field.size=Vector2(416,55)
@@ -303,7 +389,7 @@ func draw_name() -> void:
 	name_field.add_theme_font_size_override("font_size",22)
 	name_field.max_length=18
 	name_field.text=Pet.SPECIES[selected].name
-	name_field.placeholder_text="Nome do seu pet"
+	name_field.placeholder_text="Nome do seu Draco"
 	var s:=StyleBoxFlat.new()
 	s.bg_color=PANEL
 	s.border_color=TEAL
@@ -314,12 +400,12 @@ func draw_name() -> void:
 	content.add_child(name_field)
 	name_field.text_submitted.connect(func(_s): adopt())
 	button(Rect2(32,770,416,62),"Ir para casa",adopt,palette(),BG,21)
-	footer("Cuide dele e desenvolva seus poderes.")
+	footer("Cuide do seu Draco e desperte sua magia.")
 
 func adopt() -> void:
 	if screen!="name": return
 	pet.start(selected,name_field.text,now())
-	pet.save()
+	if pet.save(): DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
 	screen="house"
 	status="Bem-vindo ao seu novo lar!"
 	room=0
@@ -355,43 +441,81 @@ func draw_house() -> void:
 	art.sad=pet.needs[0]<25 or pet.needs[3]<25
 	art.mood="sad" if art.sad else "tired" if pet.needs[2]<28 else "happy"
 	art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
-	# Tap the creature for affection.
-	var hit := Button.new()
-	hit.position=Vector2(148,383)
-	hit.size=Vector2(184,226)
-	hit.flat=true
-	hit.focus_mode=Control.FOCUS_NONE
-	for s in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(s,StyleBoxEmpty.new())
-	hit.pressed.connect(cuddle)
-	content.add_child(hit)
-	match room:
-		0: room_hotspot(Rect2(50,445,48,48),"moon",toggle_sleep)
-		1: room_hotspot(Rect2(369,419,48,48),"food",func(): care(0,22,5,"Que fruta deliciosa!"))
-		2: room_hotspot(Rect2(52,417,48,48),"bath",func(): care(1,32,0,"Cheirinho de magia!"))
-		3: room_hotspot(Rect2(373,420,48,48),"magic",func(): care(5,24,0,"Poderes despertando!"))
-		4: room_hotspot(Rect2(373,424,48,48),"game",start_game)
-	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else "Toque em mim para fazer carinho!",15,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	art.enable_world()
+	art.world.interaction.connect(on_world_interaction)
+	art.world.instruction.connect(func(message): feedback(message,false))
+	art.world.exertion.connect(on_exertion)
+	art.world.set_sleeping(pet.sleeping)
+	var hints:=["Toque no chão para andar. Segure seu Draco!","Arraste a fruta até a boca do Draco.","Arraste e esfregue o sabonete no Draco.","Arremesse a bola e veja seu Draco perseguir.","Jogue com a bola ou entre no minigame."]
+	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else hints[room],14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	match room:
 		0:
-			button(Rect2(26,720,211,66),"Acordar" if pet.sleeping else "Dormir",toggle_sleep,STAT_COLORS[2],BG,19)
-			button(Rect2(244,720,210,66),"Descansar",func(): care(2,20,0,"Um cochilo revigorante!"),PANEL,MUTED,19)
+			sleep_button=button(Rect2(26,720,211,66),"Acordar" if pet.sleeping else "Dormir",toggle_sleep,STAT_COLORS[2],BG,19)
+			button(Rect2(244,720,210,66),"Pular",func(): art.world.jump(),PANEL,CREAM,19)
 		1:
-			button(Rect2(26,720,211,66),"Fruta • 5 M",func(): care(0,22,5,"Que fruta deliciosa!"),STAT_COLORS[0],BG,18)
-			button(Rect2(244,720,210,66),"Banquete • 12 M",func(): care(0,48,12,"Barriguinha cheia!"),PANEL,CREAM,17)
+			button(Rect2(26,720,211,66),"Fruta • 5 M",func(): choose_object("fruit"),STAT_COLORS[0],BG,18)
+			button(Rect2(244,720,210,66),"Banquete • 12 M",func(): choose_object("banquet"),PANEL,CREAM,17)
 		2:
-			button(Rect2(26,720,211,66),"Dar banho",func(): care(1,32,0,"Cheirinho de magia!"),STAT_COLORS[1],BG,19)
-			button(Rect2(244,720,210,66),"Poção • 8 M",func(): care(4,25,8,"Saúde renovada!"),PANEL,CREAM,18)
+			button(Rect2(26,720,211,66),"Sabonete",func(): choose_object("soap"),STAT_COLORS[1],BG,19)
+			button(Rect2(244,720,210,66),"Poção • 8 M",func(): choose_object("potion"),PANEL,CREAM,18)
 		3:
-			button(Rect2(26,720,211,66),"Brincar",func(): care(3,18,0,"Que dia divertido!"),STAT_COLORS[3],BG,19)
-			button(Rect2(244,720,210,66),"Praticar magia",func(): care(5,24,0,"Poderes despertando!"),PANEL,CREAM,17)
+			button(Rect2(26,720,211,66),"Bola",func(): choose_object("ball"),STAT_COLORS[3],BG,19)
+			button(Rect2(244,720,210,66),"Cristal mágico",func(): choose_object("magic"),PANEL,CREAM,17)
 		4:
-			button(Rect2(26,720,428,66),"Caça às estrelas",start_game,GOLD,BG,21)
+			button(Rect2(26,720,183,66),"Bola",func(): choose_object("ball"),STAT_COLORS[3],BG,18)
+			button(Rect2(216,720,238,66),"Caça às estrelas",start_game,GOLD,BG,18)
+	# Feed the visual simulation with the saved creature's actual needs.
+	refresh_stats()
 	for i in range(5):
 		var x:=23+87*i
 		var fore:=BG if room==i else CREAM
 		button(Rect2(x,805,84,67),"",func(): room=i; status=""; redraw(); ping(),TEAL if room==i else PANEL,fore,14,13)
 		glyph(Rect2(x+28,812,28,28),ROOM_GLYPHS[i],fore)
 		label(Rect2(x+2,842,80,22),ROOM_NAMES[i],13,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+
+func choose_object(kind: String) -> void:
+	if not is_instance_valid(art) or not is_instance_valid(art.world): return
+	if pet.sleeping:
+		feedback("Acorde seu Draco antes de brincar.",false)
+		return
+	art.world.select_prop(kind)
+	match kind:
+		"soap": feedback("Esfregue o sabonete no corpo do Draco.",false)
+		"ball": feedback("Arraste a bola e solte para arremessar.",false)
+		"magic": feedback("Arraste o cristal até seu Draco.",false)
+		_: feedback("Arraste o item até a boca do Draco.",false)
+
+func on_exertion(distance: float) -> void:
+	if not pet.born or pet.sleeping: return
+	var amount:=clampf(distance/150.0,0.25,2)
+	pet.needs[2]=maxf(0,float(pet.needs[2])-amount*.65)
+	pet.needs[0]=maxf(0,float(pet.needs[0])-amount*.3)
+	if room==3: pet.needs[1]=maxf(0,float(pet.needs[1])-amount*.6)
+	refresh_stats()
+
+func on_world_interaction(kind: String) -> void:
+	match kind:
+		"fruit": care(0,22,5,"Mmm! Fruta deliciosa!")
+		"banquet": care(0,48,12,"Barriguinha cheia!")
+		"bath": care(1,32,0,"O pelo e as escamas estão limpos!")
+		"potion": care(4,25,8,"Saúde renovada!")
+		"magic": care(5,24,0,"A magia do Draco ficou mais forte!")
+		"cuddle": cuddle()
+		"wake": toggle_sleep()
+		"settled": feedback("Seu Draco se aninhou. Energia recuperando.",false)
+		"jump":
+			pet.needs[2]=maxf(0,float(pet.needs[2])-1.2)
+			pet.needs[0]=maxf(0,float(pet.needs[0])-.4)
+			refresh_stats()
+		"ball_hit":
+			if pet.sleeping or pet.needs[2]<1: return
+			pet.care(3,5,0,3)
+			pet.needs[2]=maxf(0,float(pet.needs[2])-1.4)
+			pet.needs[0]=maxf(0,float(pet.needs[0])-.6)
+			pet.needs[1]=maxf(0,float(pet.needs[1])-(2.2 if room==3 else .8))
+			pet.save()
+			refresh_stats()
+			feedback("Seu Draco chutou a bola!",true,"play")
 
 func refresh_stats() -> void:
 	if screen!="house": return
@@ -408,6 +532,16 @@ func refresh_stats() -> void:
 		art.sad=pet.needs[0]<25 or pet.needs[3]<25
 		art.mood="sad" if art.sad else "tired" if pet.needs[2]<28 else "happy"
 		art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+		art.hunger=pet.needs[0]
+		art.hygiene=pet.needs[1]
+		art.energy=pet.needs[2]
+		art.health=pet.needs[4]
+		art.magic_power=pet.needs[5]
+		if is_instance_valid(art.world):
+			art.world.energy=pet.needs[2]
+			art.world.speed_scale=lerpf(.46,1.0,clampf(float(pet.needs[2])/75.0,0,1))
+			art.world.set_sleeping(pet.sleeping)
+	if is_instance_valid(sleep_button): sleep_button.text="Acordar" if pet.sleeping else "Dormir"
 	if pet.save_error and is_instance_valid(status_label):
 		status_label.text="Não foi possível salvar. Tente novamente."
 
@@ -421,7 +555,7 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 func care(stat: int, amount: float, cost: int, message: String) -> void:
 	pet.advance(now())
 	if pet.sleeping and stat!=2:
-		feedback("Acorde seu pet antes de cuidar dele.",false)
+		feedback("Acorde seu Draco antes de cuidar dele.",false)
 		return
 	if pet.coins<cost:
 		feedback("Jogue para conseguir mais moedas.",false)
@@ -437,7 +571,7 @@ func care(stat: int, amount: float, cost: int, message: String) -> void:
 
 func cuddle() -> void:
 	if pet.sleeping:
-		feedback("Shhh... ele está dormindo.",false)
+		feedback("Shhh... seu Draco está dormindo.",false)
 		return
 	if elapsed<cuddle_ready:
 		feedback("Eu adoro seu carinho!",false)
@@ -450,14 +584,16 @@ func cuddle() -> void:
 func toggle_sleep() -> void:
 	pet.advance(now())
 	pet.sleeping=not pet.sleeping
-	status="Bons sonhos, meu pequeno mágico." if pet.sleeping else "Bom dia, %s!" % pet.pet_name
+	status="Indo descansar..." if pet.sleeping else "Bom dia, %s!" % pet.pet_name
 	pet.save()
+	refresh_stats()
+	feedback(status,false)
 	ping()
-	redraw()
+
 
 func start_game() -> void:
-	if pet.sleeping: feedback("Acorde seu pet para jogar.",false); return
-	if pet.needs[2]<5: feedback("Seu pet precisa descansar.",false); return
+	if pet.sleeping: feedback("Acorde seu Draco para jogar.",false); return
+	if pet.needs[2]<5: feedback("Seu Draco precisa descansar.",false); return
 	game_left=15.0
 	game_hits=0
 	game_target=-1
@@ -529,7 +665,7 @@ func draw_settings() -> void:
 	label(Rect2(42,361,396,28),"Salvo automaticamente neste aparelho.",15,MUTED)
 	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); status="Progresso salvo!" if pet.save() else "Falha ao salvar."; screen="house"; redraw(),TEAL,BG,20)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("MARKYS PET • Protótipo 0.2")
+	footer("Encantics • Versão 0.3")
 
 func ping() -> void:
 	if pet.sound and DisplayServer.get_name()!="headless" and is_instance_valid(sound_player):

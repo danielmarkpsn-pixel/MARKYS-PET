@@ -3,12 +3,12 @@ class_name PetState
 
 const SAVE_PATH := "user://markys_pet.json"
 const SPECIES := [
-	{"name":"Flamy","element":"Fogo","kind":"Dragão da chama","color":"#f2964e","light":"#ffd28a","dark":"#9f4944"},
-	{"name":"Aqualy","element":"Água","kind":"Guardião das águas","color":"#5bbdcb","light":"#abeae4","dark":"#286580"},
-	{"name":"Leafy","element":"Natureza","kind":"Espírito da floresta","color":"#83bd65","light":"#d5eaa2","dark":"#426c4d"},
-	{"name":"Sky","element":"Ar","kind":"Filhote das nuvens","color":"#b3cbe2","light":"#e8f5fa","dark":"#6476ac"},
-	{"name":"Lumy","element":"Luz","kind":"Raposa estelar","color":"#efbd65","light":"#fff0ac","dark":"#ae7154"},
-	{"name":"Shadow","element":"Sombra","kind":"Felino lunar","color":"#ab91ca","light":"#e2c8f4","dark":"#66518e"},
+	{"name":"Flamy","element":"Fogo","kind":"Draco de Fogo","color":"#f2964e","light":"#ffd28a","dark":"#9f4944"},
+	{"name":"Aqualy","element":"Água","kind":"Draco de Água","color":"#5bbdcb","light":"#abeae4","dark":"#286580"},
+	{"name":"Leafy","element":"Natureza","kind":"Draco da Natureza","color":"#83bd65","light":"#d5eaa2","dark":"#426c4d"},
+	{"name":"Sky","element":"Ar","kind":"Draco do Ar","color":"#b3cbe2","light":"#e8f5fa","dark":"#6476ac"},
+	{"name":"Lumy","element":"Luz","kind":"Draco da Luz","color":"#efbd65","light":"#fff0ac","dark":"#ae7154"},
+	{"name":"Shadow","element":"Sombra","kind":"Draco da Sombra","color":"#ab91ca","light":"#e2c8f4","dark":"#66518e"},
 ]
 const STAT_NAMES := ["Comida","Higiene","Energia","Alegria","Saúde","Magia"]
 const RATES := [2.5, 1.5, 2.0, 2.0, 0.0, 1.0]
@@ -91,6 +91,14 @@ func save() -> bool:
 	return not save_error
 
 func load_save(now: float) -> bool:
+	if not FileAccess.file_exists(save_path):
+		# Desktop Godot derives user:// from the display name; migrate the old save
+		# only when no new save exists. Android retains the package identifier.
+		if save_path==SAVE_PATH and OS.get_name() in ["Windows","macOS","Linux"]:
+			var destination:=ProjectSettings.globalize_path(save_path)
+			var old:=destination.get_base_dir().get_base_dir().path_join("MARKYS PET").path_join("markys_pet.json")
+			if FileAccess.file_exists(old):
+				DirAccess.copy_absolute(old,destination)
 	if not FileAccess.file_exists(save_path): return false
 	var file := FileAccess.open(save_path, FileAccess.READ)
 	if file == null: return false

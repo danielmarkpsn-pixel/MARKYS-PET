@@ -1,4 +1,4 @@
-# MARKYS PET — Mundo Mágico
+# Encantics — O mundo dos Dracos
 
 Protótipo original de jogo de pet virtual para celular, em Godot 4.x / GDScript.
 Idioma: português brasileiro. Orientação retrato. Sem servidor, publicidade, conta
@@ -9,7 +9,7 @@ ou dependências externas. Não contém artes ou código de Pou/Tamagotchi.
 1. Instale o Godot 4 (versão usada nos testes: 4.8).
 2. Importe `project.godot` no Gerenciador de Projetos do Godot.
 3. Abra o projeto e pressione F6 na cena principal ou F5 para iniciar.
-4. Escolha um dos seis ovos, toque três vezes, dê um nome e cuide da criatura.
+4. Escolha um dos seis ovos, aguarde três minutos no aplicativo aberto, dê um nome e cuide do Draco.
 
 ## O que já existe
 
@@ -76,8 +76,8 @@ visual e testes de toque em Android/iOS.
 
 ### APK de desenvolvimento
 
-No GitHub, abra **Actions → MARKYS PET Android**, selecione a execução da
-branch `main` e baixe o artefato `MARKYS-PET-v0.2-ANDROID` após a conclusão.
+No GitHub, abra **Actions → Encantics Android**, selecione a execução da
+branch `main` e baixe o artefato `ENCANTICS-v0.3-ANDROID` após a conclusão.
 Extraia o ZIP para encontrar o APK e instale-o em seu aparelho Android.
 O workflow também pode ser executado manualmente em **Run workflow**.
 
@@ -87,3 +87,40 @@ atualização falhar por assinatura diferente, evite desinstalar sem antes
 preservar o progresso — a versão atual salva dados somente no dispositivo.
 Para publicação estável, configure uma chave de lançamento própria e um
 AAB. O build iOS continua dependendo de macOS, Xcode e assinatura Apple.
+
+
+## Versão 0.3 — Encantics
+
+O nome público do jogo mudou para **Encantics**; o repositório continua
+MARKYS-PET e o pacote Android continua `com.markys.pet`. As criaturas são
+**Dracos**, e cada jogador escolhe o nome individual.
+
+A casa agora contém uma simulação com Godot Physics 2D: o Draco usa
+CharacterBody2D para andar e saltar, e objetos usam RigidBody2D com gravidade,
+colisões, impulso, rotação e rebote. O pet passeia autonomamente, segue toques
+no chão, pode ser erguido e solto, perseguir a bola e se aninhar ao dormir.
+
+Alimente arrastando a fruta até a boca; lave esfregando o sabonete até completar
+a barra; lance a bola no jardim e toque o cristal mágico no Draco. O movimento
+consome energia, o jardim e as brincadeiras sujam o corpo, e o sono ativo
+recupera energia. Os Dracos têm quadros de caminhada e uma pose de sono própria.
+As artes continuam 2.5D, não modelos 3D rigados; a simulação física é real.
+
+O APK de desenvolvimento está em Actions → Encantics Android. A chave
+temporária difere entre builds; não desinstale uma versão anterior sem antes
+proteger o progresso local.
+
+
+A incubação dura 180 segundos de aplicativo em primeiro plano. Aquecer o ovo
+não pula o cronômetro. Ao sair ou fechar, o tempo pausa e o progresso
+parcial é salvo; ao retornar, continua de onde parou.
+
+
+Testes de física e interação:
+
+```sh
+godot --headless --path . --script res://tests/test_world.gd --fixed-fps 60
+```
+
+O workflow também tenta gravar uma demonstração real da jogabilidade, incluída
+como MP4 no artefato quando a renderização gráfica está disponível.

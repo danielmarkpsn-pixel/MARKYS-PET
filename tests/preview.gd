@@ -27,9 +27,9 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	root.add_child(ui)
 	await capture("01-escolha")
-	ui.screen="hatch"
 	ui.selected=0
-	ui.redraw()
+	ui.start_incubation()
+	ui.advance_incubation(62)
 	await capture("02-incubacao")
 	ui.pet.start(0,"Flamy",ui.now())
 	ui.screen="house"
@@ -43,4 +43,5 @@ func run() -> void:
 	ui.redraw()
 	await capture("05-jardim")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()
