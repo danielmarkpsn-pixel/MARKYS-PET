@@ -16,6 +16,7 @@ var effect := ""
 var reveal_until := 0.0
 var warm_until := 0.0
 var mood := "happy"
+var cosmetic_style := "none"
 var atlas: Texture2D
 var pet_atlas: Texture2D
 var egg_atlas: Texture2D
@@ -45,6 +46,8 @@ static var sleep_atlas: Texture2D
 static var sleep_regions: Array[Rect2]=[]
 static var emotion_atlas: Texture2D
 static var emotion_regions: Array[Rect2]=[]
+static var guardian_atlas: Texture2D
+static var guardian_regions: Array[Rect2]=[]
 var world
 var hunger := 80.0
 var hygiene := 85.0
@@ -86,6 +89,9 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://assets/emotions.webp") and emotion_atlas==null:
 		emotion_atlas=load("res://assets/emotions.webp")
 		emotion_regions=split_atlas(emotion_atlas,3,6)
+	if ResourceLoader.exists("res://assets/guardians.webp") and guardian_atlas==null:
+		guardian_atlas=load("res://assets/guardians.webp")
+		guardian_regions=split_atlas(guardian_atlas,3,2)
 	for i in range(48):
 		var angle:=TAU*i/48.0
 		circle_points.append(Vector2(cos(angle),sin(angle)))
@@ -357,6 +363,11 @@ func sprite_pet() -> void:
 		var expression:int=0 if mood in ["laugh","attention"] else 1 if mood=="angry" else 2
 		region=emotion_regions[species*3+expression]
 		h=202.0
+	# Guardian form is a new illustrated silhouette, not just a resized baby.
+	if stage>=2 and guardian_atlas!=null and guardian_regions.size()==6 and not is_resting:
+		tex=guardian_atlas
+		region=guardian_regions[species]
+		h=217.0
 	var w:=h*region.size.x/region.size.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
 	if not is_instance_valid(world):
@@ -376,6 +387,7 @@ func sprite_pet() -> void:
 			light.a=.4+.32*sin(t*3+i)
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
 	draw_texture_rect_region(tex,rect,region,modulate_color)
+	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
 	var grime:=clampi(ceili((88-hygiene)/12.0),0,7)
 	for i in range(grime):
@@ -406,6 +418,40 @@ func sprite_pet() -> void:
 			heart(Vector2(w*.4+i*11,75-h-i*9+sin(t*5+i)*4),7,Color("#fbb5cb"))
 	elif reaction_until>t and effect=="cuddle":
 		heart(Vector2(w*.35,72-h),11,Color("#fbb5cb"))
+
+func draw_cosmetic(w:float,h:float) -> void:
+	var item:Dictionary=DATA.COSMETICS[0]
+	for candidate in DATA.COSMETICS:
+		if candidate.key==cosmetic_style: item=candidate; break
+	var col:=Color(item.color)
+	var top:=Vector2(0,91-h)
+	if cosmetic_style=="halo":
+		var center:=top+Vector2(0,-9+sin(t*2)*3)
+		for j in range(3):
+			var pts:=PackedVector2Array()
+			for i in range(49):
+				var a:=TAU*i/48
+				pts.append(center+Vector2(cos(a)*(35+j*4),sin(a)*(9+j)))
+			draw_polyline(pts,Color(col.r,col.g,col.b,.82-j*.20),2.5,true)
+		star(center+Vector2(35,0),6,Color("#fff7d5"),4)
+	else:
+		for i in range(7):
+			var a:=t*.9+TAU*i/7
+			var p:=Vector2(cos(a)*(w*.58+10),91-h*.52+sin(a)*h*.46)
+			var r:=5+2*sin(t*3+i)
+			match cosmetic_style:
+				"crystal":
+					poly([p+Vector2(0,-r*2),p+Vector2(r,0),p+Vector2(0,r*2),p+Vector2(-r,0)],col,Color("#ebffff"),1.3)
+				"petals":
+					for j in range(5):
+						oval(p+Vector2.from_angle(TAU*j/5)*r,Vector2(r*.75,r*.75),Color(col.r,col.g,col.b,.85))
+					oval(p,Vector2(3,3),Color("#fff3bd"))
+				"stars":
+					star(p,r*1.6,col,5)
+					star(p+Vector2(6,-7),2.5,Color("#fff5c9"),4)
+				"flames":
+					poly([p+Vector2(0,-r*2),p+Vector2(r,-r*.3),p+Vector2(r*.7,r),p+Vector2(-r*.7,r),p+Vector2(-r,-r*.3)],col)
+					star(p,r*.6,Color("#fff4bb"),4)
 
 func draw_prop(sc: Vector2) -> void:
 	if world.prop_kind=="": return

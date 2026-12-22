@@ -77,7 +77,7 @@ visual e testes de toque em Android/iOS.
 ### APK de desenvolvimento
 
 No GitHub, abra **Actions → Encantics Android**, selecione a execução da
-branch `main` e baixe o artefato `ENCANTICS-v0.4-ANDROID` após a conclusão.
+branch `main` e baixe o artefato `ENCANTICS-v0.5-ANDROID` após a conclusão.
 Extraia o ZIP para encontrar o APK e instale-o em seu aparelho Android.
 O workflow também pode ser executado manualmente em **Run workflow**.
 
@@ -133,3 +133,13 @@ como MP4 no artefato quando a renderização gráfica está disponível.
 - Salão de jogos com cinco minijogos: Caça às Estrelas, Chuva de Estrelas (arrastar e capturar), Bosque Saltitante (pular obstáculos), Pares Encantados (memória) e Melodia dos Dracos (sequência sonora).
 - Recordes, partidas e estado do Draco persistem no arquivo de save existente (compatibilidade de dados com 0.3). Partidas concedem moedas e XP e consomem energia, comida e um pouco de higiene.
 - O build Android de desenvolvimento é disponibilizado em `ENCANTICS-v0.4-ANDROID`. A assinatura temporária pode impedir a instalação sobre APKs de builds anteriores; não desinstale se precisar manter seu save.
+
+## Versão 0.5 — Santuário Encantics
+
+- Coleção de seis Dracos elementais, cada um com nome, nível, necessidades, sono e aparência independentes. Moedas, recordes e acessórios são compartilhados. Novos ovos custam 60 moedas obtidas jogando; cada incubação exige três minutos no aplicativo aberto.
+- Forma Guardião do nível 8 com seis novas ilustrações originais. As poses de sono ainda usam os sprites anteriores; a forma Guardião usa a nova silhueta com movimento e efeitos.
+- Ateliê mágico com cinco cosméticos animados adquiridos exclusivamente com moedas do jogo e opção natural. Equipamento por Draco.
+- Diário com três missões opcionais e desafio de minijogo rotativo conforme o dia local, resgate único de moedas por missão e renovação diária sem penalidades.
+- Cartão de perfil com cinco poses, nome, elemento, nível e coleção; a legenda pode ser copiada ou aberta no WhatsApp. A imagem é compartilhada manualmente por captura de tela; integração nativa de imagem e link público de loja são futuras.
+- Save local de protótipo 0.5 separado das versões anteriores. Durante o desenvolvimento o progresso pode ser reiniciado; não há conta online, sincronização, ranking público ou promessa de preservação.
+- APK de desenvolvimento: `ENCANTICS-v0.5-ANDROID`.

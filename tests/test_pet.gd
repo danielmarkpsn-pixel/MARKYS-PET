@@ -30,7 +30,7 @@ func run() -> void:
 	p.reward_game(12)
 	verify(p.coins==114 and p.xp==48,"minigame rewards")
 	p.xp=700
-	verify(p.level()==8 and p.stage()=="Adulto","level evolution")
+	verify(p.level()==8 and p.stage()=="Guardião","level evolution")
 	verify(p.save(),"save can replace prior file")
 	var q=Pet.new()
 	q.save_path=p.save_path

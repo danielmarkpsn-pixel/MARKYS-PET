@@ -32,6 +32,7 @@ func run() -> void:
 	ui.advance_incubation(62)
 	await capture("02-incubacao")
 	ui.pet.start(0,"Flamy",ui.now())
+	ui.incubation_species=-1
 	ui.screen="house"
 	ui.room=0
 	ui.redraw()
@@ -58,6 +59,24 @@ func run() -> void:
 		ui.start_game(key)
 		await capture("10-"+key)
 		ui.open_arcade()
+	ui.pet.coins=200
+	ui.pet.xp=700
+	ui.pet.adopt_extra(1,"Maré",ui.now())
+	ui.pet.switch_to(0,ui.now())
+	ui.pet.wear("halo")
+	ui.screen="house"
+	ui.room=3
+	ui.status=""
+	ui.redraw()
+	await capture("11-guardiao")
+	ui.open_collection()
+	await capture("12-colecao")
+	ui.open_wardrobe()
+	await capture("13-atelie")
+	ui.open_daily()
+	await capture("14-diario")
+	ui.open_photo()
+	await capture("15-foto")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()

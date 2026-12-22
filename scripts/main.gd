@@ -83,6 +83,13 @@ var incubation_label: Label
 var incubation_fill: Panel
 var incubation_hint: Label
 var app_active := true
+var collection_notice := ""
+var wardrobe_notice := ""
+var daily_notice := ""
+var photo_pose := "happy"
+var photo_notice := ""
+var photo_art: Control
+var photo_label: Label
 
 func now() -> float:
 	return Time.get_unix_time_from_system()
@@ -108,6 +115,7 @@ func _ready() -> void:
 	if pet.load_save(now()):
 		screen = "house"
 		status = "Que bom que você voltou, %s!" % pet.pet_name
+		load_incubation()
 		redraw()
 	else:
 		load_incubation()
@@ -118,7 +126,7 @@ func _notification(what: int) -> void:
 		app_active=false
 		if is_instance_valid(arcade): arcade.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
-		if not pet.born and incubation_species>=0: save_incubation()
+		if incubation_species>=0: save_incubation()
 		if pet.born:
 			pet.advance(now())
 			pet.save()
@@ -268,6 +276,8 @@ func redraw() -> void:
 	game_cells.clear()
 	arcade=null
 	mood_label=null
+	photo_art=null
+	photo_label=null
 	art=null
 	status_label=null
 	coin_label=null
@@ -293,6 +303,10 @@ func redraw() -> void:
 		"arcade_menu": draw_arcade_menu()
 		"settings": draw_settings()
 		"result": draw_result()
+		"collection": draw_collection()
+		"wardrobe": draw_wardrobe()
+		"daily": draw_daily()
+		"photo": draw_photo()
 
 func brand(subtitle: String) -> void:
 	label(Rect2(26,39,428,72),"Encantics",47,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
@@ -349,12 +363,21 @@ func load_incubation() -> void:
 	var d=JSON.parse_string(f.get_as_text())
 	if not d is Dictionary: return
 	incubation_species=clampi(int(d.get("species",0)),0,5)
+	if pet.born and pet.owns(incubation_species):
+		incubation_species=-1
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
+		return
 	selected=incubation_species
 	incubation_elapsed=clampf(float(d.get("elapsed",0)),0,INCUBATION_SECONDS)
 	cracks=clampi(floori(incubation_elapsed/INCUBATION_SECONDS*3),0,3)
 	screen="name" if incubation_elapsed>=INCUBATION_SECONDS else "hatch"
 
 func start_incubation() -> void:
+	if pet.born and (pet.owns(selected) or pet.coins<Pet.EGG_PRICE):
+		collection_notice="Você já tem esse Draco." if pet.owns(selected) else "Jogue para conseguir mais moedas."
+		screen="collection"
+		redraw()
+		return
 	if incubation_species!=selected:
 		incubation_species=selected
 		incubation_elapsed=0
@@ -397,7 +420,7 @@ func draw_hatch() -> void:
 	incubation_fill=panel(Rect2(40,719,maxf(1,400*incubation_elapsed/INCUBATION_SECONDS),12),palette(),6)
 	button(Rect2(32,759,416,64),"Aquecer o ovo",hatch,palette(),BG,21)
 	footer("O tempo pausa fora do aplicativo.")
-	button(Rect2(24,31,77,32),"Voltar",func(): save_incubation(); screen="select"; redraw(),PANEL,CREAM,13,10)
+	button(Rect2(24,31,77,32),"Voltar",func(): save_incubation(); screen="collection" if pet.born else "select"; redraw(),PANEL,CREAM,13,10)
 	var tap:=Button.new()
 	tap.position=Vector2(20,214)
 	tap.size=Vector2(440,400)
@@ -442,8 +465,20 @@ func draw_name() -> void:
 
 func adopt() -> void:
 	if screen!="name": return
-	pet.start(selected,name_field.text,now())
-	if pet.save(): DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
+	if pet.born:
+		if not pet.adopt_extra(selected,name_field.text,now()):
+			collection_notice="Você precisa de %d moedas para receber este Draco." % Pet.EGG_PRICE
+			screen="collection"
+			redraw()
+			return
+	else: pet.start(selected,name_field.text,now())
+	if pet.save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
+		incubation_species=-1
+		incubation_elapsed=0
+	attention_elapsed=0
+	emotion_until=0
+	mood_current=""
 	screen="house"
 	status="Bem-vindo ao seu novo lar!"
 	room=0
@@ -452,12 +487,15 @@ func adopt() -> void:
 
 func draw_house() -> void:
 	label(Rect2(25,26,304,39),pet.pet_name,28,CREAM,DISPLAY_FONT)
-	stage_label=label(Rect2(26,64,304,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15,MUTED,BOLD)
-	panel(Rect2(334,32,89,39),Color("#3e4b46"),14,Color("#9e936b"))
-	glyph(Rect2(340,41,19,19),"coin",GOLD)
-	coin_label=label(Rect2(363,34,53,35),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(422,32,37,39),"",func(): screen="settings"; redraw(),PANEL,CREAM,18,12)
-	glyph(Rect2(429,40,24,24),"gear",GOLD)
+	stage_label=label(Rect2(26,64,177,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15,MUTED,BOLD)
+	panel(Rect2(334,27,89,35),Color("#3e4b46"),14,Color("#9e936b"))
+	glyph(Rect2(340,35,19,19),"coin",GOLD)
+	coin_label=label(Rect2(363,27,53,35),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(422,27,37,35),"",func(): screen="settings"; redraw(),PANEL,CREAM,18,12)
+	glyph(Rect2(429,32,24,24),"gear",GOLD)
+	button(Rect2(208,65,83,25),"Coleção",open_collection,PANEL,CREAM,12,8)
+	button(Rect2(296,65,77,25),"Diário",open_daily,PANEL,CREAM,12,8)
+	button(Rect2(378,65,80,25),"Foto",open_photo,PANEL,CREAM,12,8)
 	level_label=label(Rect2(26,90,430,20),"Nível %d   •   %d / 100 XP" % [pet.level(),pet.xp%100],13,TEAL,BOLD)
 	panel(Rect2(26,114,428,7),Color("#35525b"),4)
 	xp_fill=panel(Rect2(26,114,428*float(pet.xp%100)/100.0,7),TEAL,4)
@@ -480,6 +518,7 @@ func draw_house() -> void:
 	art.sad=pet.needs[0]<25 or pet.needs[3]<25
 	art.mood="sad" if art.sad else "tired" if pet.needs[2]<28 else "happy"
 	art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+	art.cosmetic_style=pet.worn
 	art.enable_world()
 	art.world.interaction.connect(on_world_interaction)
 	art.world.instruction.connect(func(message): feedback(message,false))
@@ -575,6 +614,7 @@ func refresh_stats() -> void:
 		art.sad=pet.current_mood(attention_elapsed)=="cry"
 		art.mood=emotion_override if elapsed<emotion_until and not pet.sleeping else pet.current_mood(attention_elapsed)
 		art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+		art.cosmetic_style=pet.worn
 		art.hunger=pet.needs[0]
 		art.hygiene=pet.needs[1]
 		art.energy=pet.needs[2]
@@ -808,10 +848,189 @@ func draw_settings() -> void:
 	button(Rect2(303,216,135,54),"Ligado" if pet.sound else "Desligado",func(): pet.sound=not pet.sound; pet.save(); redraw(); ping(),TEAL if pet.sound else PANEL_DARK,BG if pet.sound else CREAM,16)
 	panel(Rect2(26,304,428,112),PANEL,18)
 	label(Rect2(42,321,396,32),"Progresso",21,CREAM,BOLD)
-	label(Rect2(42,361,396,28),"Salvo automaticamente neste aparelho.",15,MUTED)
+	label(Rect2(42,361,396,28),"Protótipo: o progresso pode ser reiniciado.",15,MUTED)
 	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); status="Progresso salvo!" if pet.save() else "Falha ao salvar."; screen="house"; redraw(),TEAL,BG,20)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.4")
+	footer("Encantics • Versão 0.5")
+
+func home() -> void:
+	screen="house"
+	status=""
+	redraw()
+
+func open_collection() -> void:
+	collection_notice=""
+	screen="collection"
+	redraw()
+
+func select_collection(index:int) -> void:
+	if pet.owns(index):
+		if pet.switch_to(index,now()):
+			pet.save()
+			attention_elapsed=0
+			emotion_until=0
+			room=0
+			home()
+		return
+	if incubation_species>=0 and incubation_species!=index:
+		collection_notice="Conclua o ovo em incubação primeiro."
+		redraw()
+		return
+	if pet.coins<Pet.EGG_PRICE:
+		collection_notice="Ganhe mais moedas nos minijogos ou no Diário."
+		redraw()
+		return
+	selected=index
+	start_incubation()
+
+func draw_collection() -> void:
+	brand("SANTUÁRIO DOS DRACOS")
+	label(Rect2(25,153,430,38),"Minha coleção",30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,195,430,26),"%d de 6 Dracos   •   %d moedas" % [pet.owned_count(),pet.coins],16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(6):
+		var x:=29+(i%2)*213
+		var y:=238+floori(float(i)/2)*156
+		var col:=Color(Pet.SPECIES[i].color)
+		var owned:bool=pet.owns(i)
+		var is_active:bool=pet.species==i
+		var c:Dictionary=pet.collection.get(str(i),{})
+		button(Rect2(x,y,207,145),"",func(): select_collection(i),PANEL if owned else PANEL_DARK,CREAM,16,16)
+		make_art(Rect2(x+7,y+5,83,102),i,"pet_icon" if owned else "egg_icon")
+		label(Rect2(x+91,y+16,109,28),Pet.SPECIES[i].element,16,col,BOLD)
+		label(Rect2(x+91,y+46,109,24),str(c.get("name",Pet.SPECIES[i].name)) if owned else "Ovo mágico",14,CREAM,BOLD)
+		label(Rect2(x+8,y+106,191,28),"EM CASA" if is_active else "Visitar Draco" if owned else "Retomar ovo" if incubation_species==i else "Incubar • %d M" % Pet.EGG_PRICE,14,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,712,430,35),collection_notice if not collection_notice.is_empty() else "Cada Draco tem seus próprios cuidados e nível.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,760,208,59),"Ateliê mágico",open_wardrobe,GOLD,BG,18)
+	button(Rect2(244,760,208,59),"Voltar para casa",home,TEAL,BG,18)
+	footer("Adote todos os seis elementos.")
+
+func open_wardrobe() -> void:
+	wardrobe_notice=""
+	screen="wardrobe"
+	redraw()
+
+func choose_cosmetic(key:String) -> void:
+	if pet.wear(key):
+		pet.save()
+		wardrobe_notice="Visual equipado em "+pet.pet_name+"!"
+		vocalize("happy")
+	else: wardrobe_notice="Moedas insuficientes. Jogue para ganhar mais."
+	redraw()
+
+func draw_wardrobe() -> void:
+	brand("ATELIÊ MÁGICO")
+	label(Rect2(25,151,430,34),"Personalize "+pet.pet_name,26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,189,430,25),"Saldo: %d moedas" % pet.coins,16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(30,224,420,232),PANEL_DARK,17,Color("#557277"))
+	var preview=make_art(Rect2(112,224,256,232),pet.species,"pet",0)
+	preview.cosmetic_style=pet.worn
+	preview.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+	for i in range(Pet.COSMETICS.size()):
+		var item:Dictionary=Pet.COSMETICS[i]
+		var key:String=item.key
+		var col:=Color(item.color)
+		var x:=29+(i%2)*213
+		var y:=469+floori(float(i)/2)*89
+		button(Rect2(x,y,207,80),"",func(): choose_cosmetic(key),PANEL,CREAM,16,14)
+		glyph(Rect2(x+9,y+21,37,37),"magic",col)
+		label(Rect2(x+52,y+10,149,27),item.name,15,CREAM,BOLD)
+		label(Rect2(x+52,y+40,149,24),"Equipado" if pet.worn==key else "Equipar" if key in pet.wardrobe else "%d moedas" % item.price,14,col,BOLD)
+	label(Rect2(25,745,430,30),wardrobe_notice,13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,788,424,57),"Voltar à coleção",open_collection,TEAL,BG,19)
+	footer("Acessórios permanentes durante este protótipo.")
+
+func open_daily() -> void:
+	daily_notice=""
+	pet.ensure_daily()
+	screen="daily"
+	redraw()
+
+func claim_task(key:String) -> void:
+	if pet.claim_daily(key):
+		pet.save()
+		vocalize("win")
+		daily_notice="Recompensa recebida!"
+	else: daily_notice="Complete a missão primeiro."
+	redraw()
+
+func draw_daily() -> void:
+	pet.ensure_daily()
+	brand("DIÁRIO MÁGICO")
+	label(Rect2(25,151,430,44),"Pequenas aventuras",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,199,430,28),"Missões de hoje  •  %d moedas" % pet.coins,16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(Pet.DAILY_TASKS.size()):
+		var task:Dictionary=Pet.DAILY_TASKS[i]
+		var key:String=task.key
+		var y:=241+i*160
+		var progress:int=int(pet.daily_progress.get(key,0))
+		var goal:int=task.goal
+		var claimed:bool=key in pet.daily_claimed
+		panel(Rect2(28,y,424,148),PANEL,19,Color("#557277"))
+		label(Rect2(42,y+8,396,30),task.title,22,CREAM,BOLD)
+		var desc:String=task.desc if key!="challenge" else "Faça 10 pontos: "+str(GAME_INFO[pet.daily_game()][0])
+		label(Rect2(42,y+41,396,27),desc,14,MUTED,BOLD)
+		panel(Rect2(42,y+78,230,12),Color("#35545b"),7)
+		panel(Rect2(42,y+78,maxf(1,230*float(progress)/goal),12),TEAL,7)
+		label(Rect2(42,y+99,230,30),"%d / %d concluído" % [progress,goal],14,TEAL,BOLD)
+		var b:=button(Rect2(285,y+76,152,58),"Recebido" if claimed else "Resgatar +%d" % task.coins,func(): claim_task(key),GOLD,BG,15,13)
+		b.disabled=claimed or progress<goal
+	label(Rect2(25,727,430,34),daily_notice if daily_notice!="" else "Sem pressão: novas missões amanhã.",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,773,205,59),"Jogo do dia",func(): start_game(pet.daily_game()),GOLD,BG,18)
+	button(Rect2(241,773,211,59),"Voltar",home,TEAL,BG,18)
+	footer("Moedas resgatadas não expiram.")
+
+func open_photo() -> void:
+	photo_pose="happy"
+	photo_notice=""
+	screen="photo"
+	redraw()
+
+func photo_caption() -> String:
+	return "Conheça "+pet.pet_name+", meu "+Pet.SPECIES[pet.species].kind+" no Encantics! Nível "+str(pet.level())+" • "+str(pet.owned_count())+"/6 Dracos descobertos. Qual elemento você escolheria?"
+
+func photo_select_pose(pose:String) -> void:
+	photo_pose=pose
+	if is_instance_valid(photo_art):
+		photo_art.mood=pose
+		photo_art.sleeping=pose=="sleep"
+		photo_art.queue_redraw()
+	if is_instance_valid(photo_label): photo_label.text=MOOD_LABELS.get(pose,"Contente")
+	vocalize(pose if pose!="happy" else "cuddle")
+
+func copy_caption() -> void:
+	DisplayServer.clipboard_set(photo_caption())
+	photo_notice="Legenda copiada. Compartilhe junto com a captura!"
+	if is_instance_valid(status_label): status_label.text=photo_notice
+
+func share_whatsapp() -> void:
+	var url:="https://wa.me/?text="+photo_caption().uri_encode()
+	var err:=OS.shell_open(url)
+	photo_notice="Escolha o contato no WhatsApp." if err==OK else "Não foi possível abrir. Use Copiar legenda."
+	if is_instance_valid(status_label): status_label.text=photo_notice
+
+func draw_photo() -> void:
+	brand("MOMENTO ENCANTADO")
+	var col:=Color(Pet.SPECIES[pet.species].color)
+	panel(Rect2(30,158,420,516),Color("#2a4651"),23,col,true)
+	label(Rect2(47,171,386,35),"✦ ENCANTICS ✦",20,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	photo_art=make_art(Rect2(43,211,394,344),pet.species,"pet",3)
+	photo_art.cosmetic_style=pet.worn
+	photo_art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+	photo_art.mood=photo_pose
+	photo_art.sleeping=photo_pose=="sleep"
+	label(Rect2(43,552,394,40),pet.pet_name,32,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(43,591,394,28),"%s   •   Nível %d" % [Pet.SPECIES[pet.species].element,pet.level()],17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(43,622,394,25),"%d/6 Dracos descobertos" % pet.owned_count(),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var poses:=["happy","laugh","angry","cry","sleep"]
+	var titles:=["Feliz","Risada","Raiva","Choro","Sono"]
+	for i in range(poses.size()):
+		var pose:String=poses[i]
+		button(Rect2(28+86*i,687,80,43),titles[i],func(): photo_select_pose(pose),PANEL,CREAM,13,10)
+	photo_label=label(Rect2(25,736,430,22),MOOD_LABELS.get(photo_pose,"Contente"),13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,762,207,51),"Copiar legenda",copy_caption,GOLD,BG,16,12)
+	button(Rect2(244,762,208,51),"WhatsApp",share_whatsapp,TEAL,BG,16,12)
+	status_label=label(Rect2(25,816,430,23),photo_notice if not photo_notice.is_empty() else "Capture a tela para compartilhar o cartão.",12,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,846,424,34),"Voltar",home,PANEL,CREAM,14,10)
 
 func ping() -> void:
 	if pet.sound and DisplayServer.get_name()!="headless" and is_instance_valid(sound_player):
