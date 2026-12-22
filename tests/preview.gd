@@ -61,6 +61,7 @@ func run() -> void:
 		ui.open_arcade()
 	ui.pet.coins=200
 	ui.pet.xp=700
+	ui.pet.growth_seconds=432000.0
 	ui.pet.adopt_extra(1,"Maré",ui.now())
 	ui.pet.switch_to(0,ui.now())
 	ui.pet.wear("halo")
@@ -77,6 +78,21 @@ func run() -> void:
 	await capture("14-diario")
 	ui.open_photo()
 	await capture("15-foto")
+	ui.open_growth()
+	await capture("16-crescimento")
+	ui.screen="house"
+	ui.pet.growth_seconds=719999.5
+	ui.redraw()
+	ui.tick_growth(1.0)
+	await capture("17-despedida")
+	ui.begin_legacy_egg()
+	await capture("18-ovo-legado")
+	ui.advance_incubation(180)
+	ui.name_field.text="Estrela"
+	ui.adopt()
+	await capture("19-geracao")
+	ui.open_memorial()
+	await capture("20-memorias")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()

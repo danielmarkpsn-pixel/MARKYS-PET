@@ -61,6 +61,7 @@ jobs:
           godot --headless --path . --script res://tests/test_world.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_arcade.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_collection.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_growth.gd --fixed-fps 60 | tee -a build/test-results.txt
 
       - name: Capturas para inspeção visual
         continue-on-error: true
@@ -128,17 +129,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.5-debug.apk"
-          test -s build/Encantics-v0.5-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.5-debug.apk
-          (cd build && sha256sum Encantics-v0.5-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.6-debug.apk"
+          test -s build/Encantics-v0.6-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.6-debug.apk
+          (cd build && sha256sum Encantics-v0.6-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.5-ANDROID
+          name: ENCANTICS-v0.6-ANDROID
           path: |
-            build/Encantics-v0.5-debug.apk
+            build/Encantics-v0.6-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png

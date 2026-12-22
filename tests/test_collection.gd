@@ -18,13 +18,14 @@ func run()->void:
 	await process_frame
 	ui.pet.start(0,"Brasa",ui.now())
 	ui.pet.xp=700
+	ui.pet.growth_seconds=432000.0
 	ui.pet.needs[0]=45
 	ui.pet.coins=150
 	ui.screen="house"
 	ui.redraw()
 	await process_frame
-	check(ui.pet.owned_count()==1 and ui.pet.stage()=="Guardião","first Draco is catalogued and evolves")
-	check(ui.art.guardian_regions.size()==6 and ui.art.stage==2,"six distinct guardian forms loaded")
+	check(ui.pet.owned_count()==1 and ui.pet.stage()=="Adulto","first Draco is catalogued and evolves")
+	check(ui.art.guardian_regions.size()==6 and ui.art.stage==4,"six distinct guardian forms loaded")
 	ui.open_collection()
 	check(ui.screen=="collection","collection navigation")
 	ui.select_collection(1)

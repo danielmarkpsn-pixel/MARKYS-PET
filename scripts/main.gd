@@ -42,6 +42,9 @@ var coin_label: Label
 var level_label: Label
 var stage_label: Label
 var xp_fill: Panel
+var growth_label: Label
+var growth_announcement := ""
+var memorial_page := 0
 var bars: Array[Panel] = []
 var values: Array[Label] = []
 var action_buttons: Array[Button] = []
@@ -113,7 +116,7 @@ func _ready() -> void:
 	sound_player.stream = tune
 	sound_player.volume_db = -7
 	if pet.load_save(now()):
-		screen = "house"
+		screen = "farewell" if not pet.pending_legacy.is_empty() else "house"
 		status = "Que bom que você voltou, %s!" % pet.pet_name
 		load_incubation()
 		redraw()
@@ -127,7 +130,7 @@ func _notification(what: int) -> void:
 		if is_instance_valid(arcade): arcade.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
 		if incubation_species>=0: save_incubation()
-		if pet.born:
+		if pet.born or not pet.pending_legacy.is_empty():
 			pet.advance(now())
 			pet.save()
 	if what == NOTIFICATION_APPLICATION_RESUMED:
@@ -140,6 +143,7 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
+	tick_growth(delta)
 	if app_active and screen=="hatch": advance_incubation(delta)
 	if app_active and pet.born and screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
 		if not pet.sleeping: attention_elapsed+=delta
@@ -174,6 +178,59 @@ func _process(delta: float) -> void:
 			if game_next <= 0.0: choose_target()
 		if is_instance_valid(game_timer_label):
 			game_timer_label.text = "%02d s" % ceili(game_left)
+
+func tick_growth(delta:float) -> void:
+	# Only foreground time spent with the active Draco or in a minigame.
+	# OS suspension/large resume deltas cannot jump developmental stages.
+	if not app_active or not pet.born or not screen in ["house","game"]: return
+	if delta<=0 or not is_finite(delta): return
+	if pet.grow_active(minf(delta,1.0)):
+		growth_announcement=pet.pet_name+" cresceu! Nova fase: "+pet.stage()+"."
+		pet.save()
+		if screen=="house":
+			refresh_stats()
+			if is_instance_valid(art): art.reveal_until=art.t+1.4
+			feedback(growth_announcement,not pet.sleeping,"magic")
+			growth_announcement=""
+	if pet.ready_to_depart():
+		if screen=="game": finish_game()
+		begin_departure()
+
+func begin_departure() -> void:
+	var paused:Dictionary={}
+	if incubation_species>=0: paused={"species":incubation_species,"elapsed":incubation_elapsed,"legacy":not pet.pending_legacy.is_empty()}
+	if not pet.depart_active(paused): return
+	# Reserve the exact inherited element before the user sees the farewell.
+	incubation_species=-1
+	incubation_elapsed=0
+	cracks=0
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
+	pet.save()
+	screen="farewell"
+	redraw()
+	vocalize("happy")
+
+func begin_legacy_egg() -> void:
+	if pet.pending_legacy.is_empty(): return
+	selected=int(pet.pending_legacy.species)
+	start_incubation()
+
+func draw_farewell() -> void:
+	brand("O MUNDO ENCANTADO")
+	var d:Dictionary=pet.pending_legacy
+	label(Rect2(25,151,430,45),"A jornada de "+str(d.get("parent_name","Seu Draco")),27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	var farewell_art=make_art(Rect2(20,210,440,400),int(d.get("parent_species",pet.species)),"farewell",3)
+	farewell_art.stage=4
+	farewell_art.growth_fraction=1.0
+	farewell_art.cosmetic_style=pet.worn
+	label(Rect2(30,618,420,31),"É hora de viver no mundo dos Dracos.",16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(30,650,420,27),"O carinho de vocês virou uma nova magia.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var next:int=int(d.get("species",0))
+	make_art(Rect2(45,691,93,102),next,"egg_icon")
+	label(Rect2(145,703,300,31),"Ovo de legado",22,CREAM,DISPLAY_FONT)
+	label(Rect2(145,739,300,29),"Novo elemento: "+Pet.SPECIES[next].element,17,Color(Pet.SPECIES[next].color),BOLD)
+	button(Rect2(28,800,424,54),"Receber o ovo",begin_legacy_egg,GOLD,BG,20)
+	footer("Sua história ficará guardada no álbum de memórias.")
 
 func palette() -> Color:
 	return Color(Pet.SPECIES[selected].color)
@@ -259,6 +316,9 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	a.species=spec
 	a.mode=mode
 	a.room=which_room
+	if pet.born and spec==pet.species and mode=="pet" and screen!="name":
+		a.stage=pet.growth_stage()
+		a.growth_fraction=pet.growth_progress()
 	a.clip_contents=true
 	content.add_child(a)
 	return a
@@ -284,6 +344,7 @@ func redraw() -> void:
 	level_label=null
 	stage_label=null
 	xp_fill=null
+	growth_label=null
 	sleep_button=null
 	incubation_label=null
 	incubation_fill=null
@@ -307,6 +368,10 @@ func redraw() -> void:
 		"wardrobe": draw_wardrobe()
 		"daily": draw_daily()
 		"photo": draw_photo()
+		"growth": draw_growth()
+		"farewell": draw_farewell()
+		"memorial": draw_memorial()
+		"egg_shop": draw_select()
 
 func brand(subtitle: String) -> void:
 	label(Rect2(26,39,428,72),"Encantics",47,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
@@ -319,7 +384,7 @@ func footer(line: String) -> void:
 
 func draw_select() -> void:
 	brand("O DESPERTAR DOS DRACOS")
-	label(Rect2(25,158,430,44),"Escolha seu ovo",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,158,430,44),"Escolha um novo ovo" if pet.born else "Escolha seu ovo",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,195,430,26),"Seis Dracos elementais. Escolha seu ovo.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(6):
 		var x:=30+(i%2)*215
@@ -341,8 +406,10 @@ func draw_select() -> void:
 		for s in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(s,transparent_style)
 		hit.pressed.connect(func(): selected=i; ping(); redraw())
 		content.add_child(hit)
-	button(Rect2(32,759,416,64),"Retomar incubação" if incubation_species==selected and incubation_elapsed>0 else "Incubar ovo",start_incubation,palette(),BG,22)
-	footer("Sua jornada começa aqui.")
+	button(Rect2(32,759,416,64),"Retomar incubação" if incubation_species==selected and incubation_elapsed>0 else "Incubar • %d moedas" % Pet.EGG_PRICE if pet.born else "Incubar ovo",start_incubation,palette(),BG,22)
+	if pet.born:
+		button(Rect2(24,31,77,32),"Voltar",open_collection,PANEL,CREAM,13,10)
+	footer("Sua jornada começa aqui." if not pet.born else "Novos ovos usam moedas ganhas jogando.")
 
 func incubation_path() -> String:
 	return pet.save_path+".egg"
@@ -352,7 +419,7 @@ func save_incubation() -> void:
 	var path:=incubation_path()
 	var f:=FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if f==null: return
-	f.store_string(JSON.stringify({"species":incubation_species,"elapsed":incubation_elapsed}))
+	f.store_string(JSON.stringify({"species":incubation_species,"elapsed":incubation_elapsed,"legacy":not pet.pending_legacy.is_empty()}))
 	f.close()
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(path+".tmp"),ProjectSettings.globalize_path(path))
 
@@ -363,6 +430,14 @@ func load_incubation() -> void:
 	var d=JSON.parse_string(f.get_as_text())
 	if not d is Dictionary: return
 	incubation_species=clampi(int(d.get("species",0)),0,5)
+	if not pet.pending_legacy.is_empty():
+		if not bool(d.get("legacy",false)) or incubation_species!=int(pet.pending_legacy.species):
+			incubation_species=-1
+			return
+	elif bool(d.get("legacy",false)):
+		incubation_species=-1
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
+		return
 	if pet.born and pet.owns(incubation_species):
 		incubation_species=-1
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
@@ -373,11 +448,12 @@ func load_incubation() -> void:
 	screen="name" if incubation_elapsed>=INCUBATION_SECONDS else "hatch"
 
 func start_incubation() -> void:
-	if pet.born and (pet.owns(selected) or pet.coins<Pet.EGG_PRICE):
+	if pet.born and (pet.owns(selected) or pet.coins<Pet.EGG_PRICE or pet.free_slot()<0):
 		collection_notice="Você já tem esse Draco." if pet.owns(selected) else "Jogue para conseguir mais moedas."
 		screen="collection"
 		redraw()
 		return
+	if not pet.pending_legacy.is_empty(): selected=int(pet.pending_legacy.species)
 	if incubation_species!=selected:
 		incubation_species=selected
 		incubation_elapsed=0
@@ -408,7 +484,7 @@ func advance_incubation(seconds: float) -> void:
 		redraw()
 
 func draw_hatch() -> void:
-	brand("O DESPERTAR DOS DRACOS")
+	brand("O OVO DE LEGADO" if not pet.pending_legacy.is_empty() else "O DESPERTAR DOS DRACOS")
 	label(Rect2(20,151,440,41),"Ovo de "+Pet.SPECIES[selected].element,28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(20,214,440,400),PANEL,14,Color("#597476"))
 	art=make_art(Rect2(20,214,440,400),selected,"egg")
@@ -420,7 +496,7 @@ func draw_hatch() -> void:
 	incubation_fill=panel(Rect2(40,719,maxf(1,400*incubation_elapsed/INCUBATION_SECONDS),12),palette(),6)
 	button(Rect2(32,759,416,64),"Aquecer o ovo",hatch,palette(),BG,21)
 	footer("O tempo pausa fora do aplicativo.")
-	button(Rect2(24,31,77,32),"Voltar",func(): save_incubation(); screen="collection" if pet.born else "select"; redraw(),PANEL,CREAM,13,10)
+	button(Rect2(24,31,77,32),"Voltar",func(): save_incubation(); screen="farewell" if not pet.pending_legacy.is_empty() else "collection" if pet.born else "select"; redraw(),PANEL,CREAM,13,10)
 	var tap:=Button.new()
 	tap.position=Vector2(20,214)
 	tap.size=Vector2(440,400)
@@ -437,7 +513,7 @@ func hatch() -> void:
 	if is_instance_valid(incubation_hint): incubation_hint.text="O ovo sentiu o calor do seu carinho!"
 
 func draw_name() -> void:
-	brand("UMA NOVA AMIZADE")
+	brand("UMA NOVA GERAÇÃO" if not pet.pending_legacy.is_empty() else "UMA NOVA AMIZADE")
 	label(Rect2(25,150,430,44),"Seu Draco nasceu!",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(20,211,440,400),selected,"pet",3)
 	art.reveal_until=art.t+1.4
@@ -464,10 +540,14 @@ func draw_name() -> void:
 	footer("Cuide do seu Draco e desperte sua magia.")
 
 func adopt() -> void:
-	if screen!="name": return
-	if pet.born:
+	if screen!="name" or incubation_elapsed<INCUBATION_SECONDS: return
+	var inherited:bool=not pet.pending_legacy.is_empty()
+	var paused:Dictionary=pet.pending_legacy.get("paused_egg",{}) if inherited else {}
+	if inherited:
+		if not pet.adopt_legacy(name_field.text,now()): return
+	elif pet.born:
 		if not pet.adopt_extra(selected,name_field.text,now()):
-			collection_notice="Você precisa de %d moedas para receber este Draco." % Pet.EGG_PRICE
+			collection_notice="Você precisa de %d moedas e uma vaga." % Pet.EGG_PRICE
 			screen="collection"
 			redraw()
 			return
@@ -476,11 +556,15 @@ func adopt() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
 		incubation_species=-1
 		incubation_elapsed=0
+		if not paused.is_empty() and pet.free_slot()>=0 and not pet.owns(int(paused.get("species",-1))):
+			incubation_species=clampi(int(paused.species),0,5)
+			incubation_elapsed=clampf(float(paused.get("elapsed",0)),0,INCUBATION_SECONDS)
+			save_incubation()
 	attention_elapsed=0
 	emotion_until=0
 	mood_current=""
 	screen="house"
-	status="Bem-vindo ao seu novo lar!"
+	status="Bem-vindo à nova geração!" if inherited else "Bem-vindo ao seu novo lar!"
 	room=0
 	ping()
 	redraw()
@@ -496,9 +580,18 @@ func draw_house() -> void:
 	button(Rect2(208,65,83,25),"Coleção",open_collection,PANEL,CREAM,12,8)
 	button(Rect2(296,65,77,25),"Diário",open_daily,PANEL,CREAM,12,8)
 	button(Rect2(378,65,80,25),"Foto",open_photo,PANEL,CREAM,12,8)
-	level_label=label(Rect2(26,90,430,20),"Nível %d   •   %d / 100 XP" % [pet.level(),pet.xp%100],13,TEAL,BOLD)
+	level_label=label(Rect2(26,91,220,20),"Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)],13,TEAL,BOLD)
+	growth_label=label(Rect2(240,91,214,20),growth_hint(),13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(26,114,428,7),Color("#35525b"),4)
-	xp_fill=panel(Rect2(26,114,428*float(pet.xp%100)/100.0,7),TEAL,4)
+	xp_fill=panel(Rect2(26,114,maxf(1,428*pet.growth_progress()),7),GOLD,4)
+	var growth_hit:=Button.new()
+	growth_hit.position=Vector2(26,90)
+	growth_hit.size=Vector2(428,38)
+	growth_hit.focus_mode=Control.FOCUS_NONE
+	growth_hit.flat=true
+	for style in ["normal","hover","pressed","focus"]: growth_hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
+	growth_hit.pressed.connect(open_growth)
+	content.add_child(growth_hit)
 	for i in range(6):
 		var x:=25+(i%3)*145
 		var y:=137+floori(float(i)/3.0)*50
@@ -517,7 +610,8 @@ func draw_house() -> void:
 	art.sleeping=pet.sleeping
 	art.sad=pet.needs[0]<25 or pet.needs[3]<25
 	art.mood="sad" if art.sad else "tired" if pet.needs[2]<28 else "happy"
-	art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+	art.stage=pet.growth_stage()
+	art.growth_fraction=pet.growth_progress()
 	art.cosmetic_style=pet.worn
 	art.enable_world()
 	art.world.interaction.connect(on_world_interaction)
@@ -582,6 +676,9 @@ func on_world_interaction(kind: String) -> void:
 		"magic": care(5,24,0,"A magia do Draco ficou mais forte!")
 		"cuddle": cuddle()
 		"tickle": tickle()
+		"stubborn":
+			feedback("Hmm... "+pet.pet_name+" quer fazer do próprio jeito!",false)
+			express("angry",1.8,"angry")
 		"wake": toggle_sleep()
 		"settled": feedback("Seu Draco se aninhou. Energia recuperando.",false); vocalize("sleep")
 		"jump":
@@ -606,14 +703,16 @@ func refresh_stats() -> void:
 			bars[i].size.x=124*float(pet.needs[i])/100.0
 			values[i].text="%d%%" % roundi(pet.needs[i])
 	if is_instance_valid(coin_label): coin_label.text=str(pet.coins)
-	if is_instance_valid(level_label): level_label.text="Nível %d   •   %d / 100 XP" % [pet.level(),pet.xp%100]
-	if is_instance_valid(xp_fill): xp_fill.size.x=428*float(pet.xp%100)/100.0
+	if is_instance_valid(level_label): level_label.text="Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)]
+	if is_instance_valid(growth_label): growth_label.text=growth_hint()
+	if is_instance_valid(xp_fill): xp_fill.size.x=maxf(1,428*pet.growth_progress())
 	if is_instance_valid(stage_label): stage_label.text="%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()]
 	if is_instance_valid(art):
 		art.sleeping=pet.sleeping
 		art.sad=pet.current_mood(attention_elapsed)=="cry"
 		art.mood=emotion_override if elapsed<emotion_until and not pet.sleeping else pet.current_mood(attention_elapsed)
-		art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+		art.stage=pet.growth_stage()
+		art.growth_fraction=pet.growth_progress()
 		art.cosmetic_style=pet.worn
 		art.hunger=pet.needs[0]
 		art.hygiene=pet.needs[1]
@@ -621,8 +720,10 @@ func refresh_stats() -> void:
 		art.health=pet.needs[4]
 		art.magic_power=pet.needs[5]
 		if is_instance_valid(art.world):
+			art.world.age_scale=art.growth_scale()
+			art.world.temperament_stage=pet.growth_stage()
 			art.world.energy=pet.needs[2]
-			art.world.speed_scale=lerpf(.46,1.0,clampf(float(pet.needs[2])/75.0,0,1))
+			art.world.speed_scale=lerpf(.46,1.0,clampf(float(pet.needs[2])/75.0,0,1))*(.73 if pet.growth_stage()==4 else 1.0)
 			art.world.set_sleeping(pet.sleeping)
 	if is_instance_valid(mood_label) and is_instance_valid(art): mood_label.text=MOOD_LABELS.get(art.mood,"Contente")
 	if is_instance_valid(sleep_button): sleep_button.text="Acordar" if pet.sleeping else "Dormir"
@@ -647,10 +748,8 @@ func care(stat: int, amount: float, cost: int, message: String) -> void:
 	if pet.coins<cost:
 		feedback("Jogue para conseguir mais moedas.",false)
 		return
-	var old_stage: String=pet.stage()
 	if pet.care(stat,amount,cost):
 		if stat==3 or stat==5: pet.needs[2]=maxf(0.0,pet.needs[2]-4)
-		if pet.stage()!=old_stage: message="Uma nova fase: "+pet.stage()+"!"
 		pet.save()
 		refresh_stats()
 		feedback(message,true,CARE_EFFECTS[stat])
@@ -687,7 +786,7 @@ func update_mood() -> void:
 			vocalize("sleep")
 			voice_next=elapsed+28
 	elif next=="happy" and elapsed>=voice_next:
-		if attention_elapsed>26:
+		if attention_elapsed>(70 if pet.growth_stage()==4 else 22 if pet.growth_stage()==1 else 32):
 			vocalize("attention")
 			emotion_override="attention"
 			emotion_until=elapsed+2.3
@@ -751,6 +850,7 @@ func draw_arcade_menu() -> void:
 	button(Rect2(28,797,424,54),"Voltar",func(): screen="house"; room=4; redraw(),TEAL,BG,18)
 
 func start_game(kind: String="stars") -> void:
+	growth_announcement=""
 	if pet.sleeping or pet.needs[2]<5:
 		screen="house"
 		room=4
@@ -782,6 +882,7 @@ func draw_game() -> void:
 		arcade.size=Vector2(428,452)
 		arcade.mode=game_kind
 		arcade.species=pet.species
+		arcade.growth_stage=pet.growth_stage()
 		arcade.scored.connect(on_arcade_score)
 		arcade.cue.connect(vocalize)
 		arcade.completed.connect(func(): call_deferred("finish_game"))
@@ -831,13 +932,13 @@ func finish_game() -> void:
 
 func draw_result() -> void:
 	brand("MAGIA COLETADA")
-	label(Rect2(25,168,430,61),"Muito bem!",35,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,168,430,61),"Muito bem!" if growth_announcement.is_empty() else "Nova fase: "+pet.stage()+"!",32,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(20,238,440,400),pet.species,"pet",4)
 	panel(Rect2(30,654,420,88),PANEL,17,Color("#557277"))
 	label(Rect2(35,662,410,34),"%d pontos  •  +%d moedas" % [game_hits,game_reward],22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(35,704,410,25),"+%d XP" % (game_hits*3),16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(30,764,205,62),"Mais jogos",open_arcade,GOLD,BG,18)
-	button(Rect2(245,764,205,62),"Voltar para casa",func(): screen="house"; room=4; status="Que aventura!"; redraw(),TEAL,BG,18)
+	button(Rect2(245,764,205,62),"Voltar para casa",func(): screen="house"; room=4; status=growth_announcement if not growth_announcement.is_empty() else "Que aventura!"; growth_announcement=""; redraw(),TEAL,BG,18)
 	footer("Jogue novamente quando quiser.")
 
 func draw_settings() -> void:
@@ -851,12 +952,43 @@ func draw_settings() -> void:
 	label(Rect2(42,361,396,28),"Protótipo: o progresso pode ser reiniciado.",15,MUTED)
 	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); status="Progresso salvo!" if pet.save() else "Falha ao salvar."; screen="house"; redraw(),TEAL,BG,20)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.5")
+	footer("Encantics • Versão 0.6")
 
 func home() -> void:
 	screen="house"
 	status=""
 	redraw()
+
+func growth_hint() -> String:
+	if pet.growth_stage()>=Pet.GROWTH_STAGES.size()-1: return "Jornada: "+pet.format_age(pet.growth_remaining(),true)+"  ›"
+	return "Próxima fase: "+pet.format_age(pet.growth_remaining(),true)+"  ›"
+
+func open_growth() -> void:
+	screen="growth"
+	redraw()
+
+func draw_growth() -> void:
+	brand("CRESCIMENTO DO DRACO")
+	label(Rect2(25,151,430,40),pet.pet_name+" está crescendo",26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,194,430,28),pet.temperament()+"  •  "+pet.format_age(pet.growth_seconds),16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var current:int=pet.growth_stage()
+	for i in range(Pet.GROWTH_STAGES.size()):
+		var y:=239+i*102
+		var highlight:=i==current
+		var unlocked:=i<=current
+		var col:=TEAL if highlight else GOLD if unlocked else MUTED
+		panel(Rect2(28,y,424,94),PANEL if highlight else PANEL_DARK,15,col if highlight else Color("#426069"))
+		var mini=make_art(Rect2(38,y+4,81,82),pet.species,"pet_icon")
+		mini.stage=i
+		label(Rect2(130,y+7,307,29),Pet.GROWTH_STAGES[i],20,CREAM if unlocked else MUTED,BOLD)
+		var line:String="Fase atual • "+Pet.GROWTH_MILESTONES[i] if highlight else "Concluída • "+Pet.GROWTH_MILESTONES[i] if unlocked else "A partir de "+Pet.GROWTH_MILESTONES[i]
+		label(Rect2(130,y+38,304,24),line,14,col,BOLD)
+		panel(Rect2(130,y+72,294,7),Color("#34535b"),4)
+		var amount:float=1.0 if i<current else pet.growth_progress() if highlight else 0.0
+		if amount>0: panel(Rect2(130,y+72,maxf(1,294*amount),7),col,4)
+	label(Rect2(25,752,430,28),"Às 200h, parte e deixa um ovo de outro elemento.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,792,424,57),"Voltar para casa",home,TEAL,BG,19)
+	footer("O tempo pausa fora do jogo. XP não acelera a idade.")
 
 func open_collection() -> void:
 	collection_notice=""
@@ -883,26 +1015,90 @@ func select_collection(index:int) -> void:
 	selected=index
 	start_incubation()
 
+func collection_action(slot:int) -> void:
+	if pet.collection.has(str(slot)): visit_slot(slot)
+	else: open_egg_shop()
+
+func visit_slot(slot:int) -> void:
+	if pet.switch_slot(slot,now()):
+		pet.save()
+		attention_elapsed=0
+		emotion_until=0
+		room=0
+		home()
+
+func open_egg_shop() -> void:
+	if pet.free_slot()<0:
+		collection_notice="Seu santuário está cheio."
+		redraw()
+		return
+	if incubation_species>=0: selected=incubation_species
+	else:
+		for i in range(Pet.SPECIES.size()):
+			if not pet.owns(i): selected=i; break
+	screen="egg_shop"
+	redraw()
+
+func open_memorial() -> void:
+	memorial_page=0
+	screen="memorial"
+	redraw()
+
+func memorial_move(step:int) -> void:
+	memorial_page=maxi(0,mini(maxi(0,ceili(float(pet.legacy.size())/5.0)-1),memorial_page+step))
+	redraw()
+
+func draw_memorial() -> void:
+	brand("ÁLBUM DE MEMÓRIAS")
+	label(Rect2(25,151,430,44),"Dracos que fizeram história",26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,197,430,27),"%d jornadas completas" % pet.legacy.size(),16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if pet.legacy.is_empty():
+		var m=make_art(Rect2(55,255,370,335),pet.species,"farewell",3)
+		m.stage=4
+		label(Rect2(28,608,424,40),"As futuras gerações estarão aqui.",18,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		for i in range(5):
+			var index:int=pet.legacy.size()-1-(memorial_page*5+i)
+			if index<0: break
+			var d:Dictionary=pet.legacy[index]
+			var y:=241+i*101
+			panel(Rect2(28,y,424,93),PANEL,16,GOLD)
+			var icon=make_art(Rect2(39,y+5,85,83),int(d.species),"pet_icon")
+			icon.stage=4
+			label(Rect2(135,y+7,301,29),str(d.name),22,CREAM,BOLD)
+			label(Rect2(135,y+40,301,24),Pet.SPECIES[int(d.species)].element+" • Geração "+str(d.generation),15,GOLD,BOLD)
+			label(Rect2(135,y+66,301,20),pet.format_age(float(d.growth_seconds))+" de histórias juntos",13,MUTED)
+	if pet.legacy.size()>5:
+		var prev:=button(Rect2(28,759,114,41),"Anterior",func(): memorial_move(-1),PANEL,CREAM,13,10)
+		prev.disabled=memorial_page==0
+		var more:=button(Rect2(338,759,114,41),"Próxima",func(): memorial_move(1),PANEL,CREAM,13,10)
+		more.disabled=(memorial_page+1)*5>=pet.legacy.size()
+	button(Rect2(28,813,424,49),"Voltar à coleção",open_collection,TEAL,BG,18)
+
 func draw_collection() -> void:
 	brand("SANTUÁRIO DOS DRACOS")
 	label(Rect2(25,153,430,38),"Minha coleção",30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(25,195,430,26),"%d de 6 Dracos   •   %d moedas" % [pet.owned_count(),pet.coins],16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	for i in range(6):
+	label(Rect2(25,195,430,26),"%d/6 elementos • %d no lar • %d moedas" % [pet.discovered_count(),pet.owned_count(),pet.coins],15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(Pet.COLLECTION_LIMIT):
 		var x:=29+(i%2)*213
 		var y:=238+floori(float(i)/2)*156
-		var col:=Color(Pet.SPECIES[i].color)
-		var owned:bool=pet.owns(i)
-		var is_active:bool=pet.species==i
 		var c:Dictionary=pet.collection.get(str(i),{})
-		button(Rect2(x,y,207,145),"",func(): select_collection(i),PANEL if owned else PANEL_DARK,CREAM,16,16)
-		make_art(Rect2(x+7,y+5,83,102),i,"pet_icon" if owned else "egg_icon")
-		label(Rect2(x+91,y+16,109,28),Pet.SPECIES[i].element,16,col,BOLD)
-		label(Rect2(x+91,y+46,109,24),str(c.get("name",Pet.SPECIES[i].name)) if owned else "Ovo mágico",14,CREAM,BOLD)
-		label(Rect2(x+8,y+106,191,28),"EM CASA" if is_active else "Visitar Draco" if owned else "Retomar ovo" if incubation_species==i else "Incubar • %d M" % Pet.EGG_PRICE,14,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(25,712,430,35),collection_notice if not collection_notice.is_empty() else "Cada Draco tem seus próprios cuidados e nível.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(28,760,208,59),"Ateliê mágico",open_wardrobe,GOLD,BG,18)
-	button(Rect2(244,760,208,59),"Voltar para casa",home,TEAL,BG,18)
-	footer("Adote todos os seis elementos.")
+		var owned:=not c.is_empty()
+		var spec:int=int(c.get("species",i))
+		var col:=Color(Pet.SPECIES[spec].color)
+		var is_active:bool=pet.slot_id==i and pet.born
+		button(Rect2(x,y,207,145),"",func(): collection_action(i),PANEL if owned else PANEL_DARK,CREAM,16,16)
+		var mini=make_art(Rect2(x+7,y+5,83,102),spec,"pet_icon" if owned else "egg_icon")
+		if owned: mini.stage=pet.growth_stage_for(float(c.get("growth_seconds",0.0)))
+		label(Rect2(x+91,y+16,109,28),Pet.SPECIES[spec].element if owned else "Novo ovo",16,col,BOLD)
+		label(Rect2(x+91,y+46,109,24),str(c.get("name","Draco")) if owned else "Vaga livre",14,CREAM,BOLD)
+		if owned: label(Rect2(x+91,y+72,109,22),Pet.GROWTH_STAGES[pet.growth_stage_for(float(c.get("growth_seconds",0.0)))],12,MUTED,BOLD)
+		label(Rect2(x+8,y+106,191,28),"EM CASA" if is_active else "Visitar Draco" if owned else "Retomar ovo" if incubation_species>=0 else "Incubar • %d M" % Pet.EGG_PRICE,14,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,712,430,35),collection_notice if not collection_notice.is_empty() else "Cada Draco vive sua própria jornada.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,760,135,59),"Ateliê",open_wardrobe,GOLD,BG,17)
+	button(Rect2(171,760,135,59),"Memórias",open_memorial,PANEL,CREAM,17)
+	button(Rect2(314,760,138,59),"Casa",home,TEAL,BG,17)
+	footer("Descubra elementos e continue as gerações.")
 
 func open_wardrobe() -> void:
 	wardrobe_notice=""
@@ -924,7 +1120,8 @@ func draw_wardrobe() -> void:
 	panel(Rect2(30,224,420,232),PANEL_DARK,17,Color("#557277"))
 	var preview=make_art(Rect2(112,224,256,232),pet.species,"pet",0)
 	preview.cosmetic_style=pet.worn
-	preview.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+	preview.stage=pet.growth_stage()
+	preview.growth_fraction=pet.growth_progress()
 	for i in range(Pet.COSMETICS.size()):
 		var item:Dictionary=Pet.COSMETICS[i]
 		var key:String=item.key
@@ -986,7 +1183,7 @@ func open_photo() -> void:
 	redraw()
 
 func photo_caption() -> String:
-	return "Conheça "+pet.pet_name+", meu "+Pet.SPECIES[pet.species].kind+" no Encantics! Nível "+str(pet.level())+" • "+str(pet.owned_count())+"/6 Dracos descobertos. Qual elemento você escolheria?"
+	return "Conheça "+pet.pet_name+", meu "+Pet.SPECIES[pet.species].kind+" no Encantics! "+pet.stage()+" • Nível "+str(pet.level())+" • "+str(pet.discovered_count())+"/6 Dracos descobertos. Qual elemento você escolheria?"
 
 func photo_select_pose(pose:String) -> void:
 	photo_pose=pose
@@ -1015,12 +1212,13 @@ func draw_photo() -> void:
 	label(Rect2(47,171,386,35),"✦ ENCANTICS ✦",20,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	photo_art=make_art(Rect2(43,211,394,344),pet.species,"pet",3)
 	photo_art.cosmetic_style=pet.worn
-	photo_art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+	photo_art.stage=pet.growth_stage()
+	photo_art.growth_fraction=pet.growth_progress()
 	photo_art.mood=photo_pose
 	photo_art.sleeping=photo_pose=="sleep"
 	label(Rect2(43,552,394,40),pet.pet_name,32,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(43,591,394,28),"%s   •   Nível %d" % [Pet.SPECIES[pet.species].element,pet.level()],17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(43,622,394,25),"%d/6 Dracos descobertos" % pet.owned_count(),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(43,591,394,28),"%s · %s · Nível %d" % [Pet.SPECIES[pet.species].element,pet.stage(),pet.level()],17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(43,622,394,25),"%d/6 elementos • Geração %d" % [pet.discovered_count(),pet.generation],14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var poses:=["happy","laugh","angry","cry","sleep"]
 	var titles:=["Feliz","Risada","Raiva","Choro","Sono"]
 	for i in range(poses.size()):

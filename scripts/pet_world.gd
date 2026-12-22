@@ -24,6 +24,11 @@ var walk_timer := 1.15
 var active_move := false
 var speed_scale := 1.0
 var energy := 100.0
+var age_scale := 1.0
+var temperament_stage := 0
+var manual_orders := 0
+var stubborn_hold := 0.0
+var order_cooldown := 0.0
 var sleep_goal := false
 var resting := false
 var rest_progress := 0.0
@@ -129,6 +134,7 @@ func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
 	sleep_goal=value
 	if value:
+		stubborn_hold=0
 		target_x=98 if room==0 else actor.position.x
 		walk_timer=99
 		chase_left=0
@@ -153,6 +159,12 @@ func is_airborne() -> bool:
 func walk_to(x: float, manual := true) -> void:
 	if sleep_goal: return
 	target_x=clampf(x,76,364)
+	if manual and temperament_stage==3 and order_cooldown<=0 and absf(target_x-actor.position.x)>24:
+		manual_orders+=1
+		order_cooldown=2.4
+		if manual_orders%3==0:
+			stubborn_hold=1.55
+			interaction.emit("stubborn")
 	active_move=manual
 	walk_timer=3.4
 
@@ -168,6 +180,8 @@ func jump() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(actor): return
 	kick_cooldown=maxf(0,kick_cooldown-delta)
+	stubborn_hold=maxf(0,stubborn_hold-delta)
+	order_cooldown=maxf(0,order_cooldown-delta)
 	feather_cooldown=maxf(0,feather_cooldown-delta)
 	if pressed and drag=="pet_pending" and not held_tickled:
 		hold_time+=delta
@@ -203,11 +217,11 @@ func _physics_process(delta: float) -> void:
 			var next:=rng.randf_range(84,356)
 			if absf(next-actor.position.x)<75: next=clampf(actor.position.x+(-105 if actor.position.x>220 else 105),76,364)
 			target_x=next
-			walk_timer=rng.randf_range(2.7,4.3)
+			walk_timer=rng.randf_range(6.0,10.0) if temperament_stage==4 else rng.randf_range(1.8,3.4) if temperament_stage==1 else rng.randf_range(2.7,4.3)
 			active_move=false
 	var dist:=target_x-actor.position.x
 	var desired:=0.0
-	if not resting and absf(dist)>4:
+	if not resting and stubborn_hold<=0 and absf(dist)>4:
 		desired=signf(dist)*minf(154.0*speed_scale,absf(dist)*4.6)
 		if chase_left>0 and prop_kind=="ball": desired*=1.24
 	actor.velocity.x=move_toward(actor.velocity.x,desired,delta*520.0)
@@ -234,11 +248,13 @@ func prop_near(p: Vector2) -> bool:
 
 func body_near(p: Vector2) -> bool:
 	var foot:=visual_feet()
-	return Rect2(foot-Vector2(77,190.0*visual_scale()),Vector2(154,194.0*visual_scale())).has_point(p)
+	var k:=visual_scale()*age_scale
+	return Rect2(foot-Vector2(77*k,190.0*k),Vector2(154*k,194.0*k)).has_point(p)
 
 func mouth_near(p: Vector2) -> bool:
 	var foot:=visual_feet()
-	return p.distance_to(foot+Vector2(0,-110.0*visual_scale()))<71
+	var k:=visual_scale()*age_scale
+	return p.distance_to(foot+Vector2(0,-110.0*k))<71*maxf(.85,k)
 
 func pointer_down(p: Vector2) -> void:
 	if pressed or not is_instance_valid(actor): return
@@ -338,8 +354,8 @@ func pointer_up(p: Vector2) -> void:
 			prop.linear_velocity=throw_velocity.limit_length(550)
 			prop.angular_velocity=throw_velocity.x/24
 			if kind=="ball":
-				chase_left=8.0
-				instruction.emit("Seu Draco vai perseguir e chutar a bola!")
+				chase_left=3.2 if temperament_stage==4 else 6.0 if temperament_stage==3 else 8.0
+				instruction.emit("Seu Draco adulto prefere brincar por menos tempo." if temperament_stage==4 else "Seu Draco vai perseguir e chutar a bola!")
 			else: instruction.emit("O objeto caiu. Pegue-o novamente.")
 	elif held=="walk":
 		walk_to(p.x)

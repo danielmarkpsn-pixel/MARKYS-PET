@@ -42,7 +42,7 @@ assinatura e revisão da loja.
 Animações e ambientação mais elaboradas, modelos/cenários exclusivos, evolução
 visual própria para cada criatura, coleção de vários pets, loja cosmética,
 inventário, aventuras, eventos, sincronização e publicação nas lojas.
-O jogo atual adota um pet por arquivo de progresso e não tem conta online;
+O jogo atual mantém até seis Dracos no santuário e não tem conta online;
 as moedas são exclusivamente virtuais.
 
 ## Fontes
@@ -77,7 +77,7 @@ visual e testes de toque em Android/iOS.
 ### APK de desenvolvimento
 
 No GitHub, abra **Actions → Encantics Android**, selecione a execução da
-branch `main` e baixe o artefato `ENCANTICS-v0.5-ANDROID` após a conclusão.
+branch `main` e baixe o artefato `ENCANTICS-v0.6-ANDROID` após a conclusão.
 Extraia o ZIP para encontrar o APK e instale-o em seu aparelho Android.
 O workflow também pode ser executado manualmente em **Run workflow**.
 
@@ -143,3 +143,29 @@ como MP4 no artefato quando a renderização gráfica está disponível.
 - Cartão de perfil com cinco poses, nome, elemento, nível e coleção; a legenda pode ser copiada ou aberta no WhatsApp. A imagem é compartilhada manualmente por captura de tela; integração nativa de imagem e link público de loja são futuras.
 - Save local de protótipo 0.5 separado das versões anteriores. Durante o desenvolvimento o progresso pode ser reiniciado; não há conta online, sincronização, ranking público ou promessa de preservação.
 - APK de desenvolvimento: `ENCANTICS-v0.5-ANDROID`.
+
+
+## Versão 0.6 — Uma vida inteira, novas gerações
+
+- Crescimento pelo tempo de convivência acumulado com o Draco ativo na casa ou
+  em minijogos. A idade não avança com XP, tempo offline ou em menus.
+- Recém-nascido (0 h), filhote (3 h), jovem (20 h), adolescente (55 h),
+  adulto (120 h) e viagem ao Mundo Encantado (200 h). São valores iniciais
+  de balanceamento; as etapas podem ser ajustadas antes do lançamento.
+- Cinco silhuetas por elemento: 18 novas ilustrações para recém-nascido,
+  jovem e adolescente, além das formas de filhote e adulto. Algumas poses
+  de animação e sono ainda são reaproveitadas durante o protótipo.
+- Adolescência: o Draco pode resmungar ou demorar a seguir um comando de
+  passeio. Cuidados necessários continuam disponíveis. Adultos são mais
+  tranquilos, passeiam menos e brincam por menos tempo.
+- Após 200 horas, despedida com o portal encantado e um ovo gratuito de
+  outro elemento (prioriza elementos ainda não descobertos). O sucessor
+  incuba por três minutos, recebe novo nome e inicia sua própria idade e XP.
+- Álbum de Memórias guarda as jornadas completas e a geração. O santuário
+  mantém até seis indivíduos; um ovo de legado ocupa a vaga de seu
+  antecessor, inclusive se todos os elementos já tiverem sido descobertos.
+- Moedas, cosméticos, recordes, descobertas e memórias continuam na linhagem.
+- Nova versão de arquivo de progresso do protótipo, sem migração da v0.5.
+- Suíte `tests/test_growth.gd`: limites de idade simulados, pausa, personalidade,
+  ciclo completo, persistência, continuidade em santuário cheio.
+- APK de desenvolvimento: `ENCANTICS-v0.6-ANDROID`.

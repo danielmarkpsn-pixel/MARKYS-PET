@@ -9,6 +9,7 @@ var cracks := 0
 var sleeping := false
 var sad := false
 var stage := 0
+var growth_fraction := 0.0
 var reaction := ""
 var reaction_until := 0.0
 var reaction_start := 0.0
@@ -48,6 +49,9 @@ static var emotion_atlas: Texture2D
 static var emotion_regions: Array[Rect2]=[]
 static var guardian_atlas: Texture2D
 static var guardian_regions: Array[Rect2]=[]
+static var realm_atlas: Texture2D
+static var growth_atlas: Texture2D
+static var growth_regions: Array[Rect2]=[]
 var world
 var hunger := 80.0
 var hygiene := 85.0
@@ -92,6 +96,11 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://assets/guardians.webp") and guardian_atlas==null:
 		guardian_atlas=load("res://assets/guardians.webp")
 		guardian_regions=split_atlas(guardian_atlas,3,2)
+	if ResourceLoader.exists("res://assets/realm.webp") and realm_atlas==null:
+		realm_atlas=load("res://assets/realm.webp")
+	if ResourceLoader.exists("res://assets/growth.webp") and growth_atlas==null:
+		growth_atlas=load("res://assets/growth.webp")
+		growth_regions=split_atlas(growth_atlas,3,6)
 	for i in range(48):
 		var angle:=TAU*i/48.0
 		circle_points.append(Vector2(cos(angle),sin(angle)))
@@ -106,6 +115,17 @@ func split_atlas(tex: Texture2D, cols: int, rows: int) -> Array[Rect2]:
 		if region.size.x<2 or region.size.y<2: region=Rect2i(Vector2i.ZERO,tile)
 		regions.append(Rect2(cell.position+region.position,region.size))
 	return regions
+
+func form_sprite() -> Dictionary:
+	if stage>=4 and guardian_atlas!=null and guardian_regions.size()==6:
+		return {"tex":guardian_atlas,"region":guardian_regions[species]}
+	if stage in [0,2,3] and growth_atlas!=null and growth_regions.size()==18:
+		var offset:=0 if stage==0 else 6 if stage==2 else 12
+		return {"tex":growth_atlas,"region":growth_regions[species+offset]}
+	return {"tex":pet_atlas,"region":pet_regions[species]}
+
+func growth_scale() -> float:
+	return .76+clampi(stage,0,4)*.11+clampf(growth_fraction,0,1)*.035
 
 func enable_world() -> void:
 	if is_instance_valid(world): return
@@ -248,16 +268,19 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO,0,sc)
 	if mode == "pet_icon" and pet_atlas!=null and pet_regions.size()==6:
 		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
-		var region:=pet_regions[species]
+		var form:=form_sprite()
+		var region:Rect2=form.region
 		var scl:=minf((size.x-5)/region.size.x,(size.y-5)/region.size.y)
 		var target:=region.size*scl
-		draw_texture_rect_region(pet_atlas,Rect2((size-target)/2+Vector2(0,sin(t*2.5)*1.5),target),region)
+		draw_texture_rect_region(form.tex,Rect2((size-target)/2+Vector2(0,sin(t*2.5)*1.5),target),region)
 		return
 	if mode in ["egg_icon","pet_icon"]:
 		draw_set_transform(size/2.0,0,Vector2.ONE*minf(size.x/170.0,size.y/220.0))
 		egg(Vector2.ZERO,0.8,false)
 		return
-	if atlas!=null:
+	if mode=="farewell" and realm_atlas!=null:
+		draw_texture_rect(realm_atlas,Rect2(0,0,440,400),false)
+	elif atlas!=null:
 		var cell:=5 if mode=="egg" else clampi(room,0,4)
 		var tile:=Vector2(atlas.get_size())/Vector2(3,2)
 		var region:=Rect2(Vector2(cell%3, floori(float(cell)/3))*tile+Vector2.ONE*2,tile-Vector2.ONE*4)
@@ -292,7 +315,7 @@ func _draw() -> void:
 			bob=sin(t*1.4)*2.0+13
 			spin=.09
 			squash=Vector2(1.05,.91+breath)
-		var scale_factor := 1.03 + stage * 0.085
+		var scale_factor := growth_scale()
 		var anchor:=Vector2(220,237+bob)
 		var direction:=1.0
 		if is_instance_valid(world):
@@ -339,9 +362,10 @@ func _draw() -> void:
 		draw_rect(Rect2(0,0,440,400),Color(1,.94,.75,pow(1-u,4)*.83))
 
 func sprite_pet() -> void:
-	var tex:=pet_atlas
-	var region:=pet_regions[species]
-	var h:=202.0
+	var form:=form_sprite()
+	var tex:Texture2D=form.tex
+	var region:Rect2=form.region
+	var h:=175.0 if stage==0 else 202.0 if stage<=2 else 210.0 if stage==3 else 217.0
 	var is_resting:=sleeping
 	if is_instance_valid(world):
 		is_resting=world.resting
@@ -349,25 +373,20 @@ func sprite_pet() -> void:
 			tex=sleep_atlas
 			region=sleep_regions[species]
 			h=126.0
-		elif (world.moving or world.is_airborne()) and walk_atlas!=null and walk_regions.size()==12:
+		elif stage<=1 and (world.moving or world.is_airborne()) and walk_atlas!=null and walk_regions.size()==12:
 			tex=walk_atlas
 			var frame:=int(floor(world.gait))%2
 			region=walk_regions[species+frame*6]
-			h=171.0
+			h=156.0 if stage==0 else 171.0
 	elif sleeping and sleep_atlas!=null and sleep_regions.size()==6:
 		tex=sleep_atlas
 		region=sleep_regions[species]
 		h=126.0
-	if not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","angry","cry","attention"] and (not is_instance_valid(world) or not world.moving):
+	if stage<=1 and not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","angry","cry","attention"] and (not is_instance_valid(world) or not world.moving):
 		tex=emotion_atlas
 		var expression:int=0 if mood in ["laugh","attention"] else 1 if mood=="angry" else 2
 		region=emotion_regions[species*3+expression]
-		h=202.0
-	# Guardian form is a new illustrated silhouette, not just a resized baby.
-	if stage>=2 and guardian_atlas!=null and guardian_regions.size()==6 and not is_resting:
-		tex=guardian_atlas
-		region=guardian_regions[species]
-		h=217.0
+		h=175.0 if stage==0 else 202.0
 	var w:=h*region.size.x/region.size.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
 	if not is_instance_valid(world):

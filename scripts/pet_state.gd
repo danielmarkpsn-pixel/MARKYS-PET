@@ -1,7 +1,12 @@
 extends RefCounted
 class_name PetState
 
-const SAVE_PATH := "user://encantics_prototype_05.json"
+const SAVE_PATH := "user://encantics_prototype_06.json"
+# Elapsed foreground play/care time per creature, never XP or calendar time.
+const GROWTH_STAGES := ["Recém-nascido","Filhote","Jovem","Adolescente","Adulto"]
+const GROWTH_THRESHOLDS := [0.0,10800.0,72000.0,198000.0,432000.0]
+const DEPARTURE_SECONDS := 720000.0
+const GROWTH_MILESTONES := ["Nascimento","3 horas","20 horas","55 horas","120 horas"]
 const EGG_PRICE := 60
 const COLLECTION_LIMIT := 6
 const DAILY_TASKS := [
@@ -31,6 +36,7 @@ var species := 0
 var pet_name := ""
 var coins := 100
 var xp := 0
+var growth_seconds := 0.0
 var needs := [80.0, 85.0, 85.0, 75.0, 100.0, 40.0]
 var sleeping := false
 var last_seen := 0.0
@@ -41,6 +47,11 @@ var save_error := false
 var records: Dictionary = {}
 var games_played := 0
 var collection: Dictionary = {}
+var slot_id := 0
+var generation := 1
+var discovered: Array[int] = []
+var legacy: Array[Dictionary] = []
+var pending_legacy: Dictionary = {}
 var wardrobe: Array[String] = ["none"]
 var worn := "none"
 var daily_date := ""
@@ -51,10 +62,54 @@ var lifetime_care := 0
 func level() -> int:
 	return 1 + int(xp / 100.0)
 
+func growth_stage_for(age:float) -> int:
+	var index:=0
+	for i in range(GROWTH_THRESHOLDS.size()):
+		if age>=float(GROWTH_THRESHOLDS[i]): index=i
+	return index
+
+func growth_stage() -> int:
+	return growth_stage_for(growth_seconds)
+
 func stage() -> String:
-	if level() >= 8: return "Guardião"
-	if level() >= 3: return "Jovem"
-	return "Bebê"
+	return GROWTH_STAGES[growth_stage()]
+
+func growth_remaining() -> float:
+	var index:=growth_stage()
+	if index>=GROWTH_THRESHOLDS.size()-1: return maxf(0,DEPARTURE_SECONDS-growth_seconds)
+	return maxf(0.0,float(GROWTH_THRESHOLDS[index+1])-growth_seconds)
+
+func growth_progress() -> float:
+	var i:=growth_stage()
+	if i>=GROWTH_THRESHOLDS.size()-1: return clampf((growth_seconds-float(GROWTH_THRESHOLDS[i]))/(DEPARTURE_SECONDS-float(GROWTH_THRESHOLDS[i])),0,1)
+	return clampf((growth_seconds-float(GROWTH_THRESHOLDS[i]))/(float(GROWTH_THRESHOLDS[i+1])-float(GROWTH_THRESHOLDS[i])),0,1)
+
+func grow_active(seconds:float) -> bool:
+	if not born or not is_finite(seconds) or seconds<=0.0: return false
+	var previous:=growth_stage()
+	growth_seconds=minf(DEPARTURE_SECONDS,growth_seconds+seconds)
+	return growth_stage()!=previous
+
+func ready_to_depart() -> bool:
+	return born and growth_seconds>=DEPARTURE_SECONDS and pending_legacy.is_empty()
+
+func temperament() -> String:
+	match growth_stage():
+		0: return "Curioso e dependente"
+		1: return "Brincalhão"
+		2: return "Explorador"
+		3: return "Teimoso e independente"
+		_: return "Calmo e sábio"
+
+func play_drive() -> float:
+	return [1.05,1.2,1.0,.82,.43][growth_stage()]
+
+func format_age(seconds:float, round_up:bool=false) -> String:
+	var minutes:=ceili(seconds/60.0) if round_up else floori(seconds/60.0)
+	var hours:=floori(float(minutes)/60.0)
+	if hours>0: return "%dh %02dmin" % [hours,minutes%60]
+	if minutes<1: return "%ds" % maxi(0,ceili(seconds) if round_up else floori(seconds))
+	return "%dmin" % minutes
 
 func start(index: int, given_name: String, now: float) -> void:
 	species = clampi(index, 0, SPECIES.size()-1)
@@ -62,9 +117,15 @@ func start(index: int, given_name: String, now: float) -> void:
 	if pet_name.is_empty(): pet_name = SPECIES[species].name
 	coins = 100
 	xp = 0
+	growth_seconds=0.0
 	records.clear()
 	games_played=0
 	collection.clear()
+	slot_id=0
+	generation=1
+	discovered=[species]
+	legacy.clear()
+	pending_legacy.clear()
 	wardrobe=["none"]
 	worn="none"
 	daily_date=""
@@ -78,43 +139,70 @@ func start(index: int, given_name: String, now: float) -> void:
 	sync_current()
 
 func snapshot() -> Dictionary:
-	return {"species":species,"name":pet_name,"xp":xp,"needs":needs.duplicate(),"sleeping":sleeping,"last_seen":last_seen,"worn":worn}
+	return {"species":species,"name":pet_name,"xp":xp,"growth_seconds":growth_seconds,"needs":needs.duplicate(),"sleeping":sleeping,"last_seen":last_seen,"worn":worn,"generation":generation}
 
 func sync_current() -> void:
-	if born: collection[str(species)]=snapshot()
+	if born:
+		collection[str(slot_id)]=snapshot()
+		if not species in discovered: discovered.append(species)
 
 func owns(index:int) -> bool:
-	return born and (index==species or collection.has(str(index)))
+	sync_current()
+	for d in collection.values():
+		if int(d.species)==index: return true
+	return false
 
 func owned_count() -> int:
 	sync_current()
 	return collection.size()
 
-func adopt_extra(index:int,given_name:String,at:float) -> bool:
-	if not born or index<0 or index>=SPECIES.size() or owns(index) or coins<EGG_PRICE: return false
-	advance(at)
+func discovered_count() -> int:
 	sync_current()
-	coins-=EGG_PRICE
+	return discovered.size()
+
+func free_slot() -> int:
+	sync_current()
+	for i in range(COLLECTION_LIMIT):
+		if not collection.has(str(i)): return i
+	return -1
+
+func initialize_individual(index:int,given_name:String,at:float,slot:int,gen:int) -> void:
 	species=index
+	slot_id=slot
+	generation=gen
 	pet_name=given_name.strip_edges().substr(0,18)
 	if pet_name.is_empty(): pet_name=SPECIES[index].name
 	xp=0
+	growth_seconds=0.0
 	needs=[80.0,85.0,85.0,75.0,100.0,40.0]
 	sleeping=false
 	worn="none"
 	last_seen=at
+	born=true
 	sync_current()
-	return true
 
-func switch_to(index:int,at:float) -> bool:
-	if not owns(index): return false
-	if index==species: return true
+func adopt_extra(index:int,given_name:String,at:float) -> bool:
+	if not born or index<0 or index>=SPECIES.size() or owns(index) or coins<EGG_PRICE or not pending_legacy.is_empty(): return false
+	var slot:=free_slot()
+	if slot<0: return false
 	advance(at)
 	sync_current()
-	var d:Dictionary=collection[str(index)]
-	species=index
+	coins-=EGG_PRICE
+	initialize_individual(index,given_name,at,slot,1)
+	return true
+
+func switch_slot(slot:int,at:float) -> bool:
+	if not born or not pending_legacy.is_empty() or not collection.has(str(slot)): return false
+	if slot==slot_id: return true
+	advance(at)
+	sync_current()
+	var d:Dictionary=collection[str(slot)]
+	slot_id=slot
+	species=int(d.species)
+	generation=maxi(1,int(d.get("generation",1)))
 	pet_name=str(d.name)
 	xp=int(d.xp)
+	growth_seconds=maxf(0,float(d.get("growth_seconds",0.0)))
 	needs=d.needs.duplicate()
 	sleeping=bool(d.sleeping)
 	last_seen=float(d.last_seen)
@@ -122,6 +210,39 @@ func switch_to(index:int,at:float) -> bool:
 	if not worn in wardrobe: worn="none"
 	advance(at)
 	sync_current()
+	return true
+
+func switch_to(index:int,at:float) -> bool:
+	if not owns(index): return false
+	if species==index and born: return true
+	for key in collection:
+		if int(collection[key].species)==index: return switch_slot(int(key),at)
+	return false
+
+func depart_active(paused_egg:Dictionary={}) -> bool:
+	if not ready_to_depart(): return false
+	sync_current()
+	var options:Array[int]=[]
+	var undiscovered:Array[int]=[]
+	for i in range(SPECIES.size()):
+		if i==species: continue
+		options.append(i)
+		if not i in discovered: undiscovered.append(i)
+	var next_species:int=undiscovered.pick_random() if not undiscovered.is_empty() else options.pick_random()
+	var memory:=snapshot()
+	memory["journey_finished"]=true
+	legacy.append(memory)
+	pending_legacy={"slot":slot_id,"species":next_species,"generation":generation+1,"parent_species":species,"parent_name":pet_name,"paused_egg":paused_egg.duplicate(true)}
+	collection.erase(str(slot_id))
+	born=false
+	sleeping=false
+	return true
+
+func adopt_legacy(given_name:String,at:float) -> bool:
+	if pending_legacy.is_empty() or born: return false
+	var d:=pending_legacy.duplicate(true)
+	pending_legacy.clear()
+	initialize_individual(int(d.species),given_name,at,int(d.slot),int(d.generation))
 	return true
 
 func cosmetic(key:String) -> Dictionary:
@@ -183,7 +304,8 @@ func advance(now: float) -> void:
 		if i == 2 and sleeping:
 			needs[i] = minf(100.0, needs[i] + hours * 25.0)
 		else:
-			needs[i] = clampf(float(needs[i]) - hours * float(RATES[i]), 0.0, 100.0)
+			var rate:=float(RATES[i])*(.50 if i==3 and growth_stage()==4 else 1.0)
+			needs[i] = clampf(float(needs[i]) - hours * rate, 0.0, 100.0)
 	if needs[0] < 20.0 or needs[1] < 20.0 or needs[2] < 20.0:
 		needs[4] = maxf(15.0, needs[4] - hours * 2.0)
 	else:
@@ -206,7 +328,7 @@ func current_mood(ignored: float=0.0) -> String:
 	if needs[0]<18 or needs[4]<30 or needs[3]<15: return "cry"
 	if needs[2]<30: return "tired"
 	if needs[1]<27 or needs[0]<36: return "angry"
-	if ignored>45 and needs[3]<70: return "attention"
+	if ignored>(100 if growth_stage()==4 else 45) and needs[3]<70: return "attention"
 	if needs[3]<40: return "cry"
 	return "happy"
 
@@ -218,19 +340,19 @@ func reward_game(hits: int, game: String="stars") -> void:
 	if points>=10 and game==daily_game(): note_daily("challenge")
 	coins += points * 2
 	xp += points * 3
-	needs[3] = minf(100.0, needs[3] + points * 1.8)
+	needs[3] = minf(100.0, needs[3] + points * 1.8 * play_drive())
 	needs[2] = maxf(0.0, needs[2] - points * 0.7)
 	needs[0] = maxf(0.0, needs[0] - points * .36)
 	needs[1] = maxf(0.0, needs[1] - points * .16)
 
 func save() -> bool:
-	if not born: return true
+	if not born and pending_legacy.is_empty() and collection.is_empty() and legacy.is_empty(): return true
 	sync_current()
 	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if file == null:
 		save_error = true
 		return false
-	file.store_string(JSON.stringify({"version":5,"species":species,"name":pet_name,"coins":coins,"xp":xp,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care}))
+	file.store_string(JSON.stringify({"version":6,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care}))
 	file.flush()
 	file.close()
 	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))
@@ -242,16 +364,19 @@ func load_save(now: float) -> bool:
 	var file := FileAccess.open(save_path, FileAccess.READ)
 	if file == null: return false
 	var data = JSON.parse_string(file.get_as_text())
-	if not data is Dictionary or data.get("version",0) != 5: return false
+	if not data is Dictionary or data.get("version",0) != 6: return false
 	var raw = data.get("needs",[])
 	if not raw is Array or raw.size() != 6: return false
 	for item in raw:
 		if not item is float and not item is int: return false
 	species = clampi(int(data.get("species",0)),0,SPECIES.size()-1)
+	slot_id=clampi(int(data.get("slot_id",0)),0,COLLECTION_LIMIT-1)
+	generation=maxi(1,int(data.get("generation",1)))
 	pet_name = str(data.get("name","")).strip_edges().substr(0,18)
 	if pet_name.is_empty(): pet_name = SPECIES[species].name
 	coins = maxi(0, int(data.get("coins",100)))
 	xp = maxi(0, int(data.get("xp",0)))
+	growth_seconds=maxf(0.0,float(data.get("growth_seconds",0.0)))
 	needs = []
 	for item in raw: needs.append(clampf(float(item), 0.0, 100.0))
 	sleeping = bool(data.get("sleeping",false))
@@ -273,7 +398,28 @@ func load_save(now: float) -> bool:
 			var n:Array=[]
 			for v in d.needs:
 				n.append(clampf(float(v),0,100) if v is float or v is int else 80.0)
-			collection[str(key)]={"species":int(key),"name":str(d.get("name",SPECIES[int(key)].name)).substr(0,18),"xp":maxi(0,int(d.get("xp",0))),"needs":n,"sleeping":bool(d.get("sleeping",false)),"last_seen":minf(now,maxf(0,float(d.get("last_seen",now)))),"worn":str(d.get("worn","none"))}
+			collection[str(key)]={"species":clampi(int(d.get("species",0)),0,SPECIES.size()-1),"name":str(d.get("name",SPECIES[clampi(int(d.get("species",0)),0,SPECIES.size()-1)].name)).substr(0,18),"generation":maxi(1,int(d.get("generation",1))),"xp":maxi(0,int(d.get("xp",0))),"growth_seconds":maxf(0,float(d.get("growth_seconds",0.0))),"needs":n,"sleeping":bool(d.get("sleeping",false)),"last_seen":minf(now,maxf(0,float(d.get("last_seen",now)))),"worn":str(d.get("worn","none"))}
+	discovered=[]
+	var discovery=data.get("discovered",[])
+	if discovery is Array:
+		for v in discovery:
+			var i:=int(v)
+			if i>=0 and i<SPECIES.size() and not i in discovered: discovered.append(i)
+	legacy=[]
+	var memories=data.get("legacy",[])
+	if memories is Array:
+		for m in memories:
+			if not m is Dictionary: continue
+			legacy.append({"species":clampi(int(m.get("species",0)),0,SPECIES.size()-1),"name":str(m.get("name","Draco")).substr(0,18),"growth_seconds":maxf(0,float(m.get("growth_seconds",0))),"xp":maxi(0,int(m.get("xp",0))),"generation":maxi(1,int(m.get("generation",1))),"worn":str(m.get("worn","none"))})
+	pending_legacy={}
+	var pending=data.get("pending_legacy",{})
+	if pending is Dictionary and not pending.is_empty():
+		var slot:=clampi(int(pending.get("slot",slot_id)),0,COLLECTION_LIMIT-1)
+		var next:=clampi(int(pending.get("species",0)),0,SPECIES.size()-1)
+		var parent:=clampi(int(pending.get("parent_species",species)),0,SPECIES.size()-1)
+		if next==parent: next=(parent+1)%SPECIES.size()
+		var paused=pending.get("paused_egg",{})
+		pending_legacy={"slot":slot,"species":next,"generation":maxi(2,int(pending.get("generation",generation+1))),"parent_species":parent,"parent_name":str(pending.get("parent_name",pet_name)).substr(0,18),"paused_egg":paused if paused is Dictionary else {}}
 	wardrobe=["none"]
 	var w=data.get("wardrobe",[])
 	if w is Array:
@@ -293,7 +439,8 @@ func load_save(now: float) -> bool:
 			if task.key in dc: daily_claimed.append(task.key)
 	lifetime_care=maxi(0,int(data.get("lifetime_care",0)))
 	ensure_daily()
-	born = true
-	advance(now)
-	sync_current()
+	born = bool(data.get("born",true)) and pending_legacy.is_empty()
+	if born:
+		advance(now)
+		sync_current()
 	return true

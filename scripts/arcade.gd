@@ -5,11 +5,16 @@ signal cue(kind: String)
 signal completed
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
 const PETS=preload("res://assets/pets.webp")
+const GROWTH=preload("res://assets/growth.webp")
+const GUARDIANS=preload("res://assets/guardians.webp")
 const ROOMS=preload("res://assets/rooms.webp")
 const COLORS=[Color("#f3c67d"),Color("#8bd8cc"),Color("#c69ee9"),Color("#f09bab"),Color("#8cc3ed"),Color("#a6d783")]
 const WORDS=["Sol","Lua","Flor","Gota","Raio","Estrela"]
 var mode: String="catch"
 var species:=0
+var growth_stage:=0
+var draco_texture:Texture2D
+var draco_region:Rect2
 var score:=0
 var active:=true
 var rng:=RandomNumberGenerator.new()
@@ -39,6 +44,18 @@ func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	clip_contents=true
 	rng.randomize()
+	var index:=species
+	var rows:=2
+	draco_texture=PETS
+	if growth_stage>=4: draco_texture=GUARDIANS
+	elif growth_stage in [0,2,3]:
+		draco_texture=GROWTH
+		rows=6
+		index+=0 if growth_stage==0 else 6 if growth_stage==2 else 12
+	var tile:=Vector2i(draco_texture.get_size()/Vector2(3,rows))
+	var cell:=Rect2i(Vector2i(index%3,index/3)*tile,tile)
+	var used:=draco_texture.get_image().get_region(cell).get_used_rect()
+	draco_region=Rect2(cell.position+used.position,used.size) if used.size.x>2 and used.size.y>2 else Rect2(cell)
 	if mode=="memory":
 		for i in range(6):
 			cards.append(i)
@@ -220,10 +237,8 @@ func star_at(p:Vector2,r:float,c:Color,points:=5) -> void:
 	draw_colored_polygon(pts,c)
 
 func draco(p:Vector2,height:float) -> void:
-	var tile:=Vector2(PETS.get_size())/Vector2(3,2)
-	var region:=Rect2(Vector2(species%3,floori(float(species)/3))*tile,tile)
-	var wh:=Vector2(tile.x/tile.y*height,height)
-	draw_texture_rect_region(PETS,Rect2(p-Vector2(wh.x/2,wh.y),wh),region,Color.WHITE)
+	var wh:=Vector2(draco_region.size.x/draco_region.size.y*height,height)
+	draw_texture_rect_region(draco_texture,Rect2(p-Vector2(wh.x/2,wh.y),wh),draco_region,Color.WHITE)
 
 func _draw() -> void:
 	if size.x<=0 or size.y<=0: return
