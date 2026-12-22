@@ -56,6 +56,7 @@ jobs:
           godot --version
           godot --headless --editor --import --path .
           mkdir -p build
+          touch build/.gdignore
           godot --headless --path . --script res://tests/test_pet.gd | tee build/test-results.txt
 
       - name: Capturas para inspeção visual
