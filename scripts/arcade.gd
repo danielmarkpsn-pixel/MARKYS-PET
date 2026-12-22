@@ -1,0 +1,280 @@
+extends Control
+# Four original touch games with distinct rules, live scoring and difficulty.
+signal scored(points: int)
+signal cue(kind: String)
+signal completed
+const FONT=preload("res://fonts/Nunito_700Bold.ttf")
+const PETS=preload("res://assets/pets.webp")
+const ROOMS=preload("res://assets/rooms.webp")
+const COLORS=[Color("#f3c67d"),Color("#8bd8cc"),Color("#c69ee9"),Color("#f09bab"),Color("#8cc3ed"),Color("#a6d783")]
+const WORDS=["Sol","Lua","Flor","Gota","Raio","Estrela"]
+var mode: String="catch"
+var species:=0
+var score:=0
+var active:=true
+var rng:=RandomNumberGenerator.new()
+var elapsed:=0.0
+var spawn:=0.0
+var objects:Array[Dictionary]=[]
+var player_x:=214.0
+var player_y:=405.0
+var vy:=0.0
+var next_x:=214.0
+var lives:=3
+var flash:=0.0
+var flash_good:=true
+var cards:Array[int]=[]
+var found:Array[int]=[]
+var open_cards:Array[int]=[]
+var resolve_time:=0.0
+var melody:Array[int]=[]
+var melody_pos:=0
+var show_index:=-1
+var note_time:=0.0
+var playing_sequence:=true
+var selected_note:=-1
+var runner_scroll:=0.0
+
+func _ready() -> void:
+	mouse_filter=Control.MOUSE_FILTER_STOP
+	clip_contents=true
+	rng.randomize()
+	if mode=="memory":
+		for i in range(6):
+			cards.append(i)
+			cards.append(i)
+		cards.shuffle()
+	elif mode=="rhythm":
+		melody=[rng.randi_range(0,3),rng.randi_range(0,3)]
+		start_sequence()
+
+func start_sequence() -> void:
+	playing_sequence=true
+	show_index=-1
+	melody_pos=0
+	note_time=.65
+	selected_note=-1
+
+func award(amount: int=1) -> void:
+	if not active: return
+	score=mini(20,score+amount)
+	flash=.3
+	flash_good=true
+	scored.emit(score)
+	cue.emit("win")
+	if score>=20:
+		active=false
+		completed.emit()
+
+func miss() -> void:
+	flash=.35
+	flash_good=false
+	cue.emit("miss")
+
+func fail_life() -> void:
+	miss()
+	lives-=1
+	if lives<=0:
+		active=false
+		completed.emit()
+
+func _process(delta:float) -> void:
+	if not active: return
+	elapsed+=delta
+	flash=maxf(0,flash-delta)
+	match mode:
+		"catch":
+			player_x=move_toward(player_x,next_x,delta*670)
+			spawn-=delta
+			if spawn<=0:
+				spawn=maxf(.40,.92-elapsed*.012)
+				objects.append({"x":rng.randf_range(28,400),"y":-25.0,"speed":rng.randf_range(125,175)+elapsed*2.7,"bad":rng.randf()<.20})
+			for i in range(objects.size()-1,-1,-1):
+				if not active: break
+				var ob:=objects[i]
+				ob.y+=float(ob.speed)*delta
+				if absf(float(ob.x)-player_x)<46 and absf(float(ob.y)-player_y)<34:
+					objects.remove_at(i)
+					if ob.bad: fail_life()
+					else: award()
+				elif ob.y>465: objects.remove_at(i)
+		"runner":
+			vy+=980*delta
+			player_y=minf(405,player_y+vy*delta)
+			if player_y>=405: vy=0
+			runner_scroll+=delta*(180+elapsed*3)
+			spawn-=delta
+			if spawn<=0:
+				spawn=rng.randf_range(1.45,2.1)
+				objects.append({"x":460.0,"height":rng.randf_range(34,69),"scored":false})
+			for i in range(objects.size()-1,-1,-1):
+				if not active: break
+				var ob:=objects[i]
+				ob.x-=delta*(175+elapsed*3.4)
+				if not ob.scored and absf(float(ob.x)-90)<41 and player_y>405-float(ob.height)+8:
+					ob.scored=true
+					fail_life()
+				elif not ob.scored and ob.x<45:
+					ob.scored=true
+					award(2)
+				if ob.x< -40: objects.remove_at(i)
+		"memory":
+			if resolve_time>0:
+				resolve_time-=delta
+				if resolve_time<=0: open_cards.clear()
+		"rhythm":
+			note_time-=delta
+			if playing_sequence and note_time<=0:
+				show_index+=1
+				if show_index>=melody.size():
+					playing_sequence=false
+					selected_note=-1
+				else:
+					selected_note=melody[show_index]
+					note_time=.62
+					cue.emit("note_"+str(selected_note))
+			elif not playing_sequence and note_time<=0: selected_note=-1
+	queue_redraw()
+
+func _gui_input(event: InputEvent) -> void:
+	if not active: return
+	var p:Vector2
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		p=event.position*Vector2(428,470)/size
+		press_at(p)
+		accept_event()
+	elif event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_LEFT and mode=="catch":
+		p=event.position*Vector2(428,470)/size
+		next_x=clampf(p.x,40,388)
+		accept_event()
+
+func press_at(p:Vector2) -> void:
+	if not active: return
+	match mode:
+		"catch": next_x=clampf(p.x,40,388)
+		"runner":
+			if player_y>=404: vy=-510; cue.emit("jump")
+		"memory":
+			for i in range(12):
+				if card_rect(i).has_point(p): flip(i); break
+		"rhythm":
+			if playing_sequence: return
+			for i in range(4):
+				if pad_rect(i).has_point(p): tap_note(i); break
+	queue_redraw()
+
+func card_rect(i:int) -> Rect2:
+	return Rect2(14+(i%3)*137,55+floori(float(i)/3)*98,126,87)
+
+func pad_rect(i:int) -> Rect2:
+	return Rect2(24+(i%2)*194,120+floori(float(i)/2)*142,186,132)
+
+func flip(i:int) -> void:
+	if not active or i<0 or i>=cards.size() or i in found or i in open_cards or open_cards.size()>=2: return
+	open_cards.append(i)
+	cue.emit("jump")
+	if open_cards.size()==2:
+		if cards[open_cards[0]]==cards[open_cards[1]]:
+			found.append_array(open_cards)
+			open_cards.clear()
+			award(3)
+			if found.size()==12:
+				active=false
+				completed.emit()
+		else:
+			resolve_time=.85
+			miss()
+
+func tap_note(i:int) -> void:
+	if not active or playing_sequence: return
+	selected_note=i
+	note_time=.22
+	cue.emit("note_"+str(i))
+	if i==melody[melody_pos]:
+		melody_pos+=1
+		if melody_pos>=melody.size():
+			award(melody.size())
+			if active:
+				melody.append(rng.randi_range(0,3))
+				start_sequence()
+	else:
+		miss()
+		start_sequence()
+
+func box(rect:Rect2,color:Color,border:=Color.TRANSPARENT,radius:=14) -> void:
+	var style:=StyleBoxFlat.new()
+	style.bg_color=color
+	style.set_corner_radius_all(radius)
+	style.border_color=border
+	style.set_border_width_all(2 if border.a>0 else 0)
+	draw_style_box(style,rect)
+
+func title_at(message:String,rect:Rect2,color:Color=Color("#fff1d9"),fs:int=18) -> void:
+	draw_string(FONT,Vector2(rect.position.x,rect.position.y+rect.size.y/2+fs*.35),message,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,fs,color)
+
+func star_at(p:Vector2,r:float,c:Color,points:=5) -> void:
+	var pts:=PackedVector2Array()
+	for i in range(points*2):
+		var a:float=-PI/2+TAU*i/(points*2)
+		pts.append(p+Vector2.from_angle(a)*r*(1.0 if i%2==0 else .46))
+	draw_colored_polygon(pts,c)
+
+func draco(p:Vector2,height:float) -> void:
+	var tile:=Vector2(PETS.get_size())/Vector2(3,2)
+	var region:=Rect2(Vector2(species%3,floori(float(species)/3))*tile,tile)
+	var wh:=Vector2(tile.x/tile.y*height,height)
+	draw_texture_rect_region(PETS,Rect2(p-Vector2(wh.x/2,wh.y),wh),region,Color.WHITE)
+
+func _draw() -> void:
+	if size.x<=0 or size.y<=0: return
+	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
+	box(Rect2(0,0,428,470),Color("#152e3b"),Color("#557277"),20)
+	if mode in ["catch","runner"]:
+		var tile:=Vector2(ROOMS.get_size())/Vector2(3,2)
+		draw_texture_rect_region(ROOMS,Rect2(2,2,424,466),Rect2(Vector2(0,1)*tile+Vector2(2,2),tile-Vector2(4,4)))
+		draw_rect(Rect2(2,2,424,466),Color("#0f23366b"))
+		for i in range(3):
+			draw_circle(Vector2(22+i*27,22),9,Color("#ee8ca8") if i<lives else Color("#3e5363"))
+		if mode=="catch":
+			for ob in objects:
+				var p:=Vector2(ob.x,ob.y)
+				draw_circle(p,22,Color("#382857a0") if ob.bad else Color("#fbe38b66"))
+				star_at(p,17,Color("#ad86e9") if ob.bad else Color("#ffe3a0"))
+			draco(Vector2(player_x,player_y+43),110)
+			box(Rect2(player_x-44,player_y-15,88,20),Color("#9b683d"),Color("#f8d6a1"),8)
+			title_at("Arraste para pegar as estrelas douradas",Rect2(5,437,418,29),Color.WHITE,14)
+		else:
+			draw_rect(Rect2(2,405,424,63),Color("#384d45"))
+			for i in range(8):
+				var x:=fposmod(i*64-runner_scroll,480.0)-25
+				draw_line(Vector2(x,418),Vector2(x-20,460),Color("#70895b"),3)
+			for ob in objects:
+				var x:float=ob.x
+				var h:float=ob.height
+				var points:=PackedVector2Array([Vector2(x-23,405),Vector2(x-18,405-h*.6),Vector2(x,405-h),Vector2(x+21,405-h*.5),Vector2(x+25,405)])
+				draw_colored_polygon(points,Color("#845f86"))
+				draw_line(Vector2(x,405-h+3),Vector2(x-8,397),Color("#ddbee7"),3)
+			draco(Vector2(90,player_y),99)
+			title_at("Toque para pular os cristais",Rect2(5,435,418,34),Color.WHITE,15)
+	elif mode=="memory":
+		title_at("Encontre os seis pares",Rect2(0,8,428,38),Color("#f5d59b"),19)
+		for i in range(cards.size()):
+			var r:=card_rect(i)
+			var face_up:=i in found or i in open_cards
+			box(r,Color("#315763") if not face_up else COLORS[cards[i]].darkened(.48),Color("#759095") if not face_up else COLORS[cards[i]],14)
+			if face_up:
+				star_at(r.get_center()-Vector2(0,10),18,COLORS[cards[i]],3+cards[i])
+				title_at(WORDS[cards[i]],Rect2(r.position+Vector2(0,48),Vector2(r.size.x,26)),Color.WHITE,15)
+			else: star_at(r.get_center(),17,Color("#e4c68e"),4)
+	elif mode=="rhythm":
+		title_at("Observe a sequência" if playing_sequence else "Sua vez! %d/%d" % [melody_pos,melody.size()],Rect2(4,15,420,40),Color("#f5d59b"),23)
+		for i in range(melody.size()):
+			draw_circle(Vector2(214+(i-(melody.size()-1)/2.0)*18,73),6,COLORS[melody[i]] if i<melody_pos else Color("#52747a"))
+		for i in range(4):
+			var r:=pad_rect(i)
+			var lit:=selected_note==i
+			box(r,COLORS[i] if lit else COLORS[i].darkened(.57),COLORS[i],20)
+			star_at(r.get_center(),30,Color.WHITE if lit else COLORS[i],i+3)
+		title_at("Repita as luzes na mesma ordem",Rect2(4,412,420,44),Color("#b8d4ca"),17)
+	if flash>0:
+		draw_rect(Rect2(3,3,422,464),Color(0.75,1,.7,flash*.25) if flash_good else Color(1,.3,.35,flash*.35),false,4)

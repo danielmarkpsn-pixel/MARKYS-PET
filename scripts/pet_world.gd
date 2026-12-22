@@ -38,6 +38,9 @@ var scrub := 0.0
 var chase_left := 0.0
 var kick_cooldown := 0.0
 var exertion_distance := 0.0
+var hold_time := 0.0
+var held_tickled := false
+var feather_cooldown := 0.0
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -165,6 +168,12 @@ func jump() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(actor): return
 	kick_cooldown=maxf(0,kick_cooldown-delta)
+	feather_cooldown=maxf(0,feather_cooldown-delta)
+	if pressed and drag=="pet_pending" and not held_tickled:
+		hold_time+=delta
+		if hold_time>.75:
+			held_tickled=true
+			interaction.emit("tickle")
 	chase_left=maxf(0,chase_left-delta)
 	if energy<5 and chase_left>0:
 		chase_left=0
@@ -234,6 +243,8 @@ func mouth_near(p: Vector2) -> bool:
 func pointer_down(p: Vector2) -> void:
 	if pressed or not is_instance_valid(actor): return
 	pressed=true
+	hold_time=0.0
+	held_tickled=false
 	pointer=p
 	origin_pointer=p
 	last_pointer=p
@@ -251,6 +262,7 @@ func pointer_down(p: Vector2) -> void:
 		if prop_kind=="soap": instruction.emit("Esfregue o sabonete no corpo do Draco.")
 		elif prop_kind in ["fruit","banquet","potion"]: instruction.emit("Leve o item até a boca do Draco.")
 		elif prop_kind=="ball": instruction.emit("Arraste e solte para arremessar a bola.")
+		elif prop_kind=="feather": instruction.emit("Passe a pluma para fazer cócegas!")
 		else: instruction.emit("Toque o Draco com o cristal.")
 	elif body_near(p):
 		drag="pet_pending"
@@ -278,6 +290,9 @@ func pointer_move(p: Vector2) -> void:
 		target_x=actor.position.x
 	elif drag=="prop":
 		prop.position=Vector2(clampf(p.x,19,421),clampf(p.y,20,FLOOR_Y-15))
+		if prop_kind=="feather" and body_near(p) and distance>3 and feather_cooldown<=0:
+			feather_cooldown=1.6
+			interaction.emit("tickle")
 		if prop_kind=="soap" and body_near(p):
 			scrub=minf(160,scrub+minf(distance,32))
 			if scrub>=160:
@@ -295,7 +310,7 @@ func pointer_up(p: Vector2) -> void:
 	if held=="wake":
 		interaction.emit("wake")
 	elif held=="pet_pending":
-		interaction.emit("cuddle")
+		if not held_tickled: interaction.emit("cuddle")
 	elif held=="pet":
 		actor.velocity=Vector2(throw_velocity.x*.45,clampf(throw_velocity.y*.3,-155,190))
 		target_x=clampf(actor.position.x+actor.velocity.x*.26,76,364)
@@ -309,6 +324,9 @@ func pointer_up(p: Vector2) -> void:
 		elif kind=="magic" and body_near(p):
 			interaction.emit("magic")
 			select_prop(kind)
+		elif kind=="feather":
+			prop.freeze=true
+			prop.position=prop_home
 		elif kind=="soap":
 			if scrub<160:
 				instruction.emit("Faltou esfregar! Pegue o sabonete e continue.")

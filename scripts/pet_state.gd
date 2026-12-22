@@ -23,6 +23,8 @@ var born := false
 var sound := true
 var save_path := SAVE_PATH
 var save_error := false
+var records: Dictionary = {}
+var games_played := 0
 
 func level() -> int:
 	return 1 + int(xp / 100.0)
@@ -38,6 +40,8 @@ func start(index: int, given_name: String, now: float) -> void:
 	if pet_name.is_empty(): pet_name = SPECIES[species].name
 	coins = 100
 	xp = 0
+	records.clear()
+	games_played=0
 	needs = [80.0, 85.0, 85.0, 75.0, 100.0, 40.0]
 	sleeping = false
 	born = true
@@ -70,12 +74,25 @@ func care(stat: int, amount: float, cost: int, reward_xp: int = 12) -> bool:
 	xp += reward_xp
 	return true
 
-func reward_game(hits: int) -> void:
+func current_mood(ignored: float=0.0) -> String:
+	if sleeping: return "sleep"
+	if needs[0]<18 or needs[4]<30 or needs[3]<15: return "cry"
+	if needs[2]<30: return "tired"
+	if needs[1]<27 or needs[0]<36: return "angry"
+	if ignored>45 and needs[3]<70: return "attention"
+	if needs[3]<40: return "cry"
+	return "happy"
+
+func reward_game(hits: int, game: String="stars") -> void:
 	var points := clampi(hits, 0, 20)
+	records[game]=maxi(int(records.get(game,0)),points)
+	games_played+=1
 	coins += points * 2
 	xp += points * 3
 	needs[3] = minf(100.0, needs[3] + points * 1.8)
 	needs[2] = maxf(0.0, needs[2] - points * 0.7)
+	needs[0] = maxf(0.0, needs[0] - points * .36)
+	needs[1] = maxf(0.0, needs[1] - points * .16)
 
 func save() -> bool:
 	if not born: return true
@@ -83,7 +100,7 @@ func save() -> bool:
 	if file == null:
 		save_error = true
 		return false
-	file.store_string(JSON.stringify({"version":1,"species":species,"name":pet_name,"coins":coins,"xp":xp,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound}))
+	file.store_string(JSON.stringify({"version":1,"species":species,"name":pet_name,"coins":coins,"xp":xp,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"games_played":games_played}))
 	file.flush()
 	file.close()
 	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))
@@ -118,6 +135,12 @@ func load_save(now: float) -> bool:
 	sleeping = bool(data.get("sleeping",false))
 	last_seen = minf(now,maxf(0.0,float(data.get("last_seen",now))))
 	sound = bool(data.get("sound",true))
+	records={}
+	var stored_records=data.get("records",{})
+	if stored_records is Dictionary:
+		for key in ["stars","catch","runner","memory","rhythm"]:
+			records[key]=clampi(int(stored_records.get(key,0)),0,20)
+	games_played=maxi(0,int(data.get("games_played",0)))
 	born = true
 	advance(now)
 	return true

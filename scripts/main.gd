@@ -3,6 +3,18 @@ extends Control
 const Pet = preload("res://scripts/pet_state.gd")
 const Art = preload("res://scripts/art.gd")
 const Glyph = preload("res://scripts/glyph.gd")
+const Arcade = preload("res://scripts/arcade.gd")
+const Voice = preload("res://scripts/draco_voice.gd")
+const GAME_INFO := {
+	"stars":["Caça às estrelas","Reflexo • 20 segundos","Toque na estrela antes que ela mude!","★"],
+	"catch":["Chuva de estrelas","Destreza • 30 segundos","Arraste o Draco e desvie das estrelas roxas.","✦"],
+	"runner":["Bosque saltitante","Corrida • 35 segundos","Toque para pular e evitar os cristais.","▲"],
+	"memory":["Pares encantados","Memória • 60 segundos","Revele as cartas e combine os seis pares.","◆"],
+	"rhythm":["Melodia dos Dracos","Ritmo • 45 segundos","Observe as luzes e repita a sequência.","♫"],
+}
+const GAME_ORDER := ["stars","catch","runner","memory","rhythm"]
+const MOOD_LABELS := {"happy":"Contente","sleep":"Dormindo","tired":"Com sono","angry":"Emburrado","cry":"Tristinho","attention":"Quer atenção","laugh":"Dando risada","cuddle":"Carinhoso"}
+const MOOD_MESSAGES := {"tired":"Estou com soninho...","angry":"Quero cuidados!","cry":"Não estou me sentindo bem...","attention":"Ei! Brinca comigo!","sleep":"Zzz..."}
 const REG = preload("res://fonts/Nunito_400Regular.ttf")
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const DISPLAY_FONT = preload("res://fonts/Fraunces_700Bold.ttf")
@@ -37,6 +49,18 @@ var name_field: LineEdit
 var elapsed := 0.0
 var save_tick := 0.0
 var game_left := 0.0
+var game_kind := "stars"
+var arcade
+var game_reward := 0
+var mood_label: Label
+var mood_current := ""
+var mood_elapsed := 0.0
+var attention_elapsed := 0.0
+var voice_next := 0.0
+var emotion_override := ""
+var emotion_until := 0.0
+var tickle_ready := 0.0
+var voice_player: AudioStreamPlayer
 var game_hits := 0
 var game_target := -1
 var game_cells: Array[Button] = []
@@ -67,6 +91,9 @@ func _ready() -> void:
 	rng.randomize()
 	sound_player = AudioStreamPlayer.new()
 	add_child(sound_player)
+	voice_player=AudioStreamPlayer.new()
+	voice_player.volume_db=-5
+	add_child(voice_player)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -89,12 +116,15 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		app_active=false
+		if is_instance_valid(arcade): arcade.set_process(false)
+		if is_instance_valid(voice_player): voice_player.stop()
 		if not pet.born and incubation_species>=0: save_incubation()
 		if pet.born:
 			pet.advance(now())
 			pet.save()
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		app_active=true
+		if is_instance_valid(arcade): arcade.set_process(true)
 		if pet.born:
 			pet.advance(now())
 			pet.save()
@@ -104,6 +134,11 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	if app_active and screen=="hatch": advance_incubation(delta)
 	if app_active and pet.born and screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
+		if not pet.sleeping: attention_elapsed+=delta
+		mood_elapsed+=delta
+		if mood_elapsed>=.5:
+			mood_elapsed=0
+			update_mood()
 		active_tick+=delta
 		if active_tick>=1.0:
 			active_tick-=1.0
@@ -121,14 +156,14 @@ func _process(delta: float) -> void:
 			pet.advance(now())
 			pet.save()
 			refresh_stats()
-	if screen == "game":
+	if screen == "game" and app_active:
 		game_left = maxf(0.0,game_left-delta)
 		if game_left <= 0.0:
 			finish_game()
 			return
-		game_next -= delta
-		if game_next <= 0.0:
-			choose_target()
+		if game_kind=="stars":
+			game_next -= delta
+			if game_next <= 0.0: choose_target()
 		if is_instance_valid(game_timer_label):
 			game_timer_label.text = "%02d s" % ceili(game_left)
 
@@ -231,6 +266,8 @@ func redraw() -> void:
 	values.clear()
 	action_buttons.clear()
 	game_cells.clear()
+	arcade=null
+	mood_label=null
 	art=null
 	status_label=null
 	coin_label=null
@@ -253,6 +290,7 @@ func redraw() -> void:
 		"name": draw_name()
 		"house": draw_house()
 		"game": draw_game()
+		"arcade_menu": draw_arcade_menu()
 		"settings": draw_settings()
 		"result": draw_result()
 
@@ -434,7 +472,8 @@ func draw_house() -> void:
 		panel(Rect2(x+8,y+28,124,7),Color("#36535b"),4)
 		var bar:=panel(Rect2(x+8,y+28,124*float(pet.needs[i])/100.0,7),STAT_COLORS[i],4)
 		bars.append(bar)
-	label(Rect2(25,242,430,27),ROOM_NAMES[room].to_upper(),14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,242,170,27),ROOM_NAMES[room].to_upper(),14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_LEFT)
+	mood_label=label(Rect2(191,242,264,27),"",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(20,275,440,400),PANEL,10,Color("#557277"))
 	art=make_art(Rect2(20,275,440,400),pet.species,"pet",room)
 	art.sleeping=pet.sleeping
@@ -460,10 +499,10 @@ func draw_house() -> void:
 			button(Rect2(244,720,210,66),"Poção • 8 M",func(): choose_object("potion"),PANEL,CREAM,18)
 		3:
 			button(Rect2(26,720,211,66),"Bola",func(): choose_object("ball"),STAT_COLORS[3],BG,19)
-			button(Rect2(244,720,210,66),"Cristal mágico",func(): choose_object("magic"),PANEL,CREAM,17)
+			button(Rect2(244,720,210,66),"Pluma de cócegas",func(): choose_object("feather"),PANEL,CREAM,17)
 		4:
-			button(Rect2(26,720,183,66),"Bola",func(): choose_object("ball"),STAT_COLORS[3],BG,18)
-			button(Rect2(216,720,238,66),"Caça às estrelas",start_game,GOLD,BG,18)
+			button(Rect2(26,720,183,66),"Cristal mágico",func(): choose_object("magic"),STAT_COLORS[3],BG,16)
+			button(Rect2(216,720,238,66),"Minijogos (5)",open_arcade,GOLD,BG,18)
 	# Feed the visual simulation with the saved creature's actual needs.
 	refresh_stats()
 	for i in range(5):
@@ -482,6 +521,7 @@ func choose_object(kind: String) -> void:
 	match kind:
 		"soap": feedback("Esfregue o sabonete no corpo do Draco.",false)
 		"ball": feedback("Arraste a bola e solte para arremessar.",false)
+		"feather": feedback("Passe a pluma para fazer cócegas!",false)
 		"magic": feedback("Arraste o cristal até seu Draco.",false)
 		_: feedback("Arraste o item até a boca do Draco.",false)
 
@@ -494,6 +534,7 @@ func on_exertion(distance: float) -> void:
 	refresh_stats()
 
 func on_world_interaction(kind: String) -> void:
+	attention_elapsed=0
 	match kind:
 		"fruit": care(0,22,5,"Mmm! Fruta deliciosa!")
 		"banquet": care(0,48,12,"Barriguinha cheia!")
@@ -501,9 +542,11 @@ func on_world_interaction(kind: String) -> void:
 		"potion": care(4,25,8,"Saúde renovada!")
 		"magic": care(5,24,0,"A magia do Draco ficou mais forte!")
 		"cuddle": cuddle()
+		"tickle": tickle()
 		"wake": toggle_sleep()
-		"settled": feedback("Seu Draco se aninhou. Energia recuperando.",false)
+		"settled": feedback("Seu Draco se aninhou. Energia recuperando.",false); vocalize("sleep")
 		"jump":
+			vocalize("jump")
 			pet.needs[2]=maxf(0,float(pet.needs[2])-1.2)
 			pet.needs[0]=maxf(0,float(pet.needs[0])-.4)
 			refresh_stats()
@@ -529,8 +572,8 @@ func refresh_stats() -> void:
 	if is_instance_valid(stage_label): stage_label.text="%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()]
 	if is_instance_valid(art):
 		art.sleeping=pet.sleeping
-		art.sad=pet.needs[0]<25 or pet.needs[3]<25
-		art.mood="sad" if art.sad else "tired" if pet.needs[2]<28 else "happy"
+		art.sad=pet.current_mood(attention_elapsed)=="cry"
+		art.mood=emotion_override if elapsed<emotion_until and not pet.sleeping else pet.current_mood(attention_elapsed)
 		art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
 		art.hunger=pet.needs[0]
 		art.hygiene=pet.needs[1]
@@ -541,6 +584,7 @@ func refresh_stats() -> void:
 			art.world.energy=pet.needs[2]
 			art.world.speed_scale=lerpf(.46,1.0,clampf(float(pet.needs[2])/75.0,0,1))
 			art.world.set_sleeping(pet.sleeping)
+	if is_instance_valid(mood_label) and is_instance_valid(art): mood_label.text=MOOD_LABELS.get(art.mood,"Contente")
 	if is_instance_valid(sleep_button): sleep_button.text="Acordar" if pet.sleeping else "Dormir"
 	if pet.save_error and is_instance_valid(status_label):
 		status_label.text="Não foi possível salvar. Tente novamente."
@@ -550,7 +594,10 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 	if is_instance_valid(status_label): status_label.text=message
 	if is_instance_valid(art) and celebrate:
 		art.react(effect,message)
-	if celebrate: ping()
+	if celebrate:
+		attention_elapsed=0
+		var voice_kind: String = {"food":"eat","cuddle":"cuddle","play":"laugh","bath":"happy","health":"happy","magic":"happy","tickle":"laugh"}.get(effect,"happy")
+		express("laugh" if effect in ["play","tickle"] else "cuddle" if effect=="cuddle" else "happy",2.0,voice_kind)
 
 func care(stat: int, amount: float, cost: int, message: String) -> void:
 	pet.advance(now())
@@ -569,10 +616,58 @@ func care(stat: int, amount: float, cost: int, message: String) -> void:
 		feedback(message,true,CARE_EFFECTS[stat])
 	else: feedback("Essa necessidade está completa.",false)
 
+func vocalize(kind: String) -> void:
+	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(voice_player): return
+	voice_player.stream=Voice.voice(kind,pet.species)
+	voice_player.play()
+
+func express(mood: String,duration:float,sound_kind:String) -> void:
+	emotion_override=mood
+	emotion_until=elapsed+duration
+	vocalize(sound_kind)
+	voice_next=elapsed+3
+	refresh_stats()
+
+func update_mood() -> void:
+	var next: String = emotion_override if elapsed<emotion_until and not pet.sleeping else pet.current_mood(attention_elapsed)
+	if is_instance_valid(art): art.mood=next
+	if is_instance_valid(mood_label): mood_label.text=MOOD_LABELS.get(next,"Contente")
+	if next!=mood_current:
+		mood_current=next
+		if elapsed>=voice_next and next in ["tired","angry","cry","attention"]:
+			vocalize(next)
+			voice_next=elapsed+14
+			if is_instance_valid(status_label): status_label.text=MOOD_MESSAGES.get(next,"")
+	elif next in ["tired","angry","cry","attention"] and elapsed>=voice_next:
+		vocalize(next)
+		voice_next=elapsed+22
+		if is_instance_valid(status_label): status_label.text=MOOD_MESSAGES.get(next,"")
+	elif next=="sleep" and elapsed>=voice_next:
+		if is_instance_valid(art.world) and art.world.resting:
+			vocalize("sleep")
+			voice_next=elapsed+28
+	elif next=="happy" and elapsed>=voice_next:
+		if attention_elapsed>26:
+			vocalize("attention")
+			emotion_override="attention"
+			emotion_until=elapsed+2.3
+			voice_next=elapsed+28
+			if is_instance_valid(status_label): status_label.text="Ei! Brinca comigo!"
+		else: voice_next=elapsed+10
+
+func tickle() -> void:
+	if pet.sleeping or elapsed<tickle_ready: return
+	tickle_ready=elapsed+2.8
+	pet.care(3,4,0,2)
+	pet.needs[2]=maxf(0,float(pet.needs[2])-.4)
+	pet.save()
+	feedback("Hihihi! Faz cócegas!",true,"tickle")
+
 func cuddle() -> void:
 	if pet.sleeping:
 		feedback("Shhh... seu Draco está dormindo.",false)
 		return
+	attention_elapsed=0
 	if elapsed<cuddle_ready:
 		feedback("Eu adoro seu carinho!",false)
 		return
@@ -584,6 +679,9 @@ func cuddle() -> void:
 func toggle_sleep() -> void:
 	pet.advance(now())
 	pet.sleeping=not pet.sleeping
+	attention_elapsed=0
+	emotion_until=0
+	vocalize("tired" if pet.sleeping else "happy")
 	status="Indo descansar..." if pet.sleeping else "Bom dia, %s!" % pet.pet_name
 	pet.save()
 	refresh_stats()
@@ -591,32 +689,71 @@ func toggle_sleep() -> void:
 	ping()
 
 
-func start_game() -> void:
-	if pet.sleeping: feedback("Acorde seu Draco para jogar.",false); return
-	if pet.needs[2]<5: feedback("Seu Draco precisa descansar.",false); return
-	game_left=15.0
+func open_arcade() -> void:
+	screen="arcade_menu"
+	redraw()
+
+func draw_arcade_menu() -> void:
+	brand("SALÃO DE JOGOS")
+	label(Rect2(27,154,426,48),"Brinque com seu Draco",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,204,430,29),"Energia %d%%  •  %d moedas" % [roundi(pet.needs[2]),pet.coins],16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(GAME_ORDER.size()):
+		var key:String=GAME_ORDER[i]
+		var info:Array=GAME_INFO[key]
+		var y:=248+i*108
+		var col:Color=STAT_COLORS[i]
+		button(Rect2(28,y,424,95),"",func(): start_game(key),PANEL,CREAM,16,17)
+		panel(Rect2(41,y+13,66,68),col.darkened(.48),15,col)
+		label(Rect2(41,y+13,66,68),info[3],36,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(120,y+10,315,29),info[0],20,CREAM,BOLD)
+		label(Rect2(120,y+41,315,25),info[1],14,MUTED,BOLD)
+		label(Rect2(120,y+65,315,22),"Recorde: %d" % int(pet.records.get(key,0)),13,col,BOLD)
+	button(Rect2(28,797,424,54),"Voltar",func(): screen="house"; room=4; redraw(),TEAL,BG,18)
+
+func start_game(kind: String="stars") -> void:
+	if pet.sleeping or pet.needs[2]<5:
+		screen="house"
+		room=4
+		redraw()
+		feedback("Acorde seu Draco para jogar." if pet.sleeping else "Seu Draco precisa descansar.",false)
+		return
+	game_kind=kind if GAME_INFO.has(kind) else "stars"
+	game_left=float({"stars":20,"catch":30,"runner":35,"memory":60,"rhythm":45}[game_kind])
 	game_hits=0
+	game_reward=0
 	game_target=-1
 	last_game_target=-1
 	game_next=0.0
+	attention_elapsed=0
 	screen="game"
 	redraw()
-	choose_target()
+	if game_kind=="stars": choose_target()
 
 func draw_game() -> void:
 	brand("MINIGAME")
-	label(Rect2(26,158,428,47),"Caça às estrelas",30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(26,205,428,34),"Toque na estrela antes que ela mude!",16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(26,158,428,47),GAME_INFO[game_kind][0],30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(26,205,428,34),GAME_INFO[game_kind][2],15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(26,253,428,60),PANEL,17)
 	game_timer_label=label(Rect2(39,261,189,44),"%02d s" % ceili(game_left),24,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	game_score_label=label(Rect2(244,261,197,44),"Estrelas %d" % game_hits,19,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	panel(Rect2(26,329,428,428),PANEL_DARK,20,Color("#47616b"))
-	for i in range(9):
-		var x:=39+(i%3)*137
-		var y:=342+floori(float(i)/3.0)*137
-		game_cells.append(button(Rect2(x,y,128,128),"·",func(): hit_target(i),PANEL,CREAM,34,19))
-	button(Rect2(26,780,428,62),"Encerrar e receber moedas",finish_game,Color("#37535b"),CREAM,18)
-	footer("Cada estrela vale 2 moedas.")
+	game_score_label=label(Rect2(244,261,197,44),"Pontos %d" % game_hits,19,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if game_kind!="stars":
+		arcade=Arcade.new()
+		arcade.position=Vector2(26,325)
+		arcade.size=Vector2(428,452)
+		arcade.mode=game_kind
+		arcade.species=pet.species
+		arcade.scored.connect(on_arcade_score)
+		arcade.cue.connect(vocalize)
+		arcade.completed.connect(func(): call_deferred("finish_game"))
+		content.add_child(arcade)
+	else:
+		panel(Rect2(26,329,428,428),PANEL_DARK,20,Color("#47616b"))
+		for i in range(9):
+			var x:=39+(i%3)*137
+			var y:=342+floori(float(i)/3.0)*137
+			game_cells.append(button(Rect2(x,y,128,128),"·",func(): hit_target(i),PANEL,CREAM,34,19))
+	button(Rect2(26,789,428,54),"Encerrar e receber moedas",finish_game,Color("#37535b"),CREAM,18)
+	footer("Cada ponto vale 2 moedas.")
 
 func choose_target() -> void:
 	last_game_target=game_target
@@ -632,13 +769,21 @@ func hit_target(i: int) -> void:
 	if screen!="game" or i!=game_target or game_hits>=20: return
 	game_hits+=1
 	ping()
-	game_score_label.text="Estrelas %d" % game_hits
+	game_score_label.text="Pontos %d" % game_hits
 	if game_hits>=20: finish_game(); return
 	choose_target()
 
+func on_arcade_score(points:int) -> void:
+	if screen!="game": return
+	game_hits=clampi(points,0,20)
+	if is_instance_valid(game_score_label): game_score_label.text="Pontos %d" % game_hits
+
 func finish_game() -> void:
 	if screen!="game": return
-	pet.reward_game(game_hits)
+	if is_instance_valid(arcade): arcade.active=false
+	pet.reward_game(game_hits,game_kind)
+	game_reward=game_hits*2
+	vocalize("win" if game_hits>0 else "happy")
 	pet.save()
 	game_left=0
 	screen="result"
@@ -649,23 +794,24 @@ func draw_result() -> void:
 	label(Rect2(25,168,430,61),"Muito bem!",35,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(20,238,440,400),pet.species,"pet",4)
 	panel(Rect2(30,654,420,88),PANEL,17,Color("#557277"))
-	label(Rect2(35,662,410,34),"%d estrelas  •  +%d moedas" % [game_hits,game_hits*2],22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(35,662,410,34),"%d pontos  •  +%d moedas" % [game_hits,game_reward],22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(35,704,410,25),"+%d XP" % (game_hits*3),16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(30,764,420,62),"Voltar para casa",func(): screen="house"; room=4; status="Que aventura!"; redraw(),TEAL,BG,21)
+	button(Rect2(30,764,205,62),"Mais jogos",open_arcade,GOLD,BG,18)
+	button(Rect2(245,764,205,62),"Voltar para casa",func(): screen="house"; room=4; status="Que aventura!"; redraw(),TEAL,BG,18)
 	footer("Jogue novamente quando quiser.")
 
 func draw_settings() -> void:
 	brand("PREFERÊNCIAS")
 	panel(Rect2(26,196,428,92),PANEL,18)
 	label(Rect2(42,209,220,34),"Efeitos sonoros",21,CREAM,BOLD)
-	label(Rect2(42,246,220,26),"Sons de interação",15,MUTED)
+	label(Rect2(42,246,220,26),"Vozes, emoções e jogos",15,MUTED)
 	button(Rect2(303,216,135,54),"Ligado" if pet.sound else "Desligado",func(): pet.sound=not pet.sound; pet.save(); redraw(); ping(),TEAL if pet.sound else PANEL_DARK,BG if pet.sound else CREAM,16)
 	panel(Rect2(26,304,428,112),PANEL,18)
 	label(Rect2(42,321,396,32),"Progresso",21,CREAM,BOLD)
 	label(Rect2(42,361,396,28),"Salvo automaticamente neste aparelho.",15,MUTED)
 	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); status="Progresso salvo!" if pet.save() else "Falha ao salvar."; screen="house"; redraw(),TEAL,BG,20)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.3")
+	footer("Encantics • Versão 0.4")
 
 func ping() -> void:
 	if pet.sound and DisplayServer.get_name()!="headless" and is_instance_valid(sound_player):

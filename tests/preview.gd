@@ -42,6 +42,22 @@ func run() -> void:
 	ui.room=3
 	ui.redraw()
 	await capture("05-jardim")
+	ui.tickle()
+	await capture("06-risada")
+	ui.emotion_until=0
+	ui.pet.needs[1]=15
+	ui.refresh_stats()
+	await capture("07-raiva")
+	ui.pet.needs[0]=10
+	ui.refresh_stats()
+	await capture("08-choro")
+	ui.pet.needs=[80.0,85.0,90.0,75.0,100.0,40.0]
+	ui.open_arcade()
+	await capture("09-minijogos")
+	for key in ["catch","runner","memory","rhythm"]:
+		ui.start_game(key)
+		await capture("10-"+key)
+		ui.open_arcade()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()

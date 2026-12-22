@@ -43,6 +43,8 @@ static var walk_atlas: Texture2D
 static var walk_regions: Array[Rect2]=[]
 static var sleep_atlas: Texture2D
 static var sleep_regions: Array[Rect2]=[]
+static var emotion_atlas: Texture2D
+static var emotion_regions: Array[Rect2]=[]
 var world
 var hunger := 80.0
 var hygiene := 85.0
@@ -81,6 +83,9 @@ func _ready() -> void:
 	if ResourceLoader.exists(SLEEP_ATLAS_PATH) and sleep_atlas==null:
 		sleep_atlas=load(SLEEP_ATLAS_PATH)
 		sleep_regions=split_atlas(sleep_atlas,3,2)
+	if ResourceLoader.exists("res://assets/emotions.webp") and emotion_atlas==null:
+		emotion_atlas=load("res://assets/emotions.webp")
+		emotion_regions=split_atlas(emotion_atlas,3,6)
 	for i in range(48):
 		var angle:=TAU*i/48.0
 		circle_points.append(Vector2(cos(angle),sin(angle)))
@@ -209,7 +214,7 @@ func effects() -> void:
 			"bath":
 				oval(p,Vector2(r+4,r+4),Color(.82,.97,1,fade*.38),Color(.95,1,1,fade),1.5)
 				oval(p+Vector2(-3,-3),Vector2(2,2),Color(1,1,1,fade))
-			"cuddle","play": heart(p,r+3,Color(1,.56,.69,fade))
+			"cuddle","play","tickle": heart(p,r+3,Color(1,.56,.69,fade))
 			"health":
 				line(p-Vector2(r,0),p+Vector2(r,0),Color(.65,1,.8,fade),3)
 				line(p-Vector2(0,r),p+Vector2(0,r),Color(.65,1,.8,fade),3)
@@ -271,6 +276,8 @@ func _draw() -> void:
 		var bob := sin(t*2.6)*3.0
 		var spin:=0.0
 		var squash:=Vector2(1.0-breath*.4,1.0+breath)
+		if mood=="angry": spin=sin(t*13)*.025
+		if mood=="cry": bob+=sin(t*10)*2
 		if reaction_until > t:
 			bob -= abs(sin((t-reaction_start)*9))*18
 			spin=sin((t-reaction_start)*10)*.045
@@ -304,6 +311,7 @@ func _draw() -> void:
 				bob=0
 				spin=0
 				squash=Vector2(1.0,1.0+breath*.8)
+			if not world.moving and not world.resting and mood=="laugh": bob-=absf(sin(t*10))*13
 			squash.x*=lerpf(.87,1.08,clampf(hunger/100.0,0,1))
 			anchor=feet-Vector2(0,91*scale_factor*squash.y)+Vector2(0,bob*.3)
 		draw_set_transform(anchor*sc,spin,sc*scale_factor*squash*Vector2(direction,1))
@@ -344,14 +352,20 @@ func sprite_pet() -> void:
 		tex=sleep_atlas
 		region=sleep_regions[species]
 		h=126.0
+	if not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","angry","cry","attention"] and (not is_instance_valid(world) or not world.moving):
+		tex=emotion_atlas
+		var expression:int=0 if mood in ["laugh","attention"] else 1 if mood=="angry" else 2
+		region=emotion_regions[species*3+expression]
+		h=202.0
 	var w:=h*region.size.x/region.size.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
 	if not is_instance_valid(world):
 		for i in range(6):
 			oval(Vector2(0,84),Vector2(w*(.42-i*.038),17-i*1.6),Color(.05,.12,.16,.065))
 	var modulate_color:=Color.WHITE
+	if mood=="angry": modulate_color=Color("#f5c8ca")
 	if is_resting: modulate_color=Color("#cfdefa")
-	if mood=="sad" or health<45: modulate_color=Color("#d5d3de")
+	if mood in ["sad","cry"] or health<45: modulate_color=Color("#d5d3de")
 	elif mood=="tired": modulate_color=Color("#e0dcdf")
 	# Growth and magical power physically alter the aura.
 	var sparks:=stage*4+floori(magic_power/30)
@@ -372,9 +386,24 @@ func sprite_pet() -> void:
 	if is_resting:
 		for i in range(3):
 			draw_string(BOLD,Vector2(w*.40+i*10,38-h-i*19+sin(t*2+i)*5),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,16+i*4,Color("#fff8dd"))
-	elif mood=="sad":
-		var p:=Vector2(w*.24,81-h*.64+sin(t*2)*8)
-		oval(p,Vector2(4,8),Color("#8fe2f0d9"),Color("#ffffff"),1)
+	elif mood in ["sad","cry"]:
+		for i in range(4):
+			var u:=fposmod(t*1.6+i*.25,1)
+			var p:=Vector2(w*.20*(1 if i%2==0 else -1),81-h*.64+u*49)
+			oval(p,Vector2(4,8),Color(.56,.89,1,1-u*.6),Color(1,1,1,.5),1)
+	elif mood=="angry":
+		var p:=Vector2(w*.4,95-h+sin(t*8)*3)
+		for i in range(4):
+			var a:=i*PI/2
+			line(p+Vector2.from_angle(a)*4,p+Vector2.from_angle(a)*12,Color("#e88c95"),3)
+	elif mood=="tired":
+		for i in range(2):
+			draw_string(BOLD,Vector2(w*.42+i*8,86-h-i*15),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,17+i*3,Color("#e5dcff"))
+	elif mood=="attention":
+		draw_string(BOLD,Vector2(w*.4,75-h-sin(t*7)*4),"!",HORIZONTAL_ALIGNMENT_LEFT,-1,35,Color("#fbd88e"))
+	elif mood=="laugh":
+		for i in range(3):
+			heart(Vector2(w*.4+i*11,75-h-i*9+sin(t*5+i)*4),7,Color("#fbb5cb"))
 	elif reaction_until>t and effect=="cuddle":
 		heart(Vector2(w*.35,72-h),11,Color("#fbb5cb"))
 
@@ -412,6 +441,12 @@ func draw_prop(sc: Vector2) -> void:
 			rounded(Rect2(-5,-19,10,11),Color("#cb9e6b"),Color("#7f694e"),3)
 			oval(Vector2(-6,-1),Vector2(4,6),Color.WHITE)
 			line(Vector2(-7,6),Vector2(7,6),Color("#edffe5"),2)
+		"feather":
+			oval(Vector2(0,-6),Vector2(9,23),Color("#e8c5f6"),Color("#fff0dd"),2)
+			line(Vector2(-12,22),Vector2(4,-25),Color("#d19cd8"),2)
+			for i in range(5):
+				var y:float=-16+i*7
+				line(Vector2(0,y),Vector2(-8,y-5),Color("#fff1fc"),1.5)
 		"magic":
 			poly([Vector2(0,-23),Vector2(15,-5),Vector2(10,19),Vector2(0,25),Vector2(-11,14),Vector2(-15,-4)],Color("#71cfe1"),Color("#f2f8ff"),2.5)
 			poly([Vector2(0,-23),Vector2(0,24),Vector2(-15,-4)],Color("#aedfee"))

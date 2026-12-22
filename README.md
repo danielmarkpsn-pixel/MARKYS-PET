@@ -77,7 +77,7 @@ visual e testes de toque em Android/iOS.
 ### APK de desenvolvimento
 
 No GitHub, abra **Actions → Encantics Android**, selecione a execução da
-branch `main` e baixe o artefato `ENCANTICS-v0.3-ANDROID` após a conclusão.
+branch `main` e baixe o artefato `ENCANTICS-v0.4-ANDROID` após a conclusão.
 Extraia o ZIP para encontrar o APK e instale-o em seu aparelho Android.
 O workflow também pode ser executado manualmente em **Run workflow**.
 
@@ -124,3 +124,12 @@ godot --headless --path . --script res://tests/test_world.gd --fixed-fps 60
 
 O workflow também tenta gravar uma demonstração real da jogabilidade, incluída
 como MP4 no artefato quando a renderização gráfica está disponível.
+
+## Versão 0.4 — personalidade e diversão
+
+- Cada Draco ganhou três poses ilustradas específicas (risada, raiva e choro), além de expressão de sono, carinho, chamados de atenção e reações animadas.
+- Sons sintetizados originais: risada, chorinho, resmungo, chamado, bocejo/ronco, carinho, alimentação e saltos. A altura da voz varia por espécie. Os sons podem ser desativados nas preferências.
+- Cócegas ao manter o dedo no Draco ou passar a pluma pelo corpo; bola, cristal, comida, banho e física continuam disponíveis.
+- Salão de jogos com cinco minijogos: Caça às Estrelas, Chuva de Estrelas (arrastar e capturar), Bosque Saltitante (pular obstáculos), Pares Encantados (memória) e Melodia dos Dracos (sequência sonora).
+- Recordes, partidas e estado do Draco persistem no arquivo de save existente (compatibilidade de dados com 0.3). Partidas concedem moedas e XP e consomem energia, comida e um pouco de higiene.
+- O build Android de desenvolvimento é disponibilizado em `ENCANTICS-v0.4-ANDROID`. A assinatura temporária pode impedir a instalação sobre APKs de builds anteriores; não desinstale se precisar manter seu save.
