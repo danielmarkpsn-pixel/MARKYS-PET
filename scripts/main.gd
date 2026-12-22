@@ -1,0 +1,514 @@
+extends Control
+
+const Pet = preload("res://scripts/pet_state.gd")
+const Art = preload("res://scripts/art.gd")
+const REG = preload("res://fonts/Nunito_400Regular.ttf")
+const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
+const DISPLAY_FONT = preload("res://fonts/Fraunces_700Bold.ttf")
+const BG := Color("#142b33")
+const PANEL := Color("#203e46")
+const PANEL_DARK := Color("#18333d")
+const CREAM := Color("#f9edd9")
+const MUTED := Color("#b7cbc8")
+const GOLD := Color("#f4cf8a")
+const TEAL := Color("#8ed1bd")
+const ROOM_NAMES := ["Quarto","Cozinha","Banho","Jardim","Jogos"]
+const STAT_COLORS := [Color("#e7aa6d"),Color("#87c8dc"),Color("#b8a7de"),Color("#e6a3b7"),Color("#8ed1ae"),Color("#c6a8df")]
+var pet = Pet.new()
+var screen := "select"
+var room := 0
+var selected := 0
+var cracks := 0
+var content: Control
+var art: Control
+var status_label: Label
+var coin_label: Label
+var level_label: Label
+var stage_label: Label
+var xp_fill: Panel
+var bars: Array[ProgressBar] = []
+var values: Array[Label] = []
+var action_buttons: Array[Button] = []
+var name_field: LineEdit
+var elapsed := 0.0
+var save_tick := 0.0
+var game_left := 0.0
+var game_hits := 0
+var game_target := -1
+var game_cells: Array[Button] = []
+var game_timer_label: Label
+var game_score_label: Label
+var last_game_target := -1
+var game_next := 0.0
+var sound_player: AudioStreamPlayer
+var tune := AudioStreamWAV.new()
+var rng := RandomNumberGenerator.new()
+var status := ""
+var cuddle_ready := 0.0
+
+func now() -> float:
+	return Time.get_unix_time_from_system()
+
+func _ready() -> void:
+	rng.randomize()
+	sound_player = AudioStreamPlayer.new()
+	add_child(sound_player)
+	tune.format = AudioStreamWAV.FORMAT_16_BITS
+	tune.mix_rate = 22050
+	var bytes := PackedByteArray()
+	bytes.resize(22050 / 5 * 2)
+	for i in range(bytes.size()/2):
+		var f := float(i)/22050.0
+		var v := int(sin(TAU*(550.0*f+420.0*f*f))*exp(-f*16)*6500)
+		bytes.encode_s16(i*2,v)
+	tune.data = bytes
+	sound_player.stream = tune
+	sound_player.volume_db = -7
+	if pet.load_save(now()):
+		screen = "house"
+		status = "Que bom que você voltou, %s!" % pet.pet_name
+		redraw()
+	else:
+		redraw()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if pet.born:
+			pet.advance(now())
+			pet.save()
+	if what == NOTIFICATION_APPLICATION_RESUMED and pet.born:
+		pet.advance(now())
+		pet.save()
+		refresh_stats()
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	if pet.born:
+		save_tick += delta
+		if save_tick >= 10.0:
+			save_tick = 0.0
+			pet.advance(now())
+			pet.save()
+			refresh_stats()
+	if screen == "game":
+		game_left = maxf(0.0,game_left-delta)
+		if game_left <= 0.0:
+			finish_game()
+			return
+		game_next -= delta
+		if game_next <= 0.0:
+			choose_target()
+		if is_instance_valid(game_timer_label):
+			game_timer_label.text = "%02d s" % ceili(game_left)
+
+func palette() -> Color:
+	return Color(Pet.SPECIES[selected].color)
+
+func panel(rect: Rect2, color: Color, radius := 18, border := Color.TRANSPARENT, shadow := false) -> Panel:
+	var p := Panel.new()
+	p.position = rect.position
+	p.size = rect.size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	style.border_color = border
+	style.set_border_width_all(1 if border.a > 0 else 0)
+	if shadow:
+		style.shadow_color=Color("#0b1d2860")
+		style.shadow_size=5
+		style.shadow_offset=Vector2(0,4)
+	p.add_theme_stylebox_override("panel",style)
+	content.add_child(p)
+	return p
+
+func label(rect: Rect2, line: String, fs := 18, color := CREAM, font: Font = REG, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := Label.new()
+	l.position=rect.position
+	l.size=rect.size
+	l.text=line
+	l.add_theme_font_override("font",font)
+	l.add_theme_font_size_override("font_size",fs)
+	l.add_theme_color_override("font_color",color)
+	l.horizontal_alignment=align
+	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	l.clip_text=true
+	l.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	content.add_child(l)
+	return l
+
+func button(rect: Rect2, title: String, callback: Callable, fill := TEAL, font_color := BG, fs := 19, radius := 16) -> Button:
+	var b := Button.new()
+	b.position=rect.position
+	b.size=rect.size
+	b.text=title
+	b.focus_mode=Control.FOCUS_NONE
+	b.add_theme_font_override("font",BOLD)
+	b.add_theme_font_size_override("font_size",fs)
+	for state in ["normal","hover","pressed","disabled"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color=fill if state=="normal" else fill.lightened(.09) if state=="hover" else fill.darkened(.10) if state=="pressed" else Color("#3d5359")
+		s.set_corner_radius_all(radius)
+		s.border_color=fill.lightened(.25)
+		s.set_border_width_all(1 if state!="disabled" else 0)
+		s.shadow_color=Color("#0b1d2870")
+		s.shadow_size=3 if state!="pressed" else 0
+		s.shadow_offset=Vector2(0,3)
+		b.add_theme_stylebox_override(state,s)
+	b.add_theme_color_override("font_color",font_color)
+	b.add_theme_color_override("font_hover_color",font_color)
+	b.add_theme_color_override("font_pressed_color",font_color)
+	b.add_theme_color_override("font_disabled_color",MUTED)
+	b.pressed.connect(callback)
+	content.add_child(b)
+	return b
+
+func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Control:
+	var a := Art.new()
+	a.position=rect.position
+	a.size=rect.size
+	a.species=spec
+	a.mode=mode
+	a.room=which_room
+	a.clip_contents=true
+	content.add_child(a)
+	return a
+
+func redraw() -> void:
+	if is_instance_valid(content):
+		remove_child(content)
+		content.queue_free()
+	content = Control.new()
+	content.size=Vector2(480,900)
+	add_child(content)
+	bars.clear()
+	values.clear()
+	action_buttons.clear()
+	game_cells.clear()
+	art=null
+	status_label=null
+	coin_label=null
+	level_label=null
+	stage_label=null
+	xp_fill=null
+	panel(Rect2(0,0,480,900),BG,0)
+	# Dark layered backdrop and thin gilded outline.
+	panel(Rect2(9,10,462,880),Color("#19343d"),27,Color("#36545a"))
+	panel(Rect2(16,17,448,866),BG,23,Color("#24434b"))
+	match screen:
+		"select": draw_select()
+		"hatch": draw_hatch()
+		"name": draw_name()
+		"house": draw_house()
+		"game": draw_game()
+		"settings": draw_settings()
+		"result": draw_result()
+
+func brand(subtitle: String) -> void:
+	label(Rect2(24,25,432,30),"M A R K Y S",18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(24,55,432,58),"PET",49,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(35,120,410,24),subtitle,16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+
+func footer(line: String) -> void:
+	label(Rect2(25,852,430,25),line,13,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+
+func draw_select() -> void:
+	brand("O DESPERTAR DA MAGIA")
+	label(Rect2(25,158,430,44),"Escolha seu ovo",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,195,430,26),"Seis elementos. Uma amizade para a vida.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(6):
+		var x:=30+(i%2)*215
+		var y:=242+floori(float(i)/2.0)*169
+		var is_selected:=i==selected
+		var col:=Color(Pet.SPECIES[i].color)
+		panel(Rect2(x,y,205,155),PANEL if is_selected else PANEL_DARK,20,col if is_selected else Color("#345059"),true)
+		var icon := make_art(Rect2(x+14,y+6,84,105),i,"egg_icon")
+		icon.small=true
+		label(Rect2(x+93,y+22,105,30),Pet.SPECIES[i].element,17,col,BOLD)
+		label(Rect2(x+93,y+53,105,25),Pet.SPECIES[i].name,16,CREAM,BOLD)
+		label(Rect2(x+8,y+115,189,24),"ESCOLHIDO" if is_selected else "Toque para escolher",12,GOLD if is_selected else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var hit:=Button.new()
+		hit.position=Vector2(x,y)
+		hit.size=Vector2(205,155)
+		hit.flat=true
+		hit.focus_mode=Control.FOCUS_NONE
+		var transparent_style:=StyleBoxEmpty.new()
+		for s in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(s,transparent_style)
+		hit.pressed.connect(func(): selected=i; ping(); redraw())
+		content.add_child(hit)
+	button(Rect2(32,759,416,64),"Incubar ovo",func(): cracks=0; screen="hatch"; ping(); redraw(),palette(),BG,22)
+	footer("Sua jornada começa aqui.")
+
+func draw_hatch() -> void:
+	brand("O DESPERTAR DA MAGIA")
+	label(Rect2(20,151,440,41),"Ovo de "+Pet.SPECIES[selected].element,28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(20,214,440,400),PANEL,14,Color("#597476"))
+	art=make_art(Rect2(20,214,440,400),selected,"egg")
+	art.cracks=cracks
+	label(Rect2(30,636,420,35),"Sinta a magia do ovo...",22,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(30,677,420,43),"Toques: %d de 3" % cracks,17,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(3):
+		panel(Rect2(174+i*48,724,36,9),GOLD if i<cracks else Color("#38545c"),5)
+	button(Rect2(32,765,416,61),"Aquecer o ovo",hatch,palette(),BG,21)
+	footer("O ovo precisa da sua energia.")
+	button(Rect2(24,31,77,32),"Voltar",func(): screen="select"; redraw(),PANEL,CREAM,13,10)
+	var tap:=Button.new()
+	tap.position=Vector2(20,214)
+	tap.size=Vector2(440,400)
+	tap.flat=true
+	tap.focus_mode=Control.FOCUS_NONE
+	for s in ["normal","hover","pressed","focus"]: tap.add_theme_stylebox_override(s,StyleBoxEmpty.new())
+	tap.pressed.connect(hatch)
+	content.add_child(tap)
+
+func hatch() -> void:
+	if screen!="hatch": return
+	cracks+=1
+	ping()
+	if cracks>=3: screen="name"
+	redraw()
+
+func draw_name() -> void:
+	brand("UMA NOVA AMIZADE")
+	label(Rect2(25,150,430,44),"Ele nasceu!",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	art=make_art(Rect2(20,211,440,400),selected,"pet",3)
+	label(Rect2(28,626,424,34),Pet.SPECIES[selected].kind,21,palette(),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(32,663,416,31),"Como seu pet vai se chamar?",17,MUTED,BOLD)
+	name_field=LineEdit.new()
+	name_field.position=Vector2(32,700)
+	name_field.size=Vector2(416,55)
+	name_field.add_theme_font_override("font",BOLD)
+	name_field.add_theme_font_size_override("font_size",22)
+	name_field.max_length=18
+	name_field.text=Pet.SPECIES[selected].name
+	name_field.placeholder_text="Nome do seu pet"
+	var s:=StyleBoxFlat.new()
+	s.bg_color=PANEL
+	s.border_color=TEAL
+	s.set_border_width_all(2)
+	s.set_corner_radius_all(14)
+	s.content_margin_left=17
+	name_field.add_theme_stylebox_override("normal",s)
+	content.add_child(name_field)
+	name_field.text_submitted.connect(func(_s): adopt())
+	button(Rect2(32,770,416,62),"Ir para casa",adopt,palette(),BG,21)
+	footer("Cuide dele e desenvolva seus poderes.")
+
+func adopt() -> void:
+	if screen!="name": return
+	pet.start(selected,name_field.text,now())
+	pet.save()
+	screen="house"
+	status="Bem-vindo ao seu novo lar!"
+	room=0
+	ping()
+	redraw()
+
+func draw_house() -> void:
+	label(Rect2(25,26,304,39),pet.pet_name,28,CREAM,DISPLAY_FONT)
+	stage_label=label(Rect2(26,64,304,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15,MUTED,BOLD)
+	panel(Rect2(334,32,89,39),Color("#3e4b46"),14,Color("#9e936b"))
+	coin_label=label(Rect2(339,34,79,35),"%d M" % pet.coins,18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(428,32,31,39),"⚙",func(): screen="settings"; redraw(),PANEL,CREAM,18,12)
+	level_label=label(Rect2(26,90,430,20),"Nível %d   •   %d / 100 XP" % [pet.level(),pet.xp%100],13,TEAL,BOLD)
+	panel(Rect2(26,114,428,7),Color("#35525b"),4)
+	xp_fill=panel(Rect2(26,114,428*float(pet.xp%100)/100.0,7),TEAL,4)
+	for i in range(6):
+		var x:=25+(i%3)*145
+		var y:=137+floori(float(i)/3.0)*50
+		panel(Rect2(x,y,140,46),PANEL,12)
+		label(Rect2(x+8,y+4,84,20),Pet.STAT_NAMES[i],13,CREAM,BOLD)
+		var value:=label(Rect2(x+91,y+4,43,20),"%d%%" % roundi(pet.needs[i]),12,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+		values.append(value)
+		var bar:=ProgressBar.new()
+		bar.position=Vector2(x+8,y+28)
+		bar.size=Vector2(124,7)
+		bar.show_percentage=false
+		bar.max_value=100
+		var bar_style:=StyleBoxFlat.new()
+		bar_style.bg_color=Color("#36535b")
+		bar_style.set_corner_radius_all(4)
+		bar.add_theme_stylebox_override("background",bar_style)
+		var fill:=StyleBoxFlat.new()
+		fill.bg_color=STAT_COLORS[i]
+		fill.set_corner_radius_all(4)
+		bar.add_theme_stylebox_override("fill",fill)
+		bar.value=pet.needs[i]
+		content.add_child(bar)
+		bars.append(bar)
+	label(Rect2(25,242,430,27),ROOM_NAMES[room].to_upper(),14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(20,275,440,400),PANEL,10,Color("#557277"))
+	art=make_art(Rect2(20,275,440,400),pet.species,"pet",room)
+	art.sleeping=pet.sleeping
+	art.sad=pet.needs[0]<25 or pet.needs[3]<25
+	art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+	# Tap the creature for affection.
+	var hit := Button.new()
+	hit.position=Vector2(148,383)
+	hit.size=Vector2(184,226)
+	hit.flat=true
+	hit.focus_mode=Control.FOCUS_NONE
+	for s in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(s,StyleBoxEmpty.new())
+	hit.pressed.connect(cuddle)
+	content.add_child(hit)
+	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else "Toque em mim para fazer carinho!",15,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	match room:
+		0:
+			button(Rect2(26,720,211,66),"Acordar" if pet.sleeping else "Dormir",toggle_sleep,STAT_COLORS[2],BG,19)
+			button(Rect2(244,720,210,66),"Descansar",func(): care(2,20,0,"Um cochilo revigorante!"),PANEL,MUTED,19)
+		1:
+			button(Rect2(26,720,211,66),"Fruta • 5 M",func(): care(0,22,5,"Que fruta deliciosa!"),STAT_COLORS[0],BG,18)
+			button(Rect2(244,720,210,66),"Banquete • 12 M",func(): care(0,48,12,"Barriguinha cheia!"),PANEL,CREAM,17)
+		2:
+			button(Rect2(26,720,211,66),"Dar banho",func(): care(1,32,0,"Cheirinho de magia!"),STAT_COLORS[1],BG,19)
+			button(Rect2(244,720,210,66),"Poção • 8 M",func(): care(4,25,8,"Saúde renovada!"),PANEL,CREAM,18)
+		3:
+			button(Rect2(26,720,211,66),"Brincar",func(): care(3,18,0,"Que dia divertido!"),STAT_COLORS[3],BG,19)
+			button(Rect2(244,720,210,66),"Praticar magia",func(): care(5,24,0,"Poderes despertando!"),PANEL,CREAM,17)
+		4:
+			button(Rect2(26,720,428,66),"Caça às estrelas",start_game,GOLD,BG,21)
+	for i in range(5):
+		button(Rect2(23+87*i,812,84,60),ROOM_NAMES[i],func(): room=i; status=""; redraw(); ping(),TEAL if room==i else PANEL, BG if room==i else CREAM,14,13)
+
+func refresh_stats() -> void:
+	if screen!="house": return
+	for i in range(bars.size()):
+		if is_instance_valid(bars[i]):
+			bars[i].value=pet.needs[i]
+			values[i].text="%d%%" % roundi(pet.needs[i])
+	if is_instance_valid(coin_label): coin_label.text="%d M" % pet.coins
+	if is_instance_valid(level_label): level_label.text="Nível %d   •   %d / 100 XP" % [pet.level(),pet.xp%100]
+	if is_instance_valid(xp_fill): xp_fill.size.x=428*float(pet.xp%100)/100.0
+	if is_instance_valid(stage_label): stage_label.text="%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()]
+	if is_instance_valid(art):
+		art.sleeping=pet.sleeping
+		art.sad=pet.needs[0]<25 or pet.needs[3]<25
+		art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
+	if pet.save_error and is_instance_valid(status_label):
+		status_label.text="Não foi possível salvar. Tente novamente."
+
+func feedback(message: String, celebrate := true) -> void:
+	status=message
+	if is_instance_valid(status_label): status_label.text=message
+	if is_instance_valid(art) and celebrate:
+		art.reaction=message
+		art.reaction_until=art.t+1.5
+	if celebrate: ping()
+
+func care(stat: int, amount: float, cost: int, message: String) -> void:
+	pet.advance(now())
+	if pet.sleeping and stat!=2:
+		feedback("Acorde seu pet antes de cuidar dele.",false)
+		return
+	if pet.coins<cost:
+		feedback("Jogue para conseguir mais moedas.",false)
+		return
+	var old_stage: String=pet.stage()
+	if pet.care(stat,amount,cost):
+		if stat==3 or stat==5: pet.needs[2]=maxf(0.0,pet.needs[2]-4)
+		if pet.stage()!=old_stage: message="Uma nova fase: "+pet.stage()+"!"
+		pet.save()
+		refresh_stats()
+		feedback(message)
+	else: feedback("Essa necessidade está completa.",false)
+
+func cuddle() -> void:
+	if pet.sleeping:
+		feedback("Shhh... ele está dormindo.",false)
+		return
+	if elapsed<cuddle_ready:
+		feedback("Eu adoro seu carinho!",false)
+		return
+	cuddle_ready=elapsed+4
+	if pet.care(3,3,0,1): pet.save()
+	refresh_stats()
+	feedback("Eu adoro seu carinho!")
+
+func toggle_sleep() -> void:
+	pet.advance(now())
+	pet.sleeping=not pet.sleeping
+	status="Bons sonhos, meu pequeno mágico." if pet.sleeping else "Bom dia, %s!" % pet.pet_name
+	pet.save()
+	ping()
+	redraw()
+
+func start_game() -> void:
+	if pet.sleeping: feedback("Acorde seu pet para jogar.",false); return
+	if pet.needs[2]<5: feedback("Seu pet precisa descansar.",false); return
+	game_left=15.0
+	game_hits=0
+	game_target=-1
+	last_game_target=-1
+	game_next=0.0
+	screen="game"
+	redraw()
+	choose_target()
+
+func draw_game() -> void:
+	brand("MINIGAME")
+	label(Rect2(26,158,428,47),"Caça às estrelas",30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(26,205,428,34),"Toque na estrela antes que ela mude!",16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(26,253,428,60),PANEL,17)
+	game_timer_label=label(Rect2(39,261,189,44),"%02d s" % ceili(game_left),24,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	game_score_label=label(Rect2(244,261,197,44),"Estrelas %d" % game_hits,19,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(26,329,428,428),PANEL_DARK,20,Color("#47616b"))
+	for i in range(9):
+		var x:=39+(i%3)*137
+		var y:=342+floori(float(i)/3.0)*137
+		game_cells.append(button(Rect2(x,y,128,128),"·",func(): hit_target(i),PANEL,CREAM,34,19))
+	button(Rect2(26,780,428,62),"Encerrar e receber moedas",finish_game,Color("#37535b"),CREAM,18)
+	footer("Cada estrela vale 2 moedas.")
+
+func choose_target() -> void:
+	last_game_target=game_target
+	game_target=rng.randi_range(0,8)
+	while game_target==last_game_target: game_target=rng.randi_range(0,8)
+	game_next=1.10
+	for i in range(game_cells.size()):
+		if is_instance_valid(game_cells[i]):
+			game_cells[i].text="★" if game_target==i else "·"
+			game_cells[i].add_theme_color_override("font_color",GOLD if game_target==i else Color("#597784"))
+
+func hit_target(i: int) -> void:
+	if screen!="game" or i!=game_target or game_hits>=20: return
+	game_hits+=1
+	ping()
+	game_score_label.text="Estrelas %d" % game_hits
+	if game_hits>=20: finish_game(); return
+	choose_target()
+
+func finish_game() -> void:
+	if screen!="game": return
+	pet.reward_game(game_hits)
+	pet.save()
+	game_left=0
+	screen="result"
+	redraw()
+
+func draw_result() -> void:
+	brand("MAGIA COLETADA")
+	label(Rect2(25,168,430,61),"Muito bem!",35,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	art=make_art(Rect2(20,238,440,400),pet.species,"pet",4)
+	panel(Rect2(30,654,420,88),PANEL,17,Color("#557277"))
+	label(Rect2(35,662,410,34),"%d estrelas  •  +%d moedas" % [game_hits,game_hits*2],22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(35,704,410,25),"+%d XP" % (game_hits*3),16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(30,764,420,62),"Voltar para casa",func(): screen="house"; room=4; status="Que aventura!"; redraw(),TEAL,BG,21)
+	footer("Jogue novamente quando quiser.")
+
+func draw_settings() -> void:
+	brand("PREFERÊNCIAS")
+	panel(Rect2(26,196,428,92),PANEL,18)
+	label(Rect2(42,209,220,34),"Efeitos sonoros",21,CREAM,BOLD)
+	label(Rect2(42,246,220,26),"Sons de interação",15,MUTED)
+	button(Rect2(303,216,135,54),"Ligado" if pet.sound else "Desligado",func(): pet.sound=not pet.sound; pet.save(); redraw(); ping(),TEAL if pet.sound else PANEL_DARK,BG if pet.sound else CREAM,16)
+	panel(Rect2(26,304,428,112),PANEL,18)
+	label(Rect2(42,321,396,32),"Progresso",21,CREAM,BOLD)
+	label(Rect2(42,361,396,28),"Salvo automaticamente neste aparelho.",15,MUTED)
+	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); status="Progresso salvo!" if pet.save() else "Falha ao salvar."; screen="house"; redraw(),TEAL,BG,20)
+	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
+	footer("MARKYS PET • Protótipo 0.1")
+
+func ping() -> void:
+	if pet.sound and DisplayServer.get_name()!="headless" and is_instance_valid(sound_player):
+		sound_player.play()
