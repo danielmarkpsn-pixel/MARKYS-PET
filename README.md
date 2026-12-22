@@ -13,7 +13,7 @@ ou dependências externas. Não contém artes ou código de Pou/Tamagotchi.
 
 ## O que já existe
 
-- Seis criaturas elementais originais, ilustradas proceduralmente e animadas.
+- Seis criaturas elementais originais, ilustradas e animadas.
 - Seleção, incubação interativa, nome e nascimento.
 - Cinco ambientes: quarto, cozinha, banheiro, jardim, sala de jogos.
 - Alimentação, banho, energia, alegria, saúde e magia.
@@ -26,8 +26,8 @@ ou dependências externas. Não contém artes ou código de Pou/Tamagotchi.
 
 ## Exportação Android e iPhone
 
-O projeto está organizado para exportar pelo Godot; não inclui builds assinadas
-ou configurações de conta das lojas. Para Android, instale os templates de
+O projeto possui preset Android para APK de desenvolvimento, sem credenciais
+de publicação ou contas das lojas. Para Android, instale os templates de
 exportação correspondentes à versão do Godot e configure o ambiente Android
 SDK/JDK nas preferências do editor. Crie um preset Android e use um identificador
 de aplicativo próprio (ex.: com.markys.pet); exporte APK para testes ou AAB
@@ -48,7 +48,8 @@ as moedas são exclusivamente virtuais.
 ## Fontes
 
 Nunito e Fraunces, distribuídas sob SIL Open Font License. Licenças inclusas
-na pasta fonts. As demais artes foram desenhadas em GDScript para este projeto.
+na pasta fonts. As criaturas e cenários possuem arte original gerada para este projeto; o código
+contém também desenho procedural de apoio, ícones, ovos e efeitos animados.
 
 ## Testes automatizados
 
@@ -62,3 +63,27 @@ A suíte verifica adoção, economia, cuidados, sono, evolução, ausência por 
 períodos, navegação entre ambientes, minigame e persistência. Este protótipo foi
 verificado em execução sem interface gráfica; ainda é necessária uma revisão
 visual e testes de toque em Android/iOS.
+
+## Versão 0.2 — identidade mágica e Android
+
+- Seis artes originais de criaturas e seis cenários ilustrados exclusivos.
+- Os atlases WebP têm tamanho reduzido e são recortados pelo próprio motor.
+- Novas animações de respiração, saltos, transformação de escala, magia,
+  efeitos de banho, alimentação, carinho e revelação ao nascer.
+- Ícones próprios, atalhos tocáveis nos objetos e efeitos de luz no quarto.
+- Ícone de aplicativo, pacote Android `com.markys.pet` e versão 0.2.0.
+- O salvamento da versão 0.1 permanece compatível.
+
+### APK de desenvolvimento
+
+No GitHub, abra **Actions → MARKYS PET Android**, selecione a execução da
+branch `main` e baixe o artefato `MARKYS-PET-v0.2-ANDROID` após a conclusão.
+Extraia o ZIP para encontrar o APK e instale-o em seu aparelho Android.
+O workflow também pode ser executado manualmente em **Run workflow**.
+
+A compilação utiliza Godot 4.8, JDK 17 e Android SDK. A cada execução é
+criada uma chave de teste temporária, não destinada a publicação. Se uma
+atualização falhar por assinatura diferente, evite desinstalar sem antes
+preservar o progresso — a versão atual salva dados somente no dispositivo.
+Para publicação estável, configure uma chave de lançamento própria e um
+AAB. O build iOS continua dependendo de macOS, Xcode e assinatura Apple.

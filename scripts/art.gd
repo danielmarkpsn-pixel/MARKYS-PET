@@ -1,7 +1,7 @@
 extends Control
 class_name MagicArt
 
-# All art is original, procedural 2D artwork; no external sprites.
+# Original procedural creature art with optional illustrated room atlas.
 var species := 0
 var room := 0
 var mode := "pet"
@@ -11,6 +11,15 @@ var sad := false
 var stage := 0
 var reaction := ""
 var reaction_until := 0.0
+var reaction_start := 0.0
+var effect := ""
+var reveal_until := 0.0
+var mood := "happy"
+var atlas: Texture2D
+var pet_atlas: Texture2D
+static var cached_pets: Texture2D
+static var pet_regions: Array[Rect2] = []
+var breath := 0.0
 var t := 0.0
 var small := false
 var redraw_time := 0.0
@@ -20,15 +29,30 @@ const INK := Color("#354152")
 const GOLD := Color("#ffdcad")
 const DATA = preload("res://scripts/pet_state.gd")
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
+const ATLAS_PATH := "res://assets/rooms.webp"
+const PET_ATLAS_PATH := "res://assets/pets.webp"
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists(ATLAS_PATH): atlas=load(ATLAS_PATH)
+	if ResourceLoader.exists(PET_ATLAS_PATH):
+		if cached_pets==null:
+			cached_pets=load(PET_ATLAS_PATH)
+			var img:=cached_pets.get_image()
+			var tile:=Vector2i(img.get_width()/3,img.get_height()/2)
+			for i in range(6):
+				var cell:=Rect2i(Vector2i(i%3,i/3)*tile,tile)
+				var region:=img.get_region(cell).get_used_rect()
+				if region.size.x<2 or region.size.y<2: region=Rect2i(Vector2i.ZERO,tile)
+				pet_regions.append(Rect2(cell.position+region.position,region.size))
+		pet_atlas=cached_pets
 	for i in range(48):
 		var angle:=TAU*i/48.0
 		circle_points.append(Vector2(cos(angle),sin(angle)))
 
 func _process(delta: float) -> void:
 	t += delta
+	breath = sin(t*2.8)*0.025
 	redraw_time += delta
 	if redraw_time >= 1.0/30.0:
 		redraw_time=0.0
@@ -76,15 +100,95 @@ func gradient_rect(rect: Rect2, a: Color, b: Color) -> void:
 		var u := float(i)/35.0
 		draw_rect(Rect2(rect.position.x,rect.position.y+rect.size.y*i/36.0,rect.size.x,rect.size.y/36.0+1),a.lerp(b,u))
 
+func react(kind: String, message: String) -> void:
+	effect=kind
+	reaction=message
+	reaction_start=t
+	reaction_until=t+2.1
+
+func heart(p: Vector2, radius: float, color: Color) -> void:
+	var points: Array = []
+	for i in range(36):
+		var a := TAU*i/36.0
+		points.append(p+Vector2(16*pow(sin(a),3),-(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a)))*radius/16)
+	poly(points,color)
+
+func sigil(p: Vector2, radius: float, color: Color) -> void:
+	match species:
+		0: poly([p+Vector2(0,-radius),p+Vector2(radius*.55,-radius*.2),p+Vector2(radius*.85,radius*.5),p+Vector2(0,radius),p+Vector2(-radius*.85,radius*.5),p+Vector2(-radius*.42,-radius*.2),p+Vector2(-radius*.15,radius*.3)],color)
+		1:
+			poly([p+Vector2(0,-radius),p+Vector2(radius*.8,radius*.25),p+Vector2(radius*.55,radius*.79),p+Vector2(0,radius),p+Vector2(-radius*.55,radius*.79),p+Vector2(-radius*.8,radius*.25)],color)
+		2:
+			oval(p,Vector2(radius*.62,radius),color)
+			line(p+Vector2(-radius*.35,radius*.75),p+Vector2(radius*.35,-radius*.75),color.darkened(.3),2.5)
+		3:
+			for i in range(3):
+				draw_arc(p+Vector2(0,i*radius*.5-radius*.5),radius*.7,PI*1.05,TAU*.98,22,color,2.5,true)
+		4: star(p,radius,color,5)
+		5:
+			oval(p,Vector2(radius,radius),color)
+			oval(p+Vector2(radius*.43,-radius*.35),Vector2(radius*.84,radius*.84),Color(DATA.SPECIES[species].color))
+
+func effects() -> void:
+	var progress:=clampf((t-reaction_start)/2.1,0,1)
+	var fade:=1.0-progress
+	var color:=Color(DATA.SPECIES[species].light)
+	color.a=fade
+	for i in range(12):
+		var a:=i*TAU/12+t*.9
+		var p:=Vector2(220+cos(a)*(66+progress*105),232+sin(a)*(58+progress*68)-progress*34)
+		var r:=maxf(2,7+sin(i+t*7)*3)
+		match effect:
+			"bath":
+				oval(p,Vector2(r+4,r+4),Color(.82,.97,1,fade*.38),Color(.95,1,1,fade),1.5)
+				oval(p+Vector2(-3,-3),Vector2(2,2),Color(1,1,1,fade))
+			"cuddle","play": heart(p,r+3,Color(1,.56,.69,fade))
+			"health":
+				line(p-Vector2(r,0),p+Vector2(r,0),Color(.65,1,.8,fade),3)
+				line(p-Vector2(0,r),p+Vector2(0,r),Color(.65,1,.8,fade),3)
+			"food":
+				oval(p,Vector2(r,r),Color(1,.65,.36,fade))
+				line(p-Vector2(0,r),p-Vector2(3,r+4),Color(.54,.86,.52,fade),2)
+			"magic": sigil(p,r+3,color)
+			_: star(p,r,color)
+	if effect=="food" and progress<.52:
+		var p:=Vector2(218,235)-Vector2(0,30*(1-progress))
+		oval(p,Vector2(18,15),Color("#e98a66"),Color("#80494a"),2)
+		oval(p+Vector2(-5,-6),Vector2(5,4),Color("#ffd49f"))
+		line(p-Vector2(0,15),p-Vector2(-5,22),Color("#4c815b"),3)
+
+func ambient() -> void:
+	var color:=Color(DATA.SPECIES[species].light)
+	for i in range(13):
+		var p:=Vector2(17+(i*73)%410,29+(i*47)%337+sin(t*.8+i)*14)
+		color.a=0.15+0.35*pow((sin(t*1.5+i)+1.0)/2.0,3)
+		star(p,2.3+(i%3)*.9,color)
+
 func _draw() -> void:
 	if size.x < 1.0 or size.y < 1.0: return
 	var sc := size/Vector2(440,400)
 	draw_set_transform(Vector2.ZERO,0,sc)
-	if mode == "egg_icon":
+	if mode == "pet_icon" and pet_atlas!=null and pet_regions.size()==6:
+		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+		var region:=pet_regions[species]
+		var scl:=minf((size.x-5)/region.size.x,(size.y-5)/region.size.y)
+		var target:=region.size*scl
+		draw_texture_rect_region(pet_atlas,Rect2((size-target)/2+Vector2(0,sin(t*2.5)*1.5),target),region)
+		return
+	if mode in ["egg_icon","pet_icon"]:
 		draw_set_transform(size/2.0,0,Vector2.ONE*minf(size.x/170.0,size.y/220.0))
 		egg(Vector2.ZERO,0.8,false)
 		return
-	scene_background()
+	if atlas!=null:
+		var cell:=5 if mode=="egg" else clampi(room,0,4)
+		var tile:=Vector2(atlas.get_size())/Vector2(3,2)
+		var region:=Rect2(Vector2(cell%3, floori(float(cell)/3))*tile+Vector2.ONE*2,tile-Vector2.ONE*4)
+		draw_texture_rect_region(atlas,Rect2(0,0,440,400),region)
+		# Gentle interactive mood lighting overlays the original illustration.
+		if sleeping and room==0: draw_rect(Rect2(0,0,440,400),Color("#26365755"))
+	else:
+		scene_background()
+	ambient()
 	if mode == "egg":
 		draw_set_transform(Vector2(220,233)*sc,0,sc)
 		oval(Vector2(0,96),Vector2(96,23),Color("#81513b80"))
@@ -92,18 +196,61 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO,0,sc)
 	else:
 		var bob := sin(t*2.6)*3.0
-		if reaction_until > t: bob -= abs(sin(t*10))*12
-		var scale_factor := 1.0 + stage * 0.075
-		draw_set_transform(Vector2(220,237+bob)*sc,0,sc*scale_factor)
-		creature()
+		var spin:=0.0
+		var squash:=Vector2(1.0-breath*.4,1.0+breath)
+		if reaction_until > t:
+			bob -= abs(sin((t-reaction_start)*9))*18
+			spin=sin((t-reaction_start)*10)*.045
+			squash=Vector2(1.0+sin(t*13)*.025,1.0-sin(t*13)*.035)
+		if sleeping:
+			bob=sin(t*1.4)*2.0+13
+			spin=.09
+			squash=Vector2(1.05,.91+breath)
+		var scale_factor := 1.03 + stage * 0.085
+		draw_set_transform(Vector2(220,237+bob)*sc,spin,sc*scale_factor*squash)
+		if pet_atlas!=null and pet_regions.size()==6: sprite_pet()
+		else: creature()
 		draw_set_transform(Vector2.ZERO,0,sc)
 	if mode == "pet" and reaction_until > t:
-		for i in range(7):
-			var a := t*1.8+i*TAU/7.0
-			var p := Vector2(220+cos(a)*125,210+sin(a)*85)
-			star(p,5.0+3.0*sin(t*6+i),Color("#fff1b5"))
-		rounded(Rect2(91,12,258,38),Color("#182c37eb"),Color("#ffe4b6a0"),15)
-		draw_string(BOLD,Vector2(101,37),reaction,HORIZONTAL_ALIGNMENT_CENTER,238,14,Color("#fff1d7"))
+		effects()
+		rounded(Rect2(61,11,318,40),Color("#162c369e"),Color("#ffe4b6a0"),16)
+		draw_string(BOLD,Vector2(69,37),reaction,HORIZONTAL_ALIGNMENT_CENTER,302,14,Color("#fff1d7"))
+	if reveal_until>t:
+		var u:=clampf(1.0-(reveal_until-t)/1.4,0,1)
+		for i in range(20):
+			var a:=i*TAU/20
+			var p:=Vector2(220,230)+Vector2(cos(a),sin(a))*(40+u*175)
+			star(p,maxf(2,14*(1-u)),Color(1,.91,.63,1-u),5)
+		draw_rect(Rect2(0,0,440,400),Color(1,.94,.75,pow(1-u,4)*.83))
+
+func sprite_pet() -> void:
+	# Trim transparent margins, preserve aspect ratio and ground the baby on the rug.
+	var region:=pet_regions[species]
+	var h:=202.0
+	var w:=h*region.size.x/region.size.y
+	var rect:=Rect2(-w/2,-h+91,w,h)
+	oval(Vector2(0,93),Vector2(w*.40,19),Color("#10273735"))
+	oval(Vector2(0,94),Vector2(w*.29,10),Color("#09212e4d"))
+	var modulate_color:=Color.WHITE
+	if sleeping: modulate_color=Color("#cfdefa")
+	if mood=="sad": modulate_color=Color("#dfdce6")
+	# A bigger youngster/adult gains visible elemental aura, not just size.
+	if stage>0:
+		var light:=Color(DATA.SPECIES[species].light)
+		for i in range(stage*6):
+			var a:=TAU*i/(stage*6)+t*.6
+			light.a=.65+.32*sin(t*3+i)
+			sigil(Vector2(cos(a)*w*.66,sin(a)*97-17),4+stage*2,light)
+	draw_texture_rect_region(pet_atlas,rect,region,modulate_color)
+	if sleeping:
+		for i in range(3):
+			draw_string(BOLD,Vector2(w*.46+i*10,-100-i*19+sin(t*2+i)*5),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,16+i*4,Color("#fff8dd"))
+	elif mood=="sad":
+		# Weathered, floating tear cue makes the mood legible even on a small screen.
+		var p:=Vector2(w*.42,-43+sin(t*2)*8)
+		oval(p,Vector2(5,9),Color("#8fe2f0d9"),Color("#ffffff"),1)
+	elif reaction_until>t and effect=="cuddle":
+		heart(Vector2(w*.42,-88-sin(t*3)*6),11,Color("#fbb5cb"))
 
 func scene_background() -> void:
 	var wall := Color("#cfae9c")
@@ -263,7 +410,8 @@ func egg(center: Vector2, scale_factor: float, crack_detail: bool) -> void:
 	oval(p+Vector2(0,-3)*scale_factor,Vector2(45,62)*scale_factor,base)
 	oval(p+Vector2(-6,-10)*scale_factor,Vector2(36,48)*scale_factor,base.lightened(.18))
 	oval(p+Vector2(-13,-25)*scale_factor,Vector2(18,22)*scale_factor,light.lightened(.2))
-	star(p+Vector2(13,6)*scale_factor,20*scale_factor,light,5)
+	oval(p+Vector2(7,4)*scale_factor,Vector2(27,30)*scale_factor,base.darkened(.08),light,2)
+	sigil(p+Vector2(7,4)*scale_factor,19*scale_factor,light)
 	star(p+Vector2(-24,20)*scale_factor,9*scale_factor,light)
 	star(p+Vector2(22,-31)*scale_factor,6*scale_factor,light)
 	if cracks>0 and crack_detail:
@@ -278,7 +426,8 @@ func creature() -> void:
 	var light := Color(DATA.SPECIES[species].light)
 	var dark := Color(DATA.SPECIES[species].dark)
 	var outline := dark.darkened(.24)
-	oval(Vector2(0,102),Vector2(88,16),Color("#35415245"))
+	oval(Vector2(0,102),Vector2(94,18),Color("#162d3a38"))
+	oval(Vector2(0,102),Vector2(70,12),Color("#17273245"))
 	# Curved tail, layered shading.
 	oval(Vector2(70,44),Vector2(49,23),dark,outline)
 	oval(Vector2(68,39),Vector2(46,19),base)
@@ -308,6 +457,7 @@ func creature() -> void:
 	# Body and paws.
 	oval(Vector2(0,39),Vector2(73,66),dark,outline,3)
 	oval(Vector2(0,34),Vector2(69,62),base)
+	oval(Vector2(-12,24),Vector2(50,44),base.lightened(.10))
 	oval(Vector2(0,48),Vector2(43,42),light,outline,2)
 	oval(Vector2(-47,81),Vector2(28,19),base,outline,3)
 	oval(Vector2(47,81),Vector2(28,19),base,outline,3)
@@ -355,10 +505,12 @@ func creature() -> void:
 	elif species == 3: star(Vector2(0,-84),10,Color("#fffef0"))
 	# Expressive eyes with blink and sleep.
 	var blink := fmod(t+1.7,5.2)>4.96
+	var excited:=reaction_until>t and effect in ["cuddle","play","magic","bath"]
+	var chewing:=reaction_until>t and effect=="food"
 	for s in [-1,1]:
 		var e:=Vector2(s*34,-48)
-		if sleeping or blink:
-			draw_arc(e,20,0.18,PI-0.18,24,outline,5,true)
+		if sleeping or blink or (excited and fmod(t*5,1.0)>.63):
+			draw_arc(e,20,PI+0.18,TAU-0.18,24,outline,5,true)
 		else:
 			oval(e,Vector2(23,30),Color("#fffaf0"),outline,3)
 			oval(e+Vector2(2,4),Vector2(16,23),dark.darkened(.42))
@@ -366,10 +518,15 @@ func creature() -> void:
 			oval(e+Vector2(-4,-8),Vector2(7,8),Color.WHITE)
 			oval(e+Vector2(9,13),Vector2(3,4),Color("#e6f8f3"))
 			if sad: line(e+Vector2(-15,-32),e+Vector2(9,-39),outline,4)
+			if mood=="tired": line(e+Vector2(-19,-10),e+Vector2(19,-10),base.darkened(.18),5)
 		oval(e+Vector2(s*14,29),Vector2(13,7),Color("#eaa093b0"))
 	oval(Vector2(0,-5),Vector2(39,24),light,outline,2)
 	oval(Vector2(0,-15),Vector2(9,6),outline)
 	if sleeping: oval(Vector2(0,5),Vector2(6,7),outline)
+	elif chewing: oval(Vector2(0,5),Vector2(10,4+abs(sin(t*20))*7),outline)
+	elif excited:
+		oval(Vector2(0,5),Vector2(17,12),outline)
+		oval(Vector2(0,9),Vector2(10,5),Color("#e18f9f"))
 	elif sad: draw_arc(Vector2(0,14),13,PI,TAU,25,outline,3,true)
 	else:
 		draw_arc(Vector2(0,-4),15,0.15,PI-0.15,25,outline,3,true)

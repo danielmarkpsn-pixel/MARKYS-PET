@@ -61,6 +61,9 @@ func run() -> void:
 	ui.adopt()
 	await process_frame
 	verify(ui.screen=="house" and ui.pet.pet_name=="Nimbus" and ui.pet.species==5,"adoption opens home")
+	verify(ui.art.atlas!=null,"illustrated room atlas loaded")
+	verify(ui.art.pet_atlas!=null and ui.art.pet_regions.size()==6,"all six sprite regions loaded")
+	verify(ResourceLoader.exists("res://assets/icon.png"),"launcher icon imported")
 	for i in range(5):
 		ui.room=i
 		ui.redraw()
@@ -68,6 +71,9 @@ func run() -> void:
 		verify(ui.art.room==i,"room %d renders scene" % i)
 	ui.care(0,10,5,"Food!")
 	verify(ui.pet.needs[0]>80 and ui.pet.coins==95,"care works from UI")
+	verify(ui.art.effect=="food" and ui.art.reaction_until>ui.art.t,"feeding triggers visual effect")
+	ui.cuddle()
+	verify(ui.art.effect=="cuddle","touching pet triggers affection effect")
 	ui.toggle_sleep()
 	verify(ui.pet.sleeping,"sleep toggled on")
 	ui.toggle_sleep()

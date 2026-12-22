@@ -2,17 +2,21 @@ extends Control
 
 const Pet = preload("res://scripts/pet_state.gd")
 const Art = preload("res://scripts/art.gd")
+const Glyph = preload("res://scripts/glyph.gd")
 const REG = preload("res://fonts/Nunito_400Regular.ttf")
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const DISPLAY_FONT = preload("res://fonts/Fraunces_700Bold.ttf")
-const BG := Color("#142b33")
-const PANEL := Color("#203e46")
-const PANEL_DARK := Color("#18333d")
+const BG := Color("#112931")
+const PANEL := Color("#24454b")
+const PANEL_DARK := Color("#193941")
 const CREAM := Color("#f9edd9")
 const MUTED := Color("#b7cbc8")
 const GOLD := Color("#f4cf8a")
-const TEAL := Color("#8ed1bd")
+const TEAL := Color("#a5ddc3")
 const ROOM_NAMES := ["Quarto","Cozinha","Banho","Jardim","Jogos"]
+const ROOM_GLYPHS := ["bed","food","bath","garden","game"]
+const STAT_GLYPHS := ["food","bath","moon","hearts","health","magic"]
+const CARE_EFFECTS := ["food","bath","sleep","play","health","magic"]
 const STAT_COLORS := [Color("#e7aa6d"),Color("#87c8dc"),Color("#b8a7de"),Color("#e6a3b7"),Color("#8ed1ae"),Color("#c6a8df")]
 var pet = Pet.new()
 var screen := "select"
@@ -164,6 +168,20 @@ func button(rect: Rect2, title: String, callback: Callable, fill := TEAL, font_c
 	content.add_child(b)
 	return b
 
+func glyph(rect: Rect2, kind: String, tint: Color=GOLD, fill: Color=Color.TRANSPARENT) -> Control:
+	var g:=Glyph.new()
+	g.position=rect.position
+	g.size=rect.size
+	g.kind=kind
+	g.tint=tint
+	g.fill=fill
+	content.add_child(g)
+	return g
+
+func room_hotspot(rect: Rect2, kind: String, callback: Callable) -> void:
+	button(rect,"",callback,Color("#163540c9"),CREAM,14,24)
+	glyph(Rect2(rect.position+Vector2(9,9),rect.size-Vector2(18,18)),kind,GOLD)
+
 func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Control:
 	var a := Art.new()
 	a.position=rect.position
@@ -194,8 +212,8 @@ func redraw() -> void:
 	xp_fill=null
 	panel(Rect2(0,0,480,900),BG,0)
 	# Dark layered backdrop and thin gilded outline.
-	panel(Rect2(9,10,462,880),Color("#19343d"),27,Color("#36545a"))
-	panel(Rect2(16,17,448,866),BG,23,Color("#24434b"))
+	panel(Rect2(9,10,462,880),Color("#19343d"),27,Color("#78806d"))
+	panel(Rect2(16,17,448,866),BG,23,Color("#476268"))
 	match screen:
 		"select": draw_select()
 		"hatch": draw_hatch()
@@ -208,6 +226,8 @@ func redraw() -> void:
 func brand(subtitle: String) -> void:
 	label(Rect2(24,25,432,30),"M A R K Y S",18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(24,55,432,58),"PET",49,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	glyph(Rect2(113,71,31,31),"magic",GOLD)
+	glyph(Rect2(336,71,31,31),"magic",GOLD)
 	label(Rect2(35,120,410,24),subtitle,16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func footer(line: String) -> void:
@@ -223,7 +243,7 @@ func draw_select() -> void:
 		var is_selected:=i==selected
 		var col:=Color(Pet.SPECIES[i].color)
 		panel(Rect2(x,y,205,155),PANEL if is_selected else PANEL_DARK,20,col if is_selected else Color("#345059"),true)
-		var icon := make_art(Rect2(x+14,y+6,84,105),i,"egg_icon")
+		var icon := make_art(Rect2(x+8,y+5,90,108),i,"pet_icon")
 		icon.small=true
 		label(Rect2(x+93,y+22,105,30),Pet.SPECIES[i].element,17,col,BOLD)
 		label(Rect2(x+93,y+53,105,25),Pet.SPECIES[i].name,16,CREAM,BOLD)
@@ -273,6 +293,7 @@ func draw_name() -> void:
 	brand("UMA NOVA AMIZADE")
 	label(Rect2(25,150,430,44),"Ele nasceu!",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(20,211,440,400),selected,"pet",3)
+	art.reveal_until=art.t+1.4
 	label(Rect2(28,626,424,34),Pet.SPECIES[selected].kind,21,palette(),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(32,663,416,31),"Como seu pet vai se chamar?",17,MUTED,BOLD)
 	name_field=LineEdit.new()
@@ -309,8 +330,10 @@ func draw_house() -> void:
 	label(Rect2(25,26,304,39),pet.pet_name,28,CREAM,DISPLAY_FONT)
 	stage_label=label(Rect2(26,64,304,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15,MUTED,BOLD)
 	panel(Rect2(334,32,89,39),Color("#3e4b46"),14,Color("#9e936b"))
-	coin_label=label(Rect2(339,34,79,35),"%d M" % pet.coins,18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(428,32,31,39),"⚙",func(): screen="settings"; redraw(),PANEL,CREAM,18,12)
+	glyph(Rect2(340,41,19,19),"coin",GOLD)
+	coin_label=label(Rect2(363,34,53,35),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(422,32,37,39),"",func(): screen="settings"; redraw(),PANEL,CREAM,18,12)
+	glyph(Rect2(429,40,24,24),"gear",GOLD)
 	level_label=label(Rect2(26,90,430,20),"Nível %d   •   %d / 100 XP" % [pet.level(),pet.xp%100],13,TEAL,BOLD)
 	panel(Rect2(26,114,428,7),Color("#35525b"),4)
 	xp_fill=panel(Rect2(26,114,428*float(pet.xp%100)/100.0,7),TEAL,4)
@@ -318,7 +341,8 @@ func draw_house() -> void:
 		var x:=25+(i%3)*145
 		var y:=137+floori(float(i)/3.0)*50
 		panel(Rect2(x,y,140,46),PANEL,12)
-		label(Rect2(x+8,y+4,84,20),Pet.STAT_NAMES[i],13,CREAM,BOLD)
+		glyph(Rect2(x+6,y+4,17,17),STAT_GLYPHS[i],STAT_COLORS[i])
+		label(Rect2(x+27,y+4,67,20),Pet.STAT_NAMES[i],12,CREAM,BOLD)
 		var value:=label(Rect2(x+91,y+4,43,20),"%d%%" % roundi(pet.needs[i]),12,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 		values.append(value)
 		var bar:=ProgressBar.new()
@@ -342,6 +366,7 @@ func draw_house() -> void:
 	art=make_art(Rect2(20,275,440,400),pet.species,"pet",room)
 	art.sleeping=pet.sleeping
 	art.sad=pet.needs[0]<25 or pet.needs[3]<25
+	art.mood="sad" if art.sad else "tired" if pet.needs[2]<28 else "happy"
 	art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
 	# Tap the creature for affection.
 	var hit := Button.new()
@@ -352,6 +377,12 @@ func draw_house() -> void:
 	for s in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(s,StyleBoxEmpty.new())
 	hit.pressed.connect(cuddle)
 	content.add_child(hit)
+	match room:
+		0: room_hotspot(Rect2(50,445,48,48),"moon",toggle_sleep)
+		1: room_hotspot(Rect2(369,419,48,48),"food",func(): care(0,22,5,"Que fruta deliciosa!"))
+		2: room_hotspot(Rect2(52,417,48,48),"bath",func(): care(1,32,0,"Cheirinho de magia!"))
+		3: room_hotspot(Rect2(373,420,48,48),"magic",func(): care(5,24,0,"Poderes despertando!"))
+		4: room_hotspot(Rect2(373,424,48,48),"game",start_game)
 	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else "Toque em mim para fazer carinho!",15,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	match room:
 		0:
@@ -369,7 +400,11 @@ func draw_house() -> void:
 		4:
 			button(Rect2(26,720,428,66),"Caça às estrelas",start_game,GOLD,BG,21)
 	for i in range(5):
-		button(Rect2(23+87*i,812,84,60),ROOM_NAMES[i],func(): room=i; status=""; redraw(); ping(),TEAL if room==i else PANEL, BG if room==i else CREAM,14,13)
+		var x:=23+87*i
+		var fore:=BG if room==i else CREAM
+		button(Rect2(x,805,84,67),"",func(): room=i; status=""; redraw(); ping(),TEAL if room==i else PANEL,fore,14,13)
+		glyph(Rect2(x+28,812,28,28),ROOM_GLYPHS[i],fore)
+		label(Rect2(x+2,842,80,22),ROOM_NAMES[i],13,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func refresh_stats() -> void:
 	if screen!="house": return
@@ -377,23 +412,23 @@ func refresh_stats() -> void:
 		if is_instance_valid(bars[i]):
 			bars[i].value=pet.needs[i]
 			values[i].text="%d%%" % roundi(pet.needs[i])
-	if is_instance_valid(coin_label): coin_label.text="%d M" % pet.coins
+	if is_instance_valid(coin_label): coin_label.text=str(pet.coins)
 	if is_instance_valid(level_label): level_label.text="Nível %d   •   %d / 100 XP" % [pet.level(),pet.xp%100]
 	if is_instance_valid(xp_fill): xp_fill.size.x=428*float(pet.xp%100)/100.0
 	if is_instance_valid(stage_label): stage_label.text="%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()]
 	if is_instance_valid(art):
 		art.sleeping=pet.sleeping
 		art.sad=pet.needs[0]<25 or pet.needs[3]<25
+		art.mood="sad" if art.sad else "tired" if pet.needs[2]<28 else "happy"
 		art.stage=0 if pet.level()<3 else 1 if pet.level()<8 else 2
 	if pet.save_error and is_instance_valid(status_label):
 		status_label.text="Não foi possível salvar. Tente novamente."
 
-func feedback(message: String, celebrate := true) -> void:
+func feedback(message: String, celebrate := true, effect: String="magic") -> void:
 	status=message
 	if is_instance_valid(status_label): status_label.text=message
 	if is_instance_valid(art) and celebrate:
-		art.reaction=message
-		art.reaction_until=art.t+1.5
+		art.react(effect,message)
 	if celebrate: ping()
 
 func care(stat: int, amount: float, cost: int, message: String) -> void:
@@ -410,7 +445,7 @@ func care(stat: int, amount: float, cost: int, message: String) -> void:
 		if pet.stage()!=old_stage: message="Uma nova fase: "+pet.stage()+"!"
 		pet.save()
 		refresh_stats()
-		feedback(message)
+		feedback(message,true,CARE_EFFECTS[stat])
 	else: feedback("Essa necessidade está completa.",false)
 
 func cuddle() -> void:
@@ -423,7 +458,7 @@ func cuddle() -> void:
 	cuddle_ready=elapsed+4
 	if pet.care(3,3,0,1): pet.save()
 	refresh_stats()
-	feedback("Eu adoro seu carinho!")
+	feedback("Eu adoro seu carinho!",true,"cuddle")
 
 func toggle_sleep() -> void:
 	pet.advance(now())
@@ -507,7 +542,7 @@ func draw_settings() -> void:
 	label(Rect2(42,361,396,28),"Salvo automaticamente neste aparelho.",15,MUTED)
 	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); status="Progresso salvo!" if pet.save() else "Falha ao salvar."; screen="house"; redraw(),TEAL,BG,20)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("MARKYS PET • Protótipo 0.1")
+	footer("MARKYS PET • Protótipo 0.2")
 
 func ping() -> void:
 	if pet.sound and DisplayServer.get_name()!="headless" and is_instance_valid(sound_player):

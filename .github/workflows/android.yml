@@ -1,0 +1,133 @@
+name: MARKYS PET Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'assets/**'
+      - 'fonts/**'
+      - 'tests/**'
+      - 'project.godot'
+      - 'main.tscn'
+      - 'export_presets.cfg'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: markys-pet-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-debug:
+    name: Testes e APK de desenvolvimento
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_TAG: "4.8-stable"
+      GODOT_VERSION: "4.8.stable"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Godot oficial
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}"
+          cd "$RUNNER_TEMP"
+          curl -fL --retry 3 "$base/Godot_v${GODOT_TAG}_linux.x86_64.zip" -o godot.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip" | sha256sum -c -
+          unzip -q godot.zip
+          chmod +x "Godot_v${GODOT_TAG}_linux.x86_64"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          ln -sf "$RUNNER_TEMP/Godot_v${GODOT_TAG}_linux.x86_64" "$RUNNER_TEMP/godot"
+
+      - name: Importar e executar testes
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --version
+          godot --headless --editor --import --path .
+          mkdir -p build
+          godot --headless --path . --script res://tests/test_pet.gd | tee build/test-results.txt
+
+      - name: Capturas para inspeção visual
+        continue-on-error: true
+        shell: bash
+        run: |
+          if command -v xvfb-run >/dev/null; then
+            xvfb-run -a timeout 45 godot --path . --script res://tests/preview.gd
+          fi
+
+      - name: Configurar Android SDK e templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "MARKYS_ANDROID_SDK=$sdk" >> "$GITHUB_ENV"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then
+            sdkmanager="$(find "$sdk/cmdline-tools" -name sdkmanager -type f | head -n1)"
+          fi
+          test -x "$sdkmanager"
+          set +o pipefail
+          yes | "$sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          "$sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}"
+          curl -fL --retry 3 "$base/Godot_v${GODOT_TAG}_export_templates.tpz" -o templates.tpz
+          echo "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  templates.tpz" | sha256sum -c -
+          target="$HOME/.local/share/godot/export_templates/$GODOT_VERSION"
+          mkdir -p "$target"
+          unzip -j -o templates.tpz '*/android_debug.apk' '*/android_release.apk' -d "$target"
+          test -s "$target/android_debug.apk"
+          rm -f templates.tpz
+
+      - name: Criar chave de desenvolvimento temporária
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot" "$RUNNER_TEMP/keystores"
+          key="$RUNNER_TEMP/keystores/debug.keystore"
+          keytool -genkeypair -keystore "$key" -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=MARKYS PET Debug,O=MARKYS,C=BR" -storetype JKS
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$MARKYS_ANDROID_SDK"
+          export/android/debug_keystore = "$key"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          SETTINGS
+
+      - name: Exportar e validar APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --export-debug Android "$PWD/build/MARKYS-PET-v0.2-debug.apk"
+          test -s build/MARKYS-PET-v0.2-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/MARKYS-PET-v0.2-debug.apk
+          sha256sum build/MARKYS-PET-v0.2-debug.apk > build/SHA256SUMS.txt
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MARKYS-PET-v0.2-ANDROID
+          path: |
+            build/MARKYS-PET-v0.2-debug.apk
+            build/SHA256SUMS.txt
+            build/test-results.txt
+            build/screenshots/*.png
+          if-no-files-found: error
+          retention-days: 14
