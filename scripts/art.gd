@@ -17,6 +17,9 @@ var reveal_until := 0.0
 var mood := "happy"
 var atlas: Texture2D
 var pet_atlas: Texture2D
+var egg_atlas: Texture2D
+static var cached_eggs: Texture2D
+static var egg_regions: Array[Rect2] = []
 static var cached_pets: Texture2D
 static var pet_regions: Array[Rect2] = []
 var breath := 0.0
@@ -31,6 +34,7 @@ const DATA = preload("res://scripts/pet_state.gd")
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const ATLAS_PATH := "res://assets/rooms.webp"
 const PET_ATLAS_PATH := "res://assets/pets.webp"
+const EGG_ATLAS_PATH := "res://assets/eggs.webp"
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -46,6 +50,17 @@ func _ready() -> void:
 				if region.size.x<2 or region.size.y<2: region=Rect2i(Vector2i.ZERO,tile)
 				pet_regions.append(Rect2(cell.position+region.position,region.size))
 		pet_atlas=cached_pets
+	if ResourceLoader.exists(EGG_ATLAS_PATH):
+		if cached_eggs==null:
+			cached_eggs=load(EGG_ATLAS_PATH)
+			var img:=cached_eggs.get_image()
+			var tile:=Vector2i(img.get_width()/3,img.get_height()/2)
+			for i in range(6):
+				var cell:=Rect2i(Vector2i(i%3,i/3)*tile,tile)
+				var region:=img.get_region(cell).get_used_rect()
+				if region.size.x<2 or region.size.y<2: region=Rect2i(Vector2i.ZERO,tile)
+				egg_regions.append(Rect2(cell.position+region.position,region.size))
+		egg_atlas=cached_eggs
 	for i in range(48):
 		var angle:=TAU*i/48.0
 		circle_points.append(Vector2(cos(angle),sin(angle)))
@@ -190,9 +205,10 @@ func _draw() -> void:
 		scene_background()
 	ambient()
 	if mode == "egg":
-		draw_set_transform(Vector2(220,233)*sc,0,sc)
-		oval(Vector2(0,96),Vector2(96,23),Color("#81513b80"))
-		egg(Vector2(0,-15),1.55,true)
+		draw_set_transform(Vector2(220,180)*sc,0,sc)
+		for i in range(5):
+			oval(Vector2(0,87),Vector2(68-i*8,14-i*1.6),Color(.26,.16,.17,.08))
+		egg(Vector2(0,-9),1.48,true)
 		draw_set_transform(Vector2.ZERO,0,sc)
 	else:
 		var bob := sin(t*2.6)*3.0
@@ -229,8 +245,8 @@ func sprite_pet() -> void:
 	var h:=202.0
 	var w:=h*region.size.x/region.size.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
-	oval(Vector2(0,93),Vector2(w*.40,19),Color("#10273735"))
-	oval(Vector2(0,94),Vector2(w*.29,10),Color("#09212e4d"))
+	for i in range(6):
+		oval(Vector2(0,84),Vector2(w*(.42-i*.038),17-i*1.6),Color(.05,.12,.16,.065))
 	var modulate_color:=Color.WHITE
 	if sleeping: modulate_color=Color("#cfdefa")
 	if mood=="sad": modulate_color=Color("#dfdce6")
@@ -406,6 +422,22 @@ func egg(center: Vector2, scale_factor: float, crack_detail: bool) -> void:
 	var dark := Color(DATA.SPECIES[species].dark)
 	var p := center+Vector2(sin(t*3)*2,0)
 	if crack_detail and cracks>0: p.x+=sin(t*12)*cracks
+	if egg_atlas!=null and egg_regions.size()==6:
+		var region:=egg_regions[species]
+		var h:=128*scale_factor
+		var w:=h*region.size.x/region.size.y
+		draw_texture_rect_region(egg_atlas,Rect2(p-Vector2(w,h)/2,Vector2(w,h)),region)
+		if cracks>0 and crack_detail:
+			var q: Array=[Vector2(-.36,-.08),Vector2(-.23,-.16),Vector2(-.15,.03),Vector2(.02,-.12),Vector2(.10,.05),Vector2(.22,-.12),Vector2(.35,-.06)]
+			var pts:=PackedVector2Array()
+			var glows:=PackedVector2Array()
+			for j in range(mini(q.size(),cracks*2+1)):
+				var pt:Vector2=p+q[j]*Vector2(w,h)
+				pts.append(pt)
+				glows.append(pt+Vector2(0,2.2))
+			draw_polyline(glows,light,3.5,true)
+			draw_polyline(pts,dark.darkened(.38),2.4,true)
+		return
 	oval(p,Vector2(48,65)*scale_factor,dark)
 	oval(p+Vector2(0,-3)*scale_factor,Vector2(45,62)*scale_factor,base)
 	oval(p+Vector2(-6,-10)*scale_factor,Vector2(36,48)*scale_factor,base.lightened(.18))

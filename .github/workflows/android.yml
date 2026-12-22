@@ -119,7 +119,7 @@ jobs:
           godot --headless --path . --export-debug Android "$PWD/build/MARKYS-PET-v0.2-debug.apk"
           test -s build/MARKYS-PET-v0.2-debug.apk
           "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/MARKYS-PET-v0.2-debug.apk
-          sha256sum build/MARKYS-PET-v0.2-debug.apk > build/SHA256SUMS.txt
+          (cd build && sha256sum MARKYS-PET-v0.2-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4

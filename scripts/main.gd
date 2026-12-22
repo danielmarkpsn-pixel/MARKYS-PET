@@ -30,7 +30,7 @@ var coin_label: Label
 var level_label: Label
 var stage_label: Label
 var xp_fill: Panel
-var bars: Array[ProgressBar] = []
+var bars: Array[Panel] = []
 var values: Array[Label] = []
 var action_buttons: Array[Button] = []
 var name_field: LineEdit
@@ -345,21 +345,8 @@ func draw_house() -> void:
 		label(Rect2(x+27,y+4,67,20),Pet.STAT_NAMES[i],12,CREAM,BOLD)
 		var value:=label(Rect2(x+91,y+4,43,20),"%d%%" % roundi(pet.needs[i]),12,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 		values.append(value)
-		var bar:=ProgressBar.new()
-		bar.position=Vector2(x+8,y+28)
-		bar.size=Vector2(124,7)
-		bar.show_percentage=false
-		bar.max_value=100
-		var bar_style:=StyleBoxFlat.new()
-		bar_style.bg_color=Color("#36535b")
-		bar_style.set_corner_radius_all(4)
-		bar.add_theme_stylebox_override("background",bar_style)
-		var fill:=StyleBoxFlat.new()
-		fill.bg_color=STAT_COLORS[i]
-		fill.set_corner_radius_all(4)
-		bar.add_theme_stylebox_override("fill",fill)
-		bar.value=pet.needs[i]
-		content.add_child(bar)
+		panel(Rect2(x+8,y+28,124,7),Color("#36535b"),4)
+		var bar:=panel(Rect2(x+8,y+28,124*float(pet.needs[i])/100.0,7),STAT_COLORS[i],4)
 		bars.append(bar)
 	label(Rect2(25,242,430,27),ROOM_NAMES[room].to_upper(),14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(20,275,440,400),PANEL,10,Color("#557277"))
@@ -410,7 +397,7 @@ func refresh_stats() -> void:
 	if screen!="house": return
 	for i in range(bars.size()):
 		if is_instance_valid(bars[i]):
-			bars[i].value=pet.needs[i]
+			bars[i].size.x=124*float(pet.needs[i])/100.0
 			values[i].text="%d%%" % roundi(pet.needs[i])
 	if is_instance_valid(coin_label): coin_label.text=str(pet.coins)
 	if is_instance_valid(level_label): level_label.text="Nível %d   •   %d / 100 XP" % [pet.level(),pet.xp%100]

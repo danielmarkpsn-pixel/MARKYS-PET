@@ -62,6 +62,8 @@ func run() -> void:
 	await process_frame
 	verify(ui.screen=="house" and ui.pet.pet_name=="Nimbus" and ui.pet.species==5,"adoption opens home")
 	verify(ui.art.atlas!=null,"illustrated room atlas loaded")
+	verify(ui.art.egg_atlas!=null and ui.art.egg_regions.size()==6,"all six illustrated egg regions loaded")
+	verify(ui.bars[0].size.y<=8.0,"status bars fit within cards")
 	verify(ui.art.pet_atlas!=null and ui.art.pet_regions.size()==6,"all six sprite regions loaded")
 	verify(ResourceLoader.exists("res://assets/icon.png"),"launcher icon imported")
 	for i in range(5):

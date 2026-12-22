@@ -49,7 +49,7 @@ as moedas são exclusivamente virtuais.
 
 Nunito e Fraunces, distribuídas sob SIL Open Font License. Licenças inclusas
 na pasta fonts. As criaturas e cenários possuem arte original gerada para este projeto; o código
-contém também desenho procedural de apoio, ícones, ovos e efeitos animados.
+contém também desenho procedural de apoio, ícones, ovos de reserva e efeitos animados.
 
 ## Testes automatizados
 
@@ -66,7 +66,7 @@ visual e testes de toque em Android/iOS.
 
 ## Versão 0.2 — identidade mágica e Android
 
-- Seis artes originais de criaturas e seis cenários ilustrados exclusivos.
+- Seis artes originais de criaturas, seis ovos e seis cenários ilustrados exclusivos.
 - Os atlases WebP têm tamanho reduzido e são recortados pelo próprio motor.
 - Novas animações de respiração, saltos, transformação de escala, magia,
   efeitos de banho, alimentação, carinho e revelação ao nascer.
