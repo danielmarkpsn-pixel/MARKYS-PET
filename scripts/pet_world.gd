@@ -24,6 +24,7 @@ var walk_timer := 1.15
 var active_move := false
 var speed_scale := 1.0
 var energy := 100.0
+var unwell := false
 var age_scale := 1.0
 var temperament_stage := 0
 var manual_orders := 0
@@ -170,7 +171,7 @@ func walk_to(x: float, manual := true) -> void:
 
 func jump() -> void:
 	if sleep_goal or not is_instance_valid(actor): return
-	if energy<5:
+	if energy<5 or unwell:
 		instruction.emit("Seu Draco está cansado. Hora de descansar!")
 		return
 	if actor.is_on_floor() or actor.position.y>FLOOR_Y-5:
@@ -189,7 +190,7 @@ func _physics_process(delta: float) -> void:
 			held_tickled=true
 			interaction.emit("tickle")
 	chase_left=maxf(0,chase_left-delta)
-	if energy<5 and chase_left>0:
+	if (energy<5 or unwell) and chase_left>0:
 		chase_left=0
 		active_move=false
 		target_x=actor.position.x

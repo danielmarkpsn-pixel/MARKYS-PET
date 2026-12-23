@@ -25,7 +25,7 @@ func run() -> void:
 	p.sleeping=true
 	p.needs[2]=20
 	p.advance(4600.0)
-	verify(p.needs[2]==45 and p.needs[0]<100,"sleep recovers while other needs decay")
+	verify(is_equal_approx(float(p.needs[2]),45.0) and p.needs[0]<100,"sleep recovers while other needs decay")
 	verify(p.save(),"save created")
 	p.reward_game(12)
 	verify(p.coins==114 and p.xp==48,"minigame rewards")
@@ -37,7 +37,7 @@ func run() -> void:
 	verify(q.load_save(4600.0) and q.pet_name=="Lua" and q.xp==700 and q.coins==114,"load saved data")
 	q.needs[0]=0
 	q.advance(4600.0+3600*300)
-	verify(q.needs[4]>=15.0 and q.born,"long absence never kills pet")
+	verify(q.needs[4]==0 and not q.born and q.pending_loss.get("outcome")=="neglect","prolonged neglect can cause permanent death")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://markys_test_ui.json"

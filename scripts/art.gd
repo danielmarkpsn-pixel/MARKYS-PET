@@ -382,7 +382,7 @@ func sprite_pet() -> void:
 		tex=sleep_atlas
 		region=sleep_regions[species]
 		h=126.0
-	if stage<=1 and not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","angry","cry","attention"] and (not is_instance_valid(world) or not world.moving):
+	if stage<=1 and not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","angry","cry","attention","sick"] and (not is_instance_valid(world) or not world.moving):
 		tex=emotion_atlas
 		var expression:int=0 if mood in ["laugh","attention"] else 1 if mood=="angry" else 2
 		region=emotion_regions[species*3+expression]
@@ -395,7 +395,7 @@ func sprite_pet() -> void:
 	var modulate_color:=Color.WHITE
 	if mood=="angry": modulate_color=Color("#f5c8ca")
 	if is_resting: modulate_color=Color("#cfdefa")
-	if mood in ["sad","cry"] or health<45: modulate_color=Color("#d5d3de")
+	if mood in ["sad","cry","sick"] or health<45: modulate_color=Color("#c3c7bd") if mood=="sick" else Color("#d5d3de")
 	elif mood=="tired": modulate_color=Color("#e0dcdf")
 	# Growth and magical power physically alter the aura.
 	var sparks:=stage*4+floori(magic_power/30)
@@ -408,13 +408,26 @@ func sprite_pet() -> void:
 	draw_texture_rect_region(tex,rect,region,modulate_color)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
-	var grime:=clampi(ceili((88-hygiene)/12.0),0,7)
+	var grime:=clampi(ceili((88-hygiene)/7.0),0,13)
 	for i in range(grime):
 		var p:=Vector2((float((i*17)%45)-22.0)*w/90.0,91-h*(.12+float((i*13)%30)/100.0))
 		var c:=Color(.37,.24,.16,clampf((88-hygiene)/90.0,.17,.57))
 		oval(p,Vector2(7+(i%3)*2,5+(i%2)*2),c)
 		oval(p+Vector2(5,-5),Vector2(3,3),c)
-	if is_resting:
+	if hygiene<24:
+		# Visible dust clouds and flies orbit the coat as dirt accumulates.
+		for i in range(4):
+			var angle:=t*2.4+i*TAU/4
+			var p:=Vector2(cos(angle)*w*.55,91-h*.48+sin(angle*1.4)*h*.33)
+			oval(p,Vector2(3.5,2.5),Color("#453e38"))
+			oval(p+Vector2(-3,-2),Vector2(3,2),Color(.84,.89,.78,.65))
+			oval(p+Vector2(3,-2),Vector2(3,2),Color(.84,.89,.78,.65))
+	if mood=="sick":
+		for i in range(3):
+			var q:=Vector2(w*.35+12*sin(t*2+i),77-h-i*13)
+			draw_circle(q,4+i,Color(.74,.83,.52,.62))
+		if not is_resting: draw_string(BOLD,Vector2(-15,84-h),"+",HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("#fbadad"))
+	elif is_resting:
 		for i in range(3):
 			draw_string(BOLD,Vector2(w*.40+i*10,38-h-i*19+sin(t*2+i)*5),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,16+i*4,Color("#fff8dd"))
 	elif mood in ["sad","cry"]:
@@ -485,15 +498,16 @@ func draw_prop(sc: Vector2) -> void:
 	match kind:
 		"ball":
 			oval(Vector2.ZERO,Vector2(18,18),Color("#b7884c"),Color("#fff0ce"),2)
-			oval(Vector2(-1,-1),Vector2(16,16),Color("#e7b65e"))
+			oval(Vector2(-1,-1),Vector2(16,16),Color(DATA.SPECIES[species].color))
 			draw_arc(Vector2.ZERO,13,-PI/2,PI/2,32,Color("#855b4b"),3,true)
 			draw_arc(Vector2.ZERO,13,PI/2,PI*1.5,32,Color("#fff4c2"),2,true)
 			line(Vector2(-16,0),Vector2(16,0),Color("#9b6746"),2)
 			oval(Vector2(-7,-9),Vector2(5,4),Color("#fff4d2"))
 		"fruit","banquet":
 			var r:=1.25 if kind=="banquet" else 1.0
-			oval(Vector2(-6,1)*r,Vector2(13,15)*r,Color("#ae423d"),Color("#8b4536"),1.4)
-			oval(Vector2(6,1)*r,Vector2(13,15)*r,Color("#e4774b"),Color("#9b573a"),1.4)
+			var food_col:=Color(DATA.PROFILES[species].food_color) if kind=="banquet" else Color("#e4774b")
+			oval(Vector2(-6,1)*r,Vector2(13,15)*r,food_col.darkened(.25),food_col.darkened(.45),1.4)
+			oval(Vector2(6,1)*r,Vector2(13,15)*r,food_col,food_col.darkened(.35),1.4)
 			oval(Vector2(-8,-6)*r,Vector2(5,5)*r,Color("#ffc897"))
 			line(Vector2(0,-11)*r,Vector2(1,-20)*r,Color("#775038"),3)
 			oval(Vector2(8,-17)*r,Vector2(8,4)*r,Color("#77bd79"))

@@ -8,6 +8,7 @@ const PHRASES := {
 	"cuddle":[[430,550,.18],[540,420,.25]],
 	"laugh":[[680,470,.12],[760,510,.12],[810,560,.13],[690,440,.16]],
 	"angry":[[340,190,.28],[260,170,.19]],
+	"sick":[[325,210,.35],[290,170,.42]],
 	"cry":[[520,780,.20],[830,460,.34],[520,340,.27]],
 	"tired":[[390,310,.38],[310,180,.32]],
 	"sleep":[[180,125,.42],[135,190,.35]],
@@ -20,11 +21,11 @@ const PHRASES := {
 }
 static var cache: Dictionary = {}
 
-static func voice(kind: String, species: int) -> AudioStreamWAV:
-	var key: String = kind+":"+str(species)
+static func voice(kind: String, species: int, stage:int=1) -> AudioStreamWAV:
+	var key: String = kind+":"+str(species)+":"+str(stage)
 	if cache.has(key): return cache[key]
 	var notes: Array = PHRASES.get(kind,PHRASES["happy"])
-	var pitch: float = [1.00,1.12,1.20,1.32,1.16,.88][clampi(species,0,5)]
+	var pitch: float = [1.00,1.12,1.20,1.32,1.16,.88][clampi(species,0,5)] * [1.20,1.0,.94,.84,.72][clampi(stage,0,4)]
 	var samples := PackedByteArray()
 	for note in notes:
 		var duration:float=note[2]

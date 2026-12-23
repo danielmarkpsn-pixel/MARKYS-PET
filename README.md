@@ -21,7 +21,7 @@ ou dependências externas. Não contém artes ou código de Pou/Tamagotchi.
 - Carinho ao tocar no personagem, sono, olhos piscando e reações.
 - Minigame Caça às Estrelas, com recompensa em moedas e XP.
 - Salvamento local automático e necessidades variando com o horário real.
-- Sem morte permanente por falta de cuidados.
+- Saúde pode chegar a zero por negligência prolongada; consulte as regras da v0.7.
 - Efeitos sonoros sintetizados, opção de desativar.
 
 ## Exportação Android e iPhone
@@ -77,7 +77,7 @@ visual e testes de toque em Android/iOS.
 ### APK de desenvolvimento
 
 No GitHub, abra **Actions → Encantics Android**, selecione a execução da
-branch `main` e baixe o artefato `ENCANTICS-v0.6-ANDROID` após a conclusão.
+branch `main` e baixe o artefato `ENCANTICS-v0.7-ANDROID` após a conclusão.
 Extraia o ZIP para encontrar o APK e instale-o em seu aparelho Android.
 O workflow também pode ser executado manualmente em **Run workflow**.
 
@@ -169,3 +169,37 @@ como MP4 no artefato quando a renderização gráfica está disponível.
 - Suíte `tests/test_growth.gd`: limites de idade simulados, pausa, personalidade,
   ciclo completo, persistência, continuidade em santuário cheio.
 - APK de desenvolvimento: `ENCANTICS-v0.6-ANDROID`.
+
+
+## Versão 0.7 — Cuidados, consequências e jogos elementais
+
+- Cada Draco tem temperamento elemental, alimento favorito, cor, emblema,
+  ritmo de fome e sujeira e minigame preferido. A alegria aumenta mais no
+  jogo preferido. Vozes mudam com o elemento e com a idade.
+- Os cinco minijogos mostram a criatura ativa e usam seus elementos.
+  Reflexos e coleta usam emblemas elementais; os cristais da corrida
+  recebem a cor do Draco, a memória usa os retratos dos seis Dracos e
+  a melodia usa quatro emblemas distintos, com intervalo claro entre
+  notas repetidas. Pontuação máxima de 20 nos cinco jogos.
+- As necessidades caem também enquanto o jogo está fechado, de forma
+  independente para todos os residentes do santuário. Fome e sujeira
+  severas, ou exaustão extrema, começam a prejudicar a saúde depois de
+  duas horas acumuladas em estado crítico. A saúde se recupera com
+  as necessidades supridas e poção. Os valores são balanceamento inicial:
+  um pet saudável não morre de uma ausência de poucas horas; dias de
+  abandono podem causar morte.
+- Avisos de cuidado levam ao cômodo apropriado. A sujeira aparece com
+  manchas e moscas; doença altera o comportamento, aparência e som.
+  Dracos criticamente doentes, famintos ou exaustos não podem jogar.
+  Se faltarem moedas, a ração básica e a poção de emergência são gratuitas.
+- Quando a saúde chega a zero, o Draco morre definitivamente, sem o ovo
+  de legado da despedida natural às 200 horas. O álbum conserva a memória
+  e distingue jornada concluída de perda por negligência. Pode-se cuidar
+  dos sobreviventes ou iniciar uma amizade com um novo ovo.
+- Testes adicionais: `tests/test_neglect.gd` e `tests/test_arcade_all.gd`.
+  Simulam as consequências do tempo real e as 30 combinações de minigame
+  e elemento; verificam pontuação, perigos, memória, notas repetidas,
+  persistência e recuperação. O relógio de crescimento de 200 horas
+  continua separado dos cuidados.
+- Novo arquivo de progresso de protótipo, sem migração de versões anteriores.
+- APK de desenvolvimento: `ENCANTICS-v0.7-ANDROID`.

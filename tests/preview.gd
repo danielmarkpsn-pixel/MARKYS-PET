@@ -55,8 +55,16 @@ func run() -> void:
 	ui.pet.needs=[80.0,85.0,90.0,75.0,100.0,40.0]
 	ui.open_arcade()
 	await capture("09-minijogos")
-	for key in ["catch","runner","memory","rhythm"]:
+	for key in ["stars","catch","runner","memory","rhythm"]:
 		ui.start_game(key)
+		if key=="catch":
+			ui.arcade.objects.append({"x":95.0,"y":145.0,"speed":130.0,"bad":false})
+			ui.arcade.objects.append({"x":230.0,"y":205.0,"speed":130.0,"bad":true})
+			ui.arcade.objects.append({"x":340.0,"y":90.0,"speed":130.0,"bad":false})
+		elif key=="memory":
+			var card:int=0
+			ui.arcade.flip(card)
+			ui.arcade.flip(ui.arcade.cards.find(ui.arcade.cards[card],1))
 		await capture("10-"+key)
 		ui.open_arcade()
 	ui.pet.coins=200
@@ -93,6 +101,32 @@ func run() -> void:
 	await capture("19-geracao")
 	ui.open_memorial()
 	await capture("20-memorias")
+	ui.pet.needs=[7.0,4.0,17.0,18.0,22.0,8.0]
+	ui.screen="house"
+	ui.room=2
+	ui.redraw()
+	await capture("21-doente")
+	ui.pet.needs[4]=0
+	ui.pet.advance(ui.now()+1)
+	ui.show_loss()
+	await capture("22-perda")
+	ui.acknowledge_loss()
+	ui.open_memorial()
+	await capture("23-album-perda")
+	# Visual inspection for all elements and all minigames with actual game art.
+	var keys=["stars","catch","memory","runner","rhythm","catch"]
+	for spec in range(6):
+		ui.pet.start(spec,ui.pet.SPECIES[spec].name,ui.now())
+		ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[spec%5]
+		ui.start_game(keys[spec])
+		if keys[spec]=="catch":
+			ui.arcade.objects.append({"x":100.0,"y":130.0,"speed":125.0,"bad":false})
+			ui.arcade.objects.append({"x":244.0,"y":220.0,"speed":125.0,"bad":true})
+		elif keys[spec]=="memory":
+			ui.arcade.flip(0)
+			ui.arcade.flip(ui.arcade.cards.find(ui.arcade.cards[0],1))
+		await capture("24-elemento-%d" % spec)
+		ui.finish_game()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()

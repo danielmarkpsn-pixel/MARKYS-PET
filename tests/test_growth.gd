@@ -16,7 +16,7 @@ func run()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
 	p.start(0,"Brasa",1000)
 	p.xp=999999
-	p.advance(1000+3600*300)
+	p.advance(1000+3600*8)
 	p.reward_game(100)
 	check(p.growth_seconds==0 and p.stage()=="Recém-nascido","neither off-screen time, XP nor minigame score ages Draco")
 	for i in range(1,5):
