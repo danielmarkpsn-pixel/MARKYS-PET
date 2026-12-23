@@ -1,4 +1,4 @@
-name: Encantics Android
+name: Encantics - Validação e Android manual
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   android-debug:
-    name: Testes e APK de desenvolvimento
+    name: Testes (APK somente manual)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -64,16 +64,18 @@ jobs:
           godot --headless --path . --script res://tests/test_growth.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_neglect.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_arcade_all.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_care_system.gd --fixed-fps 60 | tee -a build/test-results.txt
 
       - name: Capturas para inspeção visual
         continue-on-error: true
         shell: bash
         run: |
           if command -v xvfb-run >/dev/null; then
-            xvfb-run -a timeout 45 godot --path . --script res://tests/preview.gd
+            xvfb-run -a timeout 70 godot --path . --script res://tests/preview.gd
           fi
 
       - name: Gravar demonstração da jogabilidade
+        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         shell: bash
         run: |
@@ -83,6 +85,7 @@ jobs:
           fi
 
       - name: Configurar Android SDK e templates
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
@@ -108,6 +111,7 @@ jobs:
           rm -f templates.tpz
 
       - name: Criar chave de desenvolvimento temporária
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
@@ -128,23 +132,37 @@ jobs:
           SETTINGS
 
       - name: Exportar e validar APK
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.7-debug.apk"
-          test -s build/Encantics-v0.7-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.7-debug.apk
-          (cd build && sha256sum Encantics-v0.7-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.8-debug.apk"
+          test -s build/Encantics-v0.8-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.8-debug.apk
+          (cd build && sha256sum Encantics-v0.8-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.7-ANDROID
+          name: ENCANTICS-v0.8-ANDROID
           path: |
-            build/Encantics-v0.7-debug.apk
+            build/Encantics-v0.8-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png
             build/encantics-demo.mp4
+          if-no-files-found: error
+          retention-days: 14
+
+
+      - name: Disponibilizar testes e capturas (sem APK)
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ENCANTICS-VALIDACAO
+          path: |
+            build/test-results.txt
+            build/screenshots/*.png
           if-no-files-found: error
           retention-days: 14

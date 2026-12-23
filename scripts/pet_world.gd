@@ -118,10 +118,10 @@ func select_prop(kind: String) -> void:
 	prop_shape.set_deferred("disabled",kind=="")
 	prop_home=Vector2(352,284)
 	match kind:
-		"soap": prop_home=Vector2(68,276)
+		"soap","stock_wash": prop_home=Vector2(68,276)
 		"ball": prop_home=Vector2(354,275)
 		"magic": prop_home=Vector2(366,248)
-		"potion": prop_home=Vector2(366,268)
+		"potion","stock_treatment": prop_home=Vector2(366,268)
 	prop.position=prop_home
 	var mat:=prop.physics_material_override
 	mat.bounce=.76 if kind=="ball" else .24
@@ -276,8 +276,8 @@ func pointer_down(p: Vector2) -> void:
 		prop.linear_velocity=Vector2.ZERO
 		prop.angular_velocity=0
 		prop.position=p
-		if prop_kind=="soap": instruction.emit("Esfregue o sabonete no corpo do Draco.")
-		elif prop_kind in ["fruit","banquet","potion"]: instruction.emit("Leve o item até a boca do Draco.")
+		if prop_kind in ["soap","stock_wash"]: instruction.emit("Esfregue o sabonete no corpo do Draco.")
+		elif prop_kind in ["fruit","banquet","potion","stock_food","stock_treatment"]: instruction.emit("Leve o item até a boca do Draco.")
 		elif prop_kind=="ball": instruction.emit("Arraste e solte para arremessar a bola.")
 		elif prop_kind=="feather": instruction.emit("Passe a pluma para fazer cócegas!")
 		else: instruction.emit("Toque o Draco com o cristal.")
@@ -310,11 +310,12 @@ func pointer_move(p: Vector2) -> void:
 		if prop_kind=="feather" and body_near(p) and distance>3 and feather_cooldown<=0:
 			feather_cooldown=1.6
 			interaction.emit("tickle")
-		if prop_kind=="soap" and body_near(p):
+		if prop_kind in ["soap","stock_wash"] and body_near(p):
 			scrub=minf(160,scrub+minf(distance,32))
 			if scrub>=160:
-				interaction.emit("bath")
-				select_prop("soap")
+				var used_kind:=prop_kind
+				interaction.emit("bath" if used_kind=="soap" else used_kind)
+				if prop_kind==used_kind: select_prop(used_kind)
 				pressed=false
 	elif drag=="walk":
 		walk_to(p.x)
@@ -335,16 +336,16 @@ func pointer_up(p: Vector2) -> void:
 		instruction.emit("O Draco acompanha seus movimentos.")
 	elif held=="prop":
 		var kind:=prop_kind
-		if kind in ["fruit","banquet","potion"] and mouth_near(p):
+		if kind in ["fruit","banquet","potion","stock_food","stock_treatment"] and mouth_near(p):
 			interaction.emit(kind)
-			select_prop(kind)
+			if prop_kind==kind: select_prop(kind)
 		elif kind=="magic" and body_near(p):
 			interaction.emit("magic")
 			select_prop(kind)
 		elif kind=="feather":
 			prop.freeze=true
 			prop.position=prop_home
-		elif kind=="soap":
+		elif kind in ["soap","stock_wash"]:
 			if scrub<160:
 				instruction.emit("Faltou esfregar! Pegue o sabonete e continue.")
 			prop.freeze=true

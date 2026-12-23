@@ -18,6 +18,11 @@ var reveal_until := 0.0
 var warm_until := 0.0
 var mood := "happy"
 var cosmetic_style := "none"
+var stock_key:=""
+var room_decor:="classic"
+var day_phase:="day"
+const StockIcon=preload("res://scripts/supply_icon.gd")
+const Supplies=preload("res://scripts/care_catalog.gd")
 var atlas: Texture2D
 var pet_atlas: Texture2D
 var egg_atlas: Texture2D
@@ -262,6 +267,27 @@ func ambient() -> void:
 		color.a=0.15+0.35*pow((sin(t*1.5+i)+1.0)/2.0,3)
 		star(p,2.3+(i%3)*.9,color)
 
+func room_ambience()->void:
+	if day_phase=="night": draw_rect(Rect2(0,0,440,400),Color(.10,.14,.34,.25))
+	elif day_phase=="sunset": draw_rect(Rect2(0,0,440,400),Color(.65,.31,.12,.13))
+	match room_decor:
+		"fireflies":
+			for i in range(18):
+				var p:=Vector2(18+(i*89)%403+sin(t*1.4+i)*8,23+(i*61)%340+cos(t*.9+i)*13)
+				var a:=.35+.3*sin(t*1.7+i)
+				draw_circle(p,9,Color(1,.82,.32,a*.16))
+				star(p,3.5,Color(1,.89,.45,a+.3),4)
+		"moonlight":
+			draw_rect(Rect2(0,0,440,400),Color(.21,.18,.52,.19))
+			for i in range(15):
+				var p:=Vector2(23+(i*67)%401,14+(i*43)%210)
+				star(p,2.9+sin(t*1.5+i),Color(.77,.73,1,.75),4)
+		"bloom":
+			for i in range(14):
+				var p:=Vector2(18+(i*71)%403+sin(t+i)*11,fposmod(i*59+t*11,390.0))
+				oval(p,Vector2(4,7),Color(.96,.59,.74,.65))
+				oval(p+Vector2(4,-3),Vector2(3,5),Color(1,.79,.84,.7))
+
 func _draw() -> void:
 	if size.x < 1.0 or size.y < 1.0: return
 	var sc := size/Vector2(440,400)
@@ -289,6 +315,8 @@ func _draw() -> void:
 		if sleeping and room==0: draw_rect(Rect2(0,0,440,400),Color("#26365755"))
 	else:
 		scene_background()
+	if mode=="pet":
+		room_ambience()
 	ambient()
 	if mode == "egg":
 		draw_set_transform(Vector2(220,180)*sc,0,sc)
@@ -496,6 +524,8 @@ func draw_prop(sc: Vector2) -> void:
 		draw_arc(p,24+sin(t*3)*2,0,TAU,32,Color("#ffebbbbd"),2.2,true)
 	draw_set_transform(p*sc,world.prop.rotation,sc)
 	match kind:
+		"stock_food","stock_treatment","stock_wash":
+			StockIcon.paint(self,Vector2.ZERO,22,Supplies.item(stock_key))
 		"ball":
 			oval(Vector2.ZERO,Vector2(18,18),Color("#b7884c"),Color("#fff0ce"),2)
 			oval(Vector2(-1,-1),Vector2(16,16),Color(DATA.SPECIES[species].color))
@@ -533,7 +563,7 @@ func draw_prop(sc: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO,0,sc)
 	if dragging:
 		star(p+Vector2(21,-18),5,GOLD)
-	if kind=="soap" and world.scrub>0:
+	if kind in ["soap","stock_wash"] and world.scrub>0:
 		var feet:Vector2=world.visual_feet()
 		var progress:float=world.scrub/160.0
 		for i in range(ceili(progress*16)):

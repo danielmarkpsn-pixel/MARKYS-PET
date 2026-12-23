@@ -1,6 +1,8 @@
 extends Control
 
 const Pet = preload("res://scripts/pet_state.gd")
+const Catalog=preload("res://scripts/care_catalog.gd")
+const SupplyIcon=preload("res://scripts/supply_icon.gd")
 const Art = preload("res://scripts/art.gd")
 const Glyph = preload("res://scripts/glyph.gd")
 const Arcade = preload("res://scripts/arcade.gd")
@@ -74,6 +76,15 @@ var fruit_button: Button
 var potion_button: Button
 var game_session := 0
 var inactive_loss_notice := false
+var market_group:="food"
+var market_page:=0
+var market_bag:=false
+var market_notice:=""
+var market_return:="house"
+var stock_selected:=""
+var achievement_notice:=""
+var decor_notice:=""
+var clinic_back_room:=0
 var game_timer_label: Label
 var game_score_label: Label
 var last_game_target := -1
@@ -390,6 +401,7 @@ func redraw() -> void:
 	action_buttons.clear()
 	game_cells.clear()
 	game_symbols.clear()
+	stock_selected=""
 	warning_button=null
 	fruit_button=null
 	potion_button=null
@@ -432,6 +444,10 @@ func redraw() -> void:
 		"loss": draw_loss()
 		"memorial": draw_memorial()
 		"egg_shop": draw_select()
+		"market": draw_market()
+		"clinic": draw_clinic()
+		"achievements": draw_achievements()
+		"decor": draw_decor()
 
 func brand(subtitle: String) -> void:
 	label(Rect2(26,39,428,72),"Encantics",47,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
@@ -669,6 +685,15 @@ func draw_house() -> void:
 		panel(Rect2(x+8,y+28,124,7),Color("#36535b"),4)
 		var bar:=panel(Rect2(x+8,y+28,124*float(pet.needs[i])/100.0,7),STAT_COLORS[i],4)
 		bars.append(bar)
+		if i==4:
+			var hit:=Button.new()
+			hit.position=Vector2(x,y)
+			hit.size=Vector2(140,46)
+			hit.flat=true
+			hit.focus_mode=Control.FOCUS_NONE
+			for style in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
+			hit.pressed.connect(open_clinic)
+			content.add_child(hit)
 	label(Rect2(25,242,170,27),ROOM_NAMES[room].to_upper(),14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_LEFT)
 	mood_label=label(Rect2(191,242,264,27),"",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(20,275,440,400),PANEL,10,Color("#557277"))
@@ -679,6 +704,8 @@ func draw_house() -> void:
 	art.stage=pet.growth_stage()
 	art.growth_fraction=pet.growth_progress()
 	art.cosmetic_style=pet.worn
+	art.room_decor=pet.room_decor
+	art.day_phase=local_day_phase()
 	art.enable_world()
 	art.world.interaction.connect(on_world_interaction)
 	art.world.instruction.connect(func(message): feedback(message,false))
@@ -693,11 +720,13 @@ func draw_house() -> void:
 			sleep_button=button(Rect2(26,720,211,66),"Acordar" if pet.sleeping else "Dormir",toggle_sleep,STAT_COLORS[2],BG,19)
 			button(Rect2(244,720,210,66),"Pular",func(): art.world.jump(),PANEL,CREAM,19)
 		1:
-			fruit_button=button(Rect2(26,720,211,66),"Fruta • 5 M",func(): choose_object("fruit"),STAT_COLORS[0],BG,17)
-			button(Rect2(244,720,210,66),str(pet.profile().food)+" • 12 M",func(): choose_object("banquet"),Color(Pet.SPECIES[pet.species].color).darkened(.50),CREAM,15)
+			fruit_button=button(Rect2(26,720,139,66),"Fruta • 5 M",func(): choose_object("fruit"),STAT_COLORS[0],BG,15)
+			button(Rect2(171,720,139,66),"Favorito • 12 M",func(): choose_object("banquet"),Color(Pet.SPECIES[pet.species].color).darkened(.50),CREAM,14)
+			button(Rect2(316,720,138,66),"Despensa",func(): open_market("food"),GOLD,BG,15)
 		2:
-			button(Rect2(26,720,211,66),"Sabonete",func(): choose_object("soap"),STAT_COLORS[1],BG,19)
-			potion_button=button(Rect2(244,720,210,66),"Poção • 8 M",func(): choose_object("potion"),PANEL,CREAM,17)
+			button(Rect2(26,720,139,66),"Sabonete",func(): choose_object("soap"),STAT_COLORS[1],BG,16)
+			potion_button=button(Rect2(171,720,139,66),"Poção • 8 M",func(): choose_object("potion"),PANEL,CREAM,15)
+			button(Rect2(316,720,138,66),"Farmácia",func(): open_market("care"),GOLD,BG,15)
 		3:
 			button(Rect2(26,720,211,66),"Bola",func(): choose_object("ball"),STAT_COLORS[3],BG,19)
 			button(Rect2(244,720,210,66),"Pluma de cócegas",func(): choose_object("feather"),PANEL,CREAM,17)
@@ -713,7 +742,195 @@ func draw_house() -> void:
 		glyph(Rect2(x+28,812,28,28),ROOM_GLYPHS[i],fore)
 		label(Rect2(x+2,842,80,22),ROOM_NAMES[i],13,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
+func local_day_phase() -> String:
+	var h:int=Time.get_time_dict_from_system().hour
+	if h>=19 or h<5: return "night"
+	if h>=17: return "sunset"
+	return "day"
+
+func open_clinic() -> void:
+	pet.advance(now())
+	if show_loss(): return
+	if not pet.born: return
+	clinic_back_room=room
+	screen="clinic"
+	redraw()
+
+func clinic_room(which:int) -> void:
+	room=which
+	home()
+
+func draw_clinic() -> void:
+	brand("FICHA DE CUIDADOS")
+	var current:String=pet.diagnosis()
+	var d:Dictionary=Catalog.DIAGNOSES[current]
+	var accent:=TEAL if current=="healthy" else Color("#f3a8a0")
+	var icon=make_art(Rect2(35,155,112,115),pet.species,"pet_icon")
+	icon.stage=pet.growth_stage()
+	label(Rect2(155,154,281,39),pet.pet_name,27,CREAM,DISPLAY_FONT)
+	label(Rect2(155,198,281,28),Pet.SPECIES[pet.species].element+"  •  "+str(pet.profile().trait),16,Color(Pet.SPECIES[pet.species].color),BOLD)
+	label(Rect2(155,232,281,25),pet.stage(),15,MUTED)
+	panel(Rect2(28,285,424,128),PANEL,19,accent)
+	label(Rect2(42,294,396,34),d.name,24,accent,BOLD)
+	label(Rect2(42,330,396,27),d.advice,15,CREAM,BOLD)
+	panel(Rect2(42,371,300,12),PANEL_DARK,7)
+	panel(Rect2(42,371,maxf(1,300*float(pet.needs[4])/100),12),accent,7)
+	label(Rect2(351,360,86,32),"%d%%" % roundi(pet.needs[4]),18,accent,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	panel(Rect2(28,428,424,118),PANEL,19)
+	label(Rect2(42,439,396,32),pet.bond_name(),22,CREAM,BOLD)
+	label(Rect2(42,475,298,25),"Vínculo de confiança",15,MUTED)
+	panel(Rect2(42,513,300,9),PANEL_DARK,6)
+	panel(Rect2(42,513,maxf(1,300*pet.bond/100),9),Color("#e6a9c3"),6)
+	label(Rect2(351,501,86,32),"%d%%" % floori(pet.bond),17,Color("#e6a9c3"),BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(Rect2(29,561,422,28),"CUIDADOS RECOMENDADOS",14,GOLD,BOLD)
+	var recommend:String=d.item
+	if not recommend.is_empty():
+		var supply:=Catalog.item(recommend)
+		var i=SupplyIcon.new()
+		i.item=supply
+		i.position=Vector2(38,593)
+		i.size=Vector2(54,54)
+		content.add_child(i)
+		label(Rect2(102,596,338,30),supply.name,18,CREAM,BOLD)
+		label(Rect2(102,625,338,23),"Estoque: %d • %s" % [pet.quantity(recommend),Catalog.effect_text(supply)],13,MUTED)
+	else:
+		label(Rect2(35,597,410,42),"Tudo bem! Continue a rotina de cuidados.",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,669,205,57),"Alimentar",func(): clinic_room(1),STAT_COLORS[0],BG,18)
+	button(Rect2(246,669,206,57),"Banho",func(): clinic_room(2),STAT_COLORS[1],BG,18)
+	button(Rect2(28,737,205,57),"Descansar",func(): clinic_room(0),STAT_COLORS[2],BG,18)
+	button(Rect2(246,737,206,57),"Farmácia",func(): open_market("care","clinic"),GOLD,BG,18)
+	button(Rect2(28,813,424,45),"Voltar",func(): clinic_room(clinic_back_room),PANEL,CREAM,16)
+
+func open_market(group:String="food",return_to:String="house") -> void:
+	pet.advance(now())
+	if show_loss() or not pet.born: return
+	market_group=group
+	market_page=0
+	market_bag=false
+	market_return=return_to
+	market_notice=""
+	screen="market"
+	redraw()
+
+func market_entries() -> Array[Dictionary]:
+	var entries:Array[Dictionary]=[]
+	for d in Catalog.ITEMS:
+		if d.group==market_group and (not market_bag or pet.quantity(d.key)>0): entries.append(d)
+	return entries
+
+func market_move(step:int) -> void:
+	var pages:=maxi(1,ceili(float(market_entries().size())/5.0))
+	market_page=clampi(market_page+step,0,pages-1)
+	redraw()
+
+func market_filter(group:String) -> void:
+	market_group=group
+	market_page=0
+	market_notice=""
+	redraw()
+
+func market_buy(key:String) -> void:
+	pet.advance(now())
+	if show_loss(): return
+	if pet.buy_item(key):
+		pet.save()
+		market_notice="Comprado! "+str(Catalog.item(key).name)+" foi para a despensa."
+		ping()
+	else: market_notice="Não foi possível comprar. Confira moedas e estoque."
+	redraw()
+
+func market_use(key:String) -> void:
+	pet.advance(now())
+	if show_loss(): return
+	var d:=Catalog.item(key)
+	if pet.quantity(key)<=0 or d.is_empty(): return
+	if pet.sleeping:
+		market_notice="Acorde seu Draco antes de usar o item."
+		redraw()
+		return
+	room=1 if d.group=="food" else 2
+	screen="house"
+	status=""
+	redraw()
+	stock_selected=key
+	art.stock_key=key
+	art.world.select_prop("stock_food" if d.group=="food" else "stock_wash" if d.form=="soap" else "stock_treatment")
+	feedback("Esfregue o sabonete no Draco." if d.form=="soap" else "Arraste "+str(d.name)+" até a boca.",false)
+
+func use_selected_stock() -> void:
+	pet.advance(now())
+	if show_loss(): return
+	var key:=stock_selected
+	var d:=Catalog.item(key)
+	if d.is_empty(): return
+	var used:Dictionary=pet.use_item(key)
+	if used.is_empty():
+		feedback("Não foi necessário usar o item." if pet.quantity(key)>0 else "O estoque acabou.",false)
+		return
+	pet.save()
+	var msg:="Usou "+str(used.name)+"!"
+	if used.taste==1: msg="Que delícia! Meu favorito!"
+	elif used.taste==-1: msg="Hmm... não é meu sabor favorito."
+	elif used.targeted: msg="O tratamento fez muito bem!"
+	if used.remaining==0 and is_instance_valid(art.world):
+		stock_selected=""
+		art.stock_key=""
+		art.world.select_prop("fruit" if room==1 else "soap")
+	refresh_stats()
+	if used.taste==-1:
+		feedback(msg,false)
+		express("angry",1.8,"angry")
+	else:
+		feedback(msg,true,"food" if d.group=="food" else "bath" if d.form=="soap" else "health")
+
+func market_back() -> void:
+	if market_return=="clinic": screen="clinic"; redraw()
+	else: home()
+
+func draw_market() -> void:
+	brand("EMPÓRIO ENCANTADO")
+	label(Rect2(26,151,428,40),"Mercado e despensa",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(26,195,428,26),"%d moedas • Estoque compartilhado" % pet.coins,16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,231,154,43),"Alimentos",func(): market_filter("food"),TEAL if market_group=="food" else PANEL,BG if market_group=="food" else CREAM,15,11)
+	button(Rect2(188,231,137,43),"Cuidados",func(): market_filter("care"),TEAL if market_group=="care" else PANEL,BG if market_group=="care" else CREAM,15,11)
+	button(Rect2(331,231,121,43),"Estoque" if not market_bag else "Ver tudo",func(): market_bag=not market_bag; market_page=0; redraw(),GOLD if market_bag else PANEL,BG if market_bag else CREAM,14,11)
+	var items:=market_entries()
+	var pages:=maxi(1,ceili(float(items.size())/5))
+	market_page=clampi(market_page,0,pages-1)
+	if items.is_empty():
+		label(Rect2(28,383,424,40),"Nenhum item em estoque.",21,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(5):
+		var idx:=market_page*5+i
+		if idx>=items.size(): break
+		var d:Dictionary=items[idx]
+		var key:String=d.key
+		var y:=288+i*94
+		var col:=Color(d.color)
+		panel(Rect2(28,y,424,87),PANEL,13,col.darkened(.38))
+		var ii=SupplyIcon.new()
+		ii.item=d
+		ii.position=Vector2(36,y+8)
+		ii.size=Vector2(58,68)
+		content.add_child(ii)
+		label(Rect2(100,y+5,228,25),d.name,16,CREAM,BOLD)
+		label(Rect2(100,y+29,228,23),Catalog.effect_text(d),12,MUTED,BOLD)
+		var taste:=Catalog.taste(d,pet.species)
+		var note:String="Em estoque: %d" % pet.quantity(key)
+		if taste==1: note+=" • Favorito"
+		elif taste==-1: note+=" • Não gosta"
+		label(Rect2(100,y+53,228,22),note,12,col,BOLD)
+		var buy:=button(Rect2(333,y+5,110,34),"+1 • %d M" % d.price,func(): market_buy(key),GOLD,BG,12,8)
+		buy.disabled=pet.coins<int(d.price) or pet.quantity(key)>=99
+		var use:=button(Rect2(333,y+45,110,35),"Usar",func(): market_use(key),TEAL,BG,14,8)
+		use.disabled=pet.quantity(key)<=0
+	button(Rect2(28,763,109,33),"Anterior",func(): market_move(-1),PANEL,CREAM,12,8).disabled=market_page==0
+	label(Rect2(146,763,188,33),"%d / %d" % [market_page+1,pages],13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(343,763,109,33),"Próxima",func(): market_move(1),PANEL,CREAM,12,8).disabled=market_page+1>=pages
+	label(Rect2(28,800,424,25),market_notice if not market_notice.is_empty() else "Compre agora e use quando precisar.",12,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,830,424,42),"Voltar",market_back,PANEL,CREAM,16)
+
 func go_to_care() -> void:
+	if pet.needs[4]>=60 and pet.diagnosis()!="healthy": open_clinic(); return
 	room=pet.care_room()
 	status=""
 	redraw()
@@ -723,6 +940,8 @@ func choose_object(kind: String) -> void:
 	if pet.sleeping:
 		feedback("Acorde seu Draco antes de cuidar dele.",false)
 		return
+	stock_selected=""
+	art.stock_key=""
 	art.world.select_prop(kind)
 	match kind:
 		"soap": feedback("Esfregue o sabonete no corpo do Draco.",false)
@@ -742,6 +961,7 @@ func on_exertion(distance: float) -> void:
 func on_world_interaction(kind: String) -> void:
 	attention_elapsed=0
 	match kind:
+		"stock_food","stock_treatment","stock_wash": use_selected_stock()
 		"fruit": care(0,22 if pet.food_cost()>0 else 16,pet.food_cost(),"Mmm! Fruta deliciosa!" if pet.food_cost()>0 else "Ração básica gratuita.")
 		"banquet": care(0,55,12,"Meu favorito: "+str(pet.profile().food)+"!")
 		"bath": care(1,32,0,"O pelo e as escamas estão limpos!")
@@ -790,6 +1010,8 @@ func refresh_stats() -> void:
 		art.stage=pet.growth_stage()
 		art.growth_fraction=pet.growth_progress()
 		art.cosmetic_style=pet.worn
+		art.room_decor=pet.room_decor
+		art.day_phase=local_day_phase()
 		art.hunger=pet.needs[0]
 		art.hygiene=pet.needs[1]
 		art.energy=pet.needs[2]
@@ -809,8 +1031,8 @@ func refresh_stats() -> void:
 		var warning:String=pet.care_warning()
 		warning_button.visible=not warning.is_empty()
 		warning_button.text=warning+"  ›"
-	if is_instance_valid(fruit_button): fruit_button.text="Fruta • 5 M" if pet.food_cost()>0 else "Ração básica • grátis"
-	if is_instance_valid(potion_button): potion_button.text="Poção • 8 M" if pet.potion_cost()>0 else "Poção • grátis"
+	if is_instance_valid(fruit_button): fruit_button.text="Fruta • 5 M" if pet.food_cost()>0 else "Ração grátis"
+	if is_instance_valid(potion_button): potion_button.text="Poção • 8 M" if pet.potion_cost()>0 else "Poção grátis"
 	if is_instance_valid(sleep_button): sleep_button.text="Acordar" if pet.sleeping else "Dormir"
 	if pet.save_error and is_instance_valid(status_label):
 		status_label.text="Não foi possível salvar. Tente novamente."
@@ -1069,7 +1291,7 @@ func draw_settings() -> void:
 	label(Rect2(42,361,396,28),"Protótipo: o progresso pode ser reiniciado.",15,MUTED)
 	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,20)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.7")
+	footer("Encantics • Versão 0.8")
 
 func home() -> void:
 	if show_loss(): return
@@ -1088,7 +1310,7 @@ func open_growth() -> void:
 func draw_growth() -> void:
 	brand("CRESCIMENTO DO DRACO")
 	label(Rect2(25,151,430,40),pet.pet_name+" está crescendo",26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(25,194,430,28),str(pet.profile().trait)+" • "+pet.format_age(pet.growth_seconds),16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,194,430,28),str(pet.profile().trait)+" • Vínculo "+str(floori(pet.bond))+"% • "+pet.format_age(pet.growth_seconds),16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var current:int=pet.growth_stage()
 	for i in range(Pet.GROWTH_STAGES.size()):
 		var y:=239+i*102
@@ -1244,6 +1466,7 @@ func choose_cosmetic(key:String) -> void:
 
 func draw_wardrobe() -> void:
 	brand("ATELIÊ MÁGICO")
+	button(Rect2(24,31,97,32),"Decoração",open_decor,PANEL,CREAM,12,10)
 	label(Rect2(25,151,430,34),"Personalize "+pet.pet_name,26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,189,430,25),"Saldo: %d moedas" % pet.coins,16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(30,224,420,232),PANEL_DARK,17,Color("#557277"))
@@ -1265,6 +1488,77 @@ func draw_wardrobe() -> void:
 	button(Rect2(28,788,424,57),"Voltar à coleção",open_collection,TEAL,BG,19)
 	footer("Acessórios permanentes durante este protótipo.")
 
+func open_decor()->void:
+	decor_notice=""
+	screen="decor"
+	redraw()
+
+func choose_decor(key:String)->void:
+	if pet.equip_decor(key):
+		pet.save()
+		decor_notice="Ambiente de "+pet.pet_name+" personalizado!"
+		ping()
+	else: decor_notice="Moedas insuficientes."
+	redraw()
+
+func draw_decor()->void:
+	brand("ATELIÊ DO LAR")
+	label(Rect2(28,151,424,36),"Decore o seu lar",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,194,424,26),"Saldo: %d moedas" % pet.coins,16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,232,424,261),PANEL_DARK,16,Color("#557277"))
+	var preview=make_art(Rect2(28,232,424,261),pet.species,"pet",room)
+	preview.room_decor=pet.room_decor
+	preview.stage=pet.growth_stage()
+	preview.cosmetic_style=pet.worn
+	for i in range(Catalog.DECOR.size()):
+		var d:Dictionary=Catalog.DECOR[i]
+		var key:String=d.key
+		var y:=506+i*69
+		var col:=Color(d.color)
+		button(Rect2(28,y,424,62),"",func(): choose_decor(key),PANEL,CREAM,15,13)
+		glyph(Rect2(40,y+10,40,40),"magic",col)
+		label(Rect2(91,y+4,243,28),d.name,17,CREAM,BOLD)
+		label(Rect2(91,y+32,250,24),d.desc,12,MUTED)
+		label(Rect2(329,y+9,111,41),"Equipado" if pet.room_decor==key else "Equipar" if key in pet.decor_owned else "%d M" % d.price,14,col,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(Rect2(28,786,424,26),decor_notice if not decor_notice.is_empty() else "Cada Draco escolhe seu próprio ambiente.",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,819,424,49),"Voltar ao ateliê",open_wardrobe,PANEL,CREAM,17)
+
+func open_achievements()->void:
+	achievement_notice=""
+	screen="achievements"
+	redraw()
+
+func claim_achievement(key:String)->void:
+	if pet.claim_achievement(key):
+		pet.save()
+		achievement_notice="Conquista resgatada!"
+		vocalize("win")
+	else: achievement_notice="Conquista ainda não disponível."
+	redraw()
+
+func draw_achievements()->void:
+	brand("LIVRO DE CONQUISTAS")
+	label(Rect2(28,152,424,39),"Histórias de uma vida",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,197,424,26),"%d de %d recompensas resgatadas" % [pet.achievement_claimed.size(),Catalog.ACHIEVEMENTS.size()],15,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(Catalog.ACHIEVEMENTS.size()):
+		var a:Dictionary=Catalog.ACHIEVEMENTS[i]
+		var key:String=a.key
+		var y:=237+i*91
+		var progress:=mini(int(a.goal),pet.achievement_progress(key))
+		var done:bool=key in pet.achievement_claimed
+		var col:=Color(a.color)
+		panel(Rect2(28,y,424,83),PANEL,13,col.darkened(.45))
+		glyph(Rect2(39,y+13,42,42),"magic",col)
+		label(Rect2(91,y+5,233,28),a.name,15,CREAM,BOLD)
+		label(Rect2(91,y+31,233,21),a.desc,12,MUTED)
+		panel(Rect2(91,y+61,166,7),PANEL_DARK,4)
+		panel(Rect2(91,y+61,maxf(1,166*float(progress)/int(a.goal)),7),col,4)
+		label(Rect2(260,y+51,65,24),"%d/%d" % [progress,a.goal],12,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var b:=button(Rect2(333,y+15,110,52),"Recebido" if done else "+%d M" % a.reward,func(): claim_achievement(key),GOLD,BG,13,10)
+		b.disabled=done or progress<int(a.goal)
+	label(Rect2(28,789,424,24),achievement_notice,13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,823,424,46),"Voltar ao diário",open_daily,TEAL,BG,17)
+
 func open_daily() -> void:
 	daily_notice=""
 	pet.ensure_daily()
@@ -1282,6 +1576,7 @@ func claim_task(key:String) -> void:
 func draw_daily() -> void:
 	pet.ensure_daily()
 	brand("DIÁRIO MÁGICO")
+	button(Rect2(24,31,101,32),"Conquistas",open_achievements,PANEL,CREAM,12,10)
 	label(Rect2(25,151,430,44),"Pequenas aventuras",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,199,430,28),"Missões de hoje  •  %d moedas" % pet.coins,16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(Pet.DAILY_TASKS.size()):

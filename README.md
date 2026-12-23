@@ -76,10 +76,11 @@ visual e testes de toque em Android/iOS.
 
 ### APK de desenvolvimento
 
-No GitHub, abra **Actions → Encantics Android**, selecione a execução da
-branch `main` e baixe o artefato `ENCANTICS-v0.7-ANDROID` após a conclusão.
-Extraia o ZIP para encontrar o APK e instale-o em seu aparelho Android.
-O workflow também pode ser executado manualmente em **Run workflow**.
+No GitHub, abra **Actions → Encantics - Validação e Android manual**.
+A branch `main` executa apenas testes e capturas de tela. Quando for necessário
+gerar um APK, use **Run workflow**; após a conclusão, baixe o artefato
+`ENCANTICS-v0.8-ANDROID`. Extraia o ZIP para encontrar o APK.
+Durante a fase de estruturação não é necessário executar a exportação manual.
 
 A compilação utiliza Godot 4.8, JDK 17 e Android SDK. A cada execução é
 criada uma chave de teste temporária, não destinada a publicação. Se uma
@@ -203,3 +204,31 @@ como MP4 no artefato quando a renderização gráfica está disponível.
   continua separado dos cuidados.
 - Novo arquivo de progresso de protótipo, sem migração de versões anteriores.
 - APK de desenvolvimento: `ENCANTICS-v0.7-ANDROID`.
+
+
+## Versão 0.8 — Vida diária, saúde e vínculo
+
+- Empório com 15 produtos (10 alimentos e 5 itens de cuidado), despensa
+  compartilhada e ícones originais. Cada elemento possui um alimento favorito
+  e outro de que gosta menos, com reação e efeitos específicos.
+- Compra e uso separados: selecionar o produto coloca o objeto no ambiente,
+  arrastar até a boca ou esfregar no Draco consome uma unidade do estoque.
+  Não há cobrança dupla nem desperdício quando a necessidade está suprida.
+  A ração e a poção de emergência continuam gratuitas quando faltam moedas.
+- Ficha individual de saúde com diagnóstico de fraqueza por fome, febre da
+  sujeira, exaustão mágica ou debilidade. Tratamentos específicos ajudam a
+  recuperação; suprir as necessidades continua necessário. Morte por negligência
+  e despedida natural permanecem distintas.
+- Vínculo de amizade individual, fortalecido por cuidados e jogos e reduzido
+  por negligência severa. Não acelera a idade. O álbum conserva o vínculo de
+  cada jornada. Sucessores começam com a própria personalidade.
+- Quatro estilos de decoração (clássico, vagalumes, luar e primavera),
+  adquiridos com moedas virtuais e equipados por Draco, além de variação
+  diurna, vespertina e noturna dos ambientes.
+- Livro com seis conquistas de convivência e recompensas resgatáveis uma vez.
+- Novo save de protótipo, separado da v0.7. Não há migração nesta etapa.
+- Suíte adicional `tests/test_care_system.gd`: preferências de todos os
+  elementos, estoque, recuperação, vínculo, persistência, decoração e
+  interações na interface. O relógio de crescimento continua em 200 horas.
+- Exportação de APK somente manual; testes automatizados e capturas no push.
+  Nenhum APK novo é necessário para desenvolver a estrutura.

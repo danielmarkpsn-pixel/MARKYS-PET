@@ -127,6 +127,33 @@ func run() -> void:
 			ui.arcade.flip(ui.arcade.cards.find(ui.arcade.cards[0],1))
 		await capture("24-elemento-%d" % spec)
 		ui.finish_game()
+	# Care market, actual stock interactions, health and personalization.
+	ui.pet.start(2,"Broto",ui.now())
+	ui.pet.coins=500
+	ui.pet.needs=[40.0,42.0,80.0,75.0,100.0,40.0]
+	ui.open_market("food")
+	await capture("25-despensa")
+	ui.market_move(1)
+	ui.market_buy("forest_fruit")
+	await capture("26-alimentos")
+	ui.market_use("forest_fruit")
+	await capture("27-cozinha-estoque")
+	ui.pet.needs=[5.0,80.0,80.0,75.0,45.0,40.0]
+	ui.open_clinic()
+	await capture("28-clinica")
+	ui.open_market("care","clinic")
+	await capture("29-farmacia")
+	ui.open_decor()
+	ui.choose_decor("fireflies")
+	await capture("30-decoracao")
+	ui.home()
+	ui.room=0
+	ui.redraw()
+	await capture("31-lar")
+	ui.pet.lifetime_meals=15
+	ui.open_achievements()
+	ui.claim_achievement("food")
+	await capture("32-conquistas")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()
