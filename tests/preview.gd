@@ -213,6 +213,17 @@ func run() -> void:
 	ui.echo_session.select_style("robot")
 	await capture("42-eco-robo")
 	ui.home()
+	ui.screen="settings"
+	ui.redraw()
+	await capture("43-rede-preferencias")
+	ui.open_network()
+	await capture("44-rede-configuracao")
+	# Visual fixtures, not live connections.
+	for network_state in ["idle","checking","online","offline","maintenance","incompatible"]:
+		ui.network.set_state(network_state)
+		await capture("45-rede-"+network_state)
+	ui.network.set_state("idle")
+	ui.home()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()

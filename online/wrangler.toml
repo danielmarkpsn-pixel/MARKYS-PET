@@ -1,0 +1,7 @@
+name = "encantics-api"
+main = "worker.mjs"
+compatibility_date = "2026-12-23"
+workers_dev = true
+
+[vars]
+MAINTENANCE_MODE = "false"

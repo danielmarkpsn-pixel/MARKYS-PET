@@ -9,6 +9,7 @@ on:
       - 'assets/**'
       - 'fonts/**'
       - 'tests/**'
+      - 'online/**'
       - 'project.godot'
       - 'main.tscn'
       - 'export_presets.cfg'
@@ -68,6 +69,9 @@ jobs:
           godot --headless --path . --script res://tests/test_expanded_arcade.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_garden.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_echo.gd --fixed-fps 60 | tee -a build/test-results.txt
+
+          godot --headless --path . --script res://tests/test_network.gd | tee -a build/test-results.txt
+          node --test online/worker.test.mjs | tee -a build/test-results.txt
 
       - name: Capturas para inspeção visual
         continue-on-error: true
@@ -139,18 +143,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.10-debug.apk"
-          test -s build/Encantics-v0.10-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.10-debug.apk
-          (cd build && sha256sum Encantics-v0.10-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.11-debug.apk"
+          test -s build/Encantics-v0.11-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.11-debug.apk
+          (cd build && sha256sum Encantics-v0.11-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.10-ANDROID
+          name: ENCANTICS-v0.11-ANDROID
           path: |
-            build/Encantics-v0.10-debug.apk
+            build/Encantics-v0.11-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png

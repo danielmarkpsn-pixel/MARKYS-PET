@@ -1,8 +1,8 @@
 # Encantics — O mundo dos Dracos
 
 Protótipo original de jogo de pet virtual para celular, em Godot 4.x / GDScript.
-Idioma: português brasileiro. Orientação retrato. Sem servidor, publicidade, conta
-ou dependências externas. Não contém artes ou código de Pou/Tamagotchi.
+Idioma: português brasileiro. Orientação retrato. Cuidado offline, sem publicidade, conta
+ou dependências externas obrigatórias. Não contém artes ou código de Pou/Tamagotchi.
 
 ## Rodar no computador
 
@@ -79,7 +79,7 @@ visual e testes de toque em Android/iOS.
 No GitHub, abra **Actions → Encantics - Validação e Android manual**.
 A branch `main` executa apenas testes e capturas de tela. Quando for necessário
 gerar um APK, use **Run workflow**; após a conclusão, baixe o artefato
-`ENCANTICS-v0.10-ANDROID`. Extraia o ZIP para encontrar o APK.
+`ENCANTICS-v0.11-ANDROID`. Extraia o ZIP para encontrar o APK.
 Durante a fase de estruturação não é necessário executar a exportação manual.
 
 A compilação utiliza Godot 4.8, JDK 17 e Android SDK. A cada execução é
@@ -337,3 +337,19 @@ repete a fala modificada, com pose expressiva e visualizador de áudio.
   descarte, bônus e navegação. O teste automatizado não usa microfone real.
 - A versão mantém o save de protótipo 09 porque não há mudança de esquema.
   Nenhum APK é gerado automaticamente; exportação manual como antes.
+
+
+## Versão 0.11 — Rede Encantada (etapa 1)
+
+- Preferências → Rede Encantada: diagnóstico da API, indisponibilidade,
+  manutenção e compatibilidade do protocolo, sem login.
+- API Cloudflare Workers em `online/`, sem banco ou uploads. Conexão
+  HTTPS explícita, apenas ao tocar em Testar conexão, sem redirecionamento,
+  com timeout e limite de resposta. Cuidar do Draco e salvar continuam locais.
+- A URL vem de `encantics/network/api_base_url` e permanece vazia até
+  publicar o Worker e confirmar o domínio; consulte [online/README.md](online/README.md).
+- Permissão de internet habilitada no Android; nenhuma voz, dado do Draco
+  ou save é enviado. O formato de save 09 permanece inalterado.
+- Testes automatizados de protocolo, transporte local e navegação;
+  não substituem validação TLS na hospedagem e em Android/iOS reais.
+- APK continua manual. Deploy do Worker é uma operação separada.

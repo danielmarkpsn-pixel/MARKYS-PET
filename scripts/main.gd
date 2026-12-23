@@ -7,6 +7,7 @@ const Art = preload("res://scripts/art.gd")
 const Glyph = preload("res://scripts/glyph.gd")
 const Arcade = preload("res://scripts/arcade.gd")
 const Voice = preload("res://scripts/draco_voice.gd")
+const Network=preload("res://scripts/network_status.gd")
 const EchoSession=preload("res://scripts/echo_session.gd")
 const EchoDSP=preload("res://scripts/echo_dsp.gd")
 const EchoMeter=preload("res://scripts/echo_meter.gd")
@@ -88,6 +89,8 @@ var emotion_until := 0.0
 var tickle_ready := 0.0
 var voice_player: AudioStreamPlayer
 var echo_session
+var network
+var network_return := "settings"
 var echo_meter:Control
 var echo_record_button:Button
 var echo_replay_button:Button
@@ -157,6 +160,9 @@ func _ready() -> void:
 	add_child(echo_session)
 	echo_session.changed.connect(refresh_echo)
 	echo_session.clip_ready.connect(on_echo_ready)
+	network=Network.new()
+	add_child(network)
+	network.changed.connect(refresh_network)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -183,6 +189,7 @@ func _notification(what: int) -> void:
 		echo_session.suspend()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		app_active=false
+		if is_instance_valid(network): network.cancel()
 		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend()
 		if is_instance_valid(arcade): arcade.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
@@ -440,6 +447,7 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	if screen!="network" and is_instance_valid(network): network.cancel()
 	if screen!="echo" and is_instance_valid(echo_session) and echo_session.enabled: echo_session.clear()
 	if is_instance_valid(content):
 		remove_child(content)
@@ -499,6 +507,7 @@ func redraw() -> void:
 		"medals": draw_medals()
 		"garden": draw_garden()
 		"settings": draw_settings()
+		"network": draw_network()
 		"result": draw_result()
 		"collection": draw_collection()
 		"wardrobe": draw_wardrobe()
@@ -548,6 +557,8 @@ func draw_select() -> void:
 		hit.pressed.connect(func(): selected=i; ping(); redraw())
 		content.add_child(hit)
 	button(Rect2(32,759,416,64),"Retomar incubação" if incubation_species==selected and incubation_elapsed>0 else "Incubar • %d moedas" % Pet.EGG_PRICE if pet.born else "Incubar ovo",start_incubation,palette(),BG,22)
+	if not pet.born:
+		button(Rect2(359,31,98,32),"Rede",func(): open_network("select"),PANEL,TEAL,13,10)
 	if pet.born:
 		button(Rect2(24,31,77,32),"Voltar",open_collection,PANEL,CREAM,13,10)
 	elif not pet.legacy.is_empty():
@@ -1714,7 +1725,53 @@ func draw_settings() -> void:
 	label(Rect2(42,361,396,28),"Protótipo: o progresso pode ser reiniciado.",15,MUTED)
 	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,20)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.10")
+	panel(Rect2(26,543,428,142),PANEL,18)
+	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
+	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
+	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
+	footer("Encantics • Versão 0.11")
+
+func open_network(back: String="settings") -> void:
+	network_return=back
+	screen="network"
+	# A prior successful check is not a guarantee of current connectivity.
+	network.state="idle" if Network.valid_base(network.base_url) else "unconfigured"
+	redraw()
+
+func refresh_network() -> void:
+	if screen=="network" and is_inside_tree(): redraw()
+
+func draw_network() -> void:
+	brand("REDE ENCANTADA")
+	label(Rect2(30,158,420,42),"Conexão com o mundo",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	var state:String=network.state
+	var info:Dictionary={
+		"unconfigured":["Servidor não configurado","Aguardando publicação da API.","O jogo continua disponível offline.",MUTED],
+		"idle":["Pronto para conectar","Toque abaixo para verificar o servidor.","Nenhuma conexão automática.",GOLD],
+		"checking":["Verificando conexão…","Aguarde a resposta do servidor.","Limite de espera: 5 segundos.",GOLD],
+		"online":["Conexão confirmada","A Rede Encantada respondeu corretamente.","Você pode continuar cuidando do Draco.",TEAL],
+		"offline":["Não foi possível conectar","Confira a internet e tente novamente.","Você pode jogar offline normalmente.",Color("#f3aaa0")],
+		"unavailable":["Servidor indisponível","A resposta não pôde ser validada.","Você pode jogar offline normalmente.",Color("#f3aaa0")],
+		"maintenance":["Rede em manutenção","O servidor está temporariamente em pausa.","Seu Draco continua disponível.",GOLD],
+		"incompatible":["Protocolo incompatível","Uma atualização da rede será necessária.","O cuidado offline não será afetado.",Color("#f3aaa0")]
+	}
+	var data:Array=info.get(state,info.idle)
+	var tint:Color=data[3]
+	panel(Rect2(27,217,426,239),PANEL,24,tint.darkened(.55),true)
+	panel(Rect2(197,236,86,86),PANEL_DARK,43,tint)
+	glyph(Rect2(214,253,52,52),"magic",tint)
+	label(Rect2(38,332,404,39),data[0],23,tint,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(38,378,404,28),data[1],15,CREAM,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(38,414,404,26),data[2],14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	var check_button:=button(Rect2(28,476,424,60),"Verificando…" if state=="checking" else "Testar conexão",func(): network.check_connection(),TEAL,BG,20)
+	check_button.disabled=state in ["checking","unconfigured"]
+	panel(Rect2(28,555,424,157),PANEL_DARK,18,Color("#426069"))
+	label(Rect2(46,566,390,32),"Jogo offline preservado",20,CREAM,BOLD)
+	label(Rect2(46,607,390,27),"• Progresso e cuidados permanecem no celular.",15,MUTED)
+	label(Rect2(46,638,390,27),"• O Eco Encantado não envia sua voz.",15,MUTED)
+	label(Rect2(46,669,390,27),"• Não é necessário criar uma conta.",15,MUTED)
+	button(Rect2(28,772,424,58),"Voltar",func(): screen=network_return; redraw(),GOLD,BG,20)
+	footer("Encantics • Conexão opcional")
 
 func home() -> void:
 	if show_loss(): return
