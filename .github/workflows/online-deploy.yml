@@ -1,0 +1,103 @@
+name: Encantics - Publicar API Cloudflare
+
+on:
+  workflow_dispatch:
+    inputs:
+      update_existing:
+        description: "Autorizar atualização de um Worker encantics-api já existente"
+        type: boolean
+        required: false
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/online-deploy.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: encantics-cloudflare-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar API
+        run: node --test online/worker.test.mjs
+
+      - name: Verificar credenciais e proteger Worker existente
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          UPDATE_EXISTING: ${{ inputs.update_existing }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          const {CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, UPDATE_EXISTING: update} = process.env;
+          if (!token || !account) {
+            console.error("Configurar CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID nos secrets de Actions do repositório.");
+            process.exit(1);
+          }
+          assert.match(account, /^[a-f0-9]{32}$/i, "Account ID inválido");
+          const res = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/workers/encantics-api", {
+            headers: {Authorization: "Bearer " + token},
+            signal: AbortSignal.timeout(15000)
+          });
+          const payload = await res.json();
+          if (res.ok && payload.success === true) {
+            if (update !== "true") {
+              console.error("Já existe um Worker encantics-api. Confira se pertence ao projeto antes de autorizar sua atualização manual.");
+              process.exit(1);
+            }
+          } else if (res.status !== 404 || payload.success !== false) {
+            console.error("Não foi possível verificar o Worker: HTTP", res.status);
+            process.exit(1);
+          }
+          console.log("Pré-verificação concluída.");
+          JS
+
+      - name: Publicar somente encantics-api
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: online
+          command: deploy
+
+      - name: Validar HTTPS e exibir endereço
+        env:
+          DEPLOYED_URL: ${{ steps.deploy.outputs.deployment-url }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import {appendFileSync} from "node:fs";
+          const base = new URL(process.env.DEPLOYED_URL);
+          assert.equal(base.protocol, "https:");
+          assert.equal(base.username + base.password + base.search + base.hash + base.port, "");
+          assert.match(base.hostname, /^encantics-api\.[a-z0-9-]+\.workers\.dev$/);
+          const endpoint = new URL("/v1/status", base);
+          let validated = false;
+          for (let i = 0; i < 5; i++) {
+            try {
+              const response = await fetch(endpoint, {redirect:"error", signal:AbortSignal.timeout(8000)});
+              assert.equal(response.status, 200);
+              assert.deepEqual(await response.json(), {service:"encantics", api_version:1, status:"ok"});
+              validated = true;
+              break;
+            } catch {
+              if (i < 4) await new Promise(resolve => setTimeout(resolve, 3000));
+            }
+          }
+          assert.equal(validated, true, "API ainda não respondeu conforme o contrato.");
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## Rede Encantada publicada\n\nURL base: " + base.origin + "\n\nStatus HTTPS validado: " + endpoint.href + "\n");
+          console.log("API validada:", endpoint.href);
+          JS

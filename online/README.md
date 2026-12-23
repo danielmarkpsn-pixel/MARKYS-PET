@@ -23,7 +23,25 @@ Como todo serviço HTTPS, o provedor recebe metadados técnicos da conexão
 7. Para manutenção, definir variável `MAINTENANCE_MODE=true` no Worker.
    O status `maintenance` nunca bloqueia o cuidado offline.
 
-Nenhum deploy automático neste repositório. O deploy inicial não precisa
+### Alternativa pelo GitHub Actions
+
+O workflow **Encantics - Publicar API Cloudflare** permite a publicação
+sem acessar o dashboard pelo navegador:
+
+1. Crie um token de API Cloudflare com permissões de Workers necessárias
+   para o deploy, limitado à conta correta (não use a Global API Key).
+2. Em Settings → Secrets and variables → Actions do repositório,
+   configure `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`.
+   Nunca envie o token por chat nem faça commit do valor.
+3. Na aba Actions, selecione o workflow e execute `Run workflow` na main.
+   O push inicial do arquivo do workflow também tenta a publicação caso
+   as credenciais já estejam configuradas.
+4. Se já existir um Worker com o nome `encantics-api`, confirme que é
+   deste projeto antes de executar novamente com `update_existing`.
+5. Após validar HTTPS e JSON, o resumo da execução mostra a URL real.
+   Use apenas essa URL para configurar o aplicativo.
+
+O deploy inicial não precisa
 de banco, assinatura de loja ou alterações nos outros projetos MARKYS.
 A API não recebe gravações do Eco Encantado. Nenhuma mudança no save v09.
 
