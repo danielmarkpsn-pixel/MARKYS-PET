@@ -8,14 +8,13 @@ const Glyph = preload("res://scripts/glyph.gd")
 const Arcade = preload("res://scripts/arcade.gd")
 const Voice = preload("res://scripts/draco_voice.gd")
 const ElementSymbol = preload("res://scripts/element_symbol.gd")
-const GAME_INFO := {
-	"stars":["Caça às estrelas","Reflexo • 20 segundos","Toque na essência antes que ela mude!","★"],
-	"catch":["Chuva de estrelas","Destreza • 30 segundos","Arraste o Draco e evite as essências marcadas.","✦"],
-	"runner":["Bosque saltitante","Corrida • 35 segundos","Toque para pular e evitar os cristais.","▲"],
-	"memory":["Pares encantados","Memória • 60 segundos","Revele as cartas e combine os seis pares.","◆"],
-	"rhythm":["Melodia dos Dracos","Ritmo • 45 segundos","Observe as luzes e repita a sequência.","♫"],
-}
-const GAME_ORDER := ["stars","catch","runner","memory","rhythm"]
+const ExpandedArcade=preload("res://scripts/arcade_expanded.gd")
+const GameIcon=preload("res://scripts/game_station_icon.gd")
+const Garden=preload("res://scripts/garden_catalog.gd")
+const GardenPlot=preload("res://scripts/garden_plot_icon.gd")
+const Games=preload("res://scripts/game_catalog.gd")
+const GAME_INFO=Games.INFO
+const GAME_ORDER=Games.ORDER
 const MOOD_LABELS := {"sick":"Doente","happy":"Contente","sleep":"Dormindo","tired":"Com sono","angry":"Emburrado","cry":"Tristinho","attention":"Quer atenção","laugh":"Dando risada","cuddle":"Carinhoso"}
 const MOOD_MESSAGES := {"sick":"Não me sinto bem. Preciso de cuidados!","tired":"Estou com soninho...","angry":"Quero cuidados!","cry":"Não estou me sentindo bem...","attention":"Ei! Brinca comigo!","sleep":"Zzz..."}
 const REG = preload("res://fonts/Nunito_400Regular.ttf")
@@ -58,6 +57,22 @@ var game_left := 0.0
 var game_kind := "stars"
 var arcade
 var game_reward := 0
+var game_record_before:=0
+var game_record_new:=false
+var game_play_seconds:=0.0
+var score_copy_button:Button
+var arcade_page:=1
+var medal_species:=0
+var medal_notice:=""
+var garden_crop:="valley"
+var garden_notice:=""
+var garden_labels:Array[Label]=[]
+var garden_bars:Array[Panel]=[]
+var garden_buttons:Array[Button]=[]
+var garden_icons:Array[Control]=[]
+var garden_refresh:=0.0
+var game_timer_fill:Panel
+
 var mood_label: Label
 var mood_current := ""
 var mood_elapsed := 0.0
@@ -164,6 +179,11 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	if app_active and show_loss(): return
 	tick_growth(delta)
+	if app_active and screen=="garden":
+		garden_refresh+=delta
+		if garden_refresh>=.7:
+			garden_refresh=0
+			refresh_garden()
 	if app_active and screen=="hatch": advance_incubation(delta)
 	if app_active and pet.born and screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
 		if not pet.sleeping: attention_elapsed+=delta
@@ -192,20 +212,24 @@ func _process(delta: float) -> void:
 			if show_loss(): return
 			refresh_stats()
 	if screen == "game" and app_active:
-		game_left = maxf(0.0,game_left-delta)
-		if game_left <= 0.0:
-			finish_game()
-			return
+		game_play_seconds+=minf(maxf(delta,0),1.0)
+		var duration:float=float(GAME_INFO[game_kind][4])
+		if duration>0:
+			game_left=maxf(0.0,game_left-delta)
+			if game_left<=0.0:
+				finish_game()
+				return
+			if is_instance_valid(game_timer_fill): game_timer_fill.size.x=maxf(1,416*game_left/duration)
 		if game_kind=="stars":
 			game_next -= delta
 			if game_next <= 0.0: choose_target()
 		if is_instance_valid(game_timer_label):
-			game_timer_label.text = "%02d s" % ceili(game_left)
+			game_timer_label.text = "%02d s" % ceili(game_left) if duration>0 else "Livre"
 
 func tick_growth(delta:float) -> void:
 	# Only foreground time spent with the active Draco or in a minigame.
 	# OS suspension/large resume deltas cannot jump developmental stages.
-	if not app_active or not pet.born or not screen in ["house","game"]: return
+	if not app_active or not pet.born or not screen in ["house","game","garden"]: return
 	if delta<=0 or not is_finite(delta): return
 	if pet.grow_active(minf(delta,1.0)):
 		growth_announcement=pet.pet_name+" cresceu! Nova fase: "+pet.stage()+"."
@@ -406,6 +430,7 @@ func redraw() -> void:
 	fruit_button=null
 	potion_button=null
 	arcade=null
+	game_timer_fill=null
 	mood_label=null
 	photo_art=null
 	photo_label=null
@@ -433,6 +458,8 @@ func redraw() -> void:
 		"house": draw_house()
 		"game": draw_game()
 		"arcade_menu": draw_arcade_menu()
+		"medals": draw_medals()
+		"garden": draw_garden()
 		"settings": draw_settings()
 		"result": draw_result()
 		"collection": draw_collection()
@@ -728,11 +755,12 @@ func draw_house() -> void:
 			potion_button=button(Rect2(171,720,139,66),"Poção • 8 M",func(): choose_object("potion"),PANEL,CREAM,15)
 			button(Rect2(316,720,138,66),"Farmácia",func(): open_market("care"),GOLD,BG,15)
 		3:
-			button(Rect2(26,720,211,66),"Bola",func(): choose_object("ball"),STAT_COLORS[3],BG,19)
-			button(Rect2(244,720,210,66),"Pluma de cócegas",func(): choose_object("feather"),PANEL,CREAM,17)
+			button(Rect2(26,720,139,66),"Bola",func(): choose_object("ball"),STAT_COLORS[3],BG,17)
+			button(Rect2(171,720,139,66),"Cócegas",func(): choose_object("feather"),PANEL,CREAM,16)
+			button(Rect2(316,720,138,66),"Cultivar",open_garden,GOLD,BG,16)
 		4:
 			button(Rect2(26,720,183,66),"Cristal mágico",func(): choose_object("magic"),STAT_COLORS[3],BG,16)
-			button(Rect2(216,720,238,66),"Minijogos (5)",open_arcade,GOLD,BG,18)
+			button(Rect2(216,720,238,66),"Minijogos (10)",open_arcade,GOLD,BG,18)
 	# Feed the visual simulation with the saved creature's actual needs.
 	refresh_stats()
 	for i in range(5):
@@ -1137,29 +1165,207 @@ func toggle_sleep() -> void:
 	ping()
 
 
+func open_garden()->void:
+	pet.advance(now())
+	if show_loss() or not pet.born: return
+	garden_notice=""
+	screen="garden"
+	redraw()
+
+func select_crop(key:String)->void:
+	garden_crop=key
+	garden_notice=""
+	redraw()
+
+func garden_action(slot:int)->void:
+	pet.advance(now())
+	if show_loss(): return
+	var phase:=Garden.phase(pet.garden_plots[slot],now())
+	match phase:
+		"empty":
+			garden_notice="Semente plantada!" if pet.plant_crop(slot,garden_crop,now()) else "Moedas insuficientes."
+		"thirsty":
+			garden_notice="Regado! Agora espere amadurecer." if pet.water_crop(slot,now()) else "Ainda não precisa de água."
+		"ripe":
+			var item:String=pet.harvest_crop(slot,now())
+			garden_notice="Colheita na despensa: "+str(Catalog.item(item).get("name",""))+"!" if not item.is_empty() else "Despensa cheia; use alguns itens."
+		_: return
+	pet.save()
+	ping()
+	redraw()
+
+func draw_garden()->void:
+	brand("JARDIM DE COLHEITAS")
+	garden_labels.clear()
+	garden_bars.clear()
+	garden_buttons.clear()
+	garden_icons.clear()
+	label(Rect2(25,151,430,39),"Cultive a sua magia",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,193,430,26),"%d moedas  ·  3 canteiros compartilhados" % pet.coins,15,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(3):
+		var key:String=Garden.CROP_ORDER[i]
+		var d:Dictionary=Garden.CROPS[key]
+		var item:=Catalog.item(Garden.crop_item(key,pet.species))
+		var x:=28+i*143
+		var col:=Color(item.color)
+		button(Rect2(x,232,137,112),"",func(): select_crop(key),PANEL if key!=garden_crop else col.darkened(.5),CREAM,13,13)
+		var seed=SupplyIcon.new()
+		seed.item=item
+		seed.position=Vector2(x+49,237)
+		seed.size=Vector2(39,39)
+		content.add_child(seed)
+		label(Rect2(x+4,276,129,24),d.name,13,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x+3,300,131,23),"%d M · %d min" % [d.price,int(d.seconds/60)],12,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x+2,323,133,17),"Selecionada" if garden_crop==key else "Escolher",11,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(Garden.PLOTS):
+		var y:=360+i*142
+		var plot:Dictionary=pet.garden_plots[i]
+		var item:Dictionary=Catalog.item(str(plot.get("item","")))
+		var c:=Color(item.get("color","#83bd65"))
+		panel(Rect2(28,y,424,130),PANEL,16,c.darkened(.45))
+		var plant=GardenPlot.new()
+		plant.position=Vector2(35,y+17)
+		plant.size=Vector2(96,98)
+		plant.color=c
+		plant.species=int(item.get("element",2)) if int(item.get("element",2))>=0 else 2
+		content.add_child(plant)
+		garden_icons.append(plant)
+		label(Rect2(140,y+8,304,29),"Canteiro %d · %s" % [i+1,item.get("name","Vazio")],15,CREAM,BOLD)
+		var st:=label(Rect2(140,y+37,299,25),"",13,MUTED,BOLD)
+		garden_labels.append(st)
+		panel(Rect2(140,y+69,178,8),PANEL_DARK,5)
+		garden_bars.append(panel(Rect2(140,y+69,1,8),c,5))
+		garden_buttons.append(button(Rect2(326,y+60,112,51),"",func(): garden_action(i),GOLD,BG,14,10))
+		label(Rect2(140,y+88,182,23),"Rende 2 itens" if not plot.is_empty() else "Escolha uma semente",12,c)
+	label(Rect2(25,790,430,30),garden_notice if not garden_notice.is_empty() else "Cresce no tempo real. Volte para regar.",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,830,424,42),"Voltar ao jardim",func(): room=3; home(),TEAL,BG,16)
+	refresh_garden()
+
+func refresh_garden()->void:
+	if screen!="garden" or garden_labels.size()!=Garden.PLOTS: return
+	var stamp:=now()
+	for i in range(Garden.PLOTS):
+		var plot:Dictionary=pet.garden_plots[i]
+		var phase:=Garden.phase(plot,stamp)
+		var amount:=Garden.progress(plot,stamp)
+		var left:=pet.format_age(Garden.remaining(plot,stamp),true)
+		garden_icons[i].progress=maxf(.04,amount) if not plot.is_empty() else 0
+		garden_icons[i].ripe=phase=="ripe"
+		garden_icons[i].thirsty=phase=="thirsty"
+		garden_bars[i].size.x=maxf(1,178*amount)
+		garden_labels[i].text={"empty":"Pronto para plantar","sprout":"Brotando · água em "+left,"thirsty":"Precisa de água","growing":"Amadurece em "+left,"ripe":"Pronto para colher"}[phase]
+		garden_buttons[i].text={"empty":"Plantar","sprout":"Crescendo","thirsty":"Regar","growing":"Crescendo","ripe":"Colher"}[phase]
+		garden_buttons[i].disabled=phase in ["sprout","growing"] or (phase=="empty" and pet.coins<int(Garden.CROPS[garden_crop].price))
+
 func open_arcade() -> void:
 	if show_loss(): return
 	screen="arcade_menu"
 	redraw()
 
+func choose_arcade_page(which:int)->void:
+	arcade_page=clampi(which,0,1)
+	redraw()
+
 func draw_arcade_menu() -> void:
 	brand("SALÃO DE JOGOS")
-	var mini=make_art(Rect2(28,151,75,82),pet.species,"pet_icon")
+	button(Rect2(25,31,99,30),"Troféus",open_medals,PANEL,CREAM,13,9)
+	var mini=make_art(Rect2(28,149,80,85),pet.species,"pet_icon")
 	mini.stage=pet.growth_stage()
-	label(Rect2(107,154,338,44),"Jogos de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
-	label(Rect2(107,199,340,30),"%s • Energia %d%%" % [Pet.SPECIES[pet.species].element,roundi(pet.needs[2])],16,Color(Pet.SPECIES[pet.species].color),BOLD)
-	for i in range(GAME_ORDER.size()):
-		var key:String=GAME_ORDER[i]
+	label(Rect2(114,148,335,39),"Jogos de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
+	label(Rect2(114,190,334,26),"%s  ·  Energia %d%%" % [Pet.SPECIES[pet.species].element,roundi(pet.needs[2])],15,Color(Pet.SPECIES[pet.species].color),BOLD)
+	button(Rect2(28,230,206,42),"5 clássicos",func(): choose_arcade_page(0),TEAL if arcade_page==0 else PANEL,BG if arcade_page==0 else CREAM,16,11)
+	button(Rect2(246,230,206,42),"5 novos desafios",func(): choose_arcade_page(1),GOLD if arcade_page==1 else PANEL,BG if arcade_page==1 else CREAM,16,11)
+	var keys:Array=Games.CLASSICS if arcade_page==0 else Games.NEW_GAMES
+	for i in range(keys.size()):
+		var key:String=keys[i]
 		var info:Array=GAME_INFO[key]
-		var y:=248+i*108
-		var col:Color=STAT_COLORS[i]
-		button(Rect2(28,y,424,95),"",func(): start_game(key),PANEL,CREAM,16,17)
-		panel(Rect2(41,y+13,66,68),col.darkened(.48),15,col)
-		label(Rect2(41,y+13,66,68),info[3],36,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-		label(Rect2(120,y+10,315,29),info[0],20,CREAM,BOLD)
-		label(Rect2(120,y+41,315,25),info[1],14,MUTED,BOLD)
-		label(Rect2(120,y+65,315,22),"Recorde: %d%s" % [int(pet.records.get(key,0)),"  •  Favorito do Draco" if key==str(pet.profile().favorite) else ""],13,col,BOLD)
-	button(Rect2(28,797,424,54),"Voltar",func(): screen="house"; room=4; redraw(),TEAL,BG,18)
+		var y:=281+i*89
+		var col:=Color(info[5])
+		var best:int=pet.element_record(pet.species,key)
+		button(Rect2(28,y,424,82),"",func(): start_game(key),PANEL,CREAM,16,15)
+		var glyph_icon=GameIcon.new()
+		glyph_icon.station=key
+		glyph_icon.species=pet.species
+		glyph_icon.position=Vector2(37,y+8)
+		glyph_icon.size=Vector2(64,64)
+		content.add_child(glyph_icon)
+		label(Rect2(111,y+4,236,28),info[0],19,CREAM,BOLD)
+		label(Rect2(111,y+32,235,23),info[1],13,MUTED,BOLD)
+		label(Rect2(111,y+55,239,21),"★ Favorito de "+Pet.SPECIES[pet.species].element if pet.favorite_game(key) else "Recorde do elemento: %d" % best,12,col,BOLD)
+		panel(Rect2(353,y+17,89,51),PANEL_DARK,12,Games.medal_color(best).darkened(.45))
+		label(Rect2(354,y+19,87,22),"%d / 20" % best,15,Games.medal_color(best),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(354,y+42,87,19),Games.medal_name(best) if best>=5 else "JOGAR",10,Games.medal_color(best) if best>=5 else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var daily_key:String=pet.daily_game()
+	button(Rect2(28,731,424,60),"",func(): start_game(daily_key),Color("#4c534b"),CREAM,15,13)
+	glyph(Rect2(42,743,36,36),"magic",GOLD)
+	label(Rect2(87,735,347,22),"DESAFIO DO DIA",12,GOLD,BOLD)
+	label(Rect2(87,758,347,27),GAME_INFO[daily_key][0]+"  ·  10 pts",17,CREAM,BOLD)
+	button(Rect2(28,807,424,51),"Voltar à casa",func(): screen="house"; room=4; redraw(),TEAL,BG,17)
+
+func open_medals()->void:
+	medal_species=pet.species
+	medal_notice=""
+	screen="medals"
+	redraw()
+
+func change_medal_species(which:int)->void:
+	medal_species=clampi(which,0,5)
+	medal_notice=""
+	redraw()
+
+func claim_medal(tier:int)->void:
+	if pet.claim_mastery(medal_species,tier):
+		pet.save()
+		medal_notice="Prêmio elemental recebido!"
+		vocalize("win")
+	else: medal_notice="Complete os jogos para liberar."
+	redraw()
+
+func draw_medals()->void:
+	brand("ATLAS DE MEDALHAS")
+	label(Rect2(25,150,430,35),"Maestria elemental",26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(6):
+		var c:=Color(Pet.SPECIES[i].color)
+		var x:=28+i*71
+		button(Rect2(x,193,66,50),"",func(): change_medal_species(i),c.darkened(.3) if medal_species==i else PANEL,CREAM,13,11)
+		var emblem=ElementSymbol.new()
+		emblem.position=Vector2(x+18,202)
+		emblem.size=Vector2(30,31)
+		emblem.species=i
+		emblem.tint=CREAM if medal_species==i else c
+		content.add_child(emblem)
+	var col:=Color(Pet.SPECIES[medal_species].color)
+	label(Rect2(25,250,430,26),Pet.SPECIES[medal_species].element+"  ·  "+str(pet.medal_count(medal_species,3))+"/10 ouros",17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(GAME_ORDER.size()):
+		var x:=28+(i%2)*214
+		var y:=288+floori(float(i)/2)*76
+		var key:String=GAME_ORDER[i]
+		var pts:int=pet.element_record(medal_species,key)
+		var color:=Games.medal_color(pts)
+		panel(Rect2(x,y,207,69),PANEL,11,color.darkened(.5))
+		var gi=GameIcon.new()
+		gi.station=key
+		gi.species=medal_species
+		gi.position=Vector2(x+5,y+10)
+		gi.size=Vector2(43,43)
+		content.add_child(gi)
+		label(Rect2(x+51,y+4,151,27),GAME_INFO[key][0],13,CREAM,BOLD)
+		label(Rect2(x+51,y+30,150,26),"%d pts · %s" % [pts,Games.medal_name(pts)] if pts>0 else "Ainda sem medalha",12,color,BOLD)
+	for i in range(3):
+		var tier:=i+1
+		var goal:int=[3,5,10][i]
+		var points:int=[5,12,20][i]
+		var color:=Games.medal_color(points)
+		var count:int=pet.medal_count(medal_species,tier)
+		var claimed:bool="%d:%d" % [medal_species,tier] in pet.medal_claimed
+		var x:=28+i*143
+		panel(Rect2(x,675,137,125),PANEL_DARK,13,color.darkened(.4))
+		label(Rect2(x,681,137,25),Games.medal_name(points),16,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x,709,137,23),"%d/%d jogos" % [count,goal],13,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var claim:=button(Rect2(x+6,748,125,43),"Recebido" if claimed else "+%d M" % [30,60,120][i],func(): claim_medal(tier),color,BG,14,10)
+		claim.disabled=claimed or count<goal
+	label(Rect2(28,803,424,24),medal_notice if not medal_notice.is_empty() else "Medalhas ficam na coleção elemental.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,832,424,40),"Voltar aos jogos",open_arcade,TEAL,BG,16)
 
 func start_game(kind: String="stars") -> void:
 	growth_announcement=""
@@ -1173,7 +1379,10 @@ func start_game(kind: String="stars") -> void:
 		return
 	game_session+=1
 	game_kind=kind if GAME_INFO.has(kind) else "stars"
-	game_left=float({"stars":20,"catch":30,"runner":35,"memory":60,"rhythm":45}[game_kind])
+	game_left=float(GAME_INFO[game_kind][4])
+	game_record_before=pet.element_record(pet.species,game_kind)
+	game_record_new=false
+	game_play_seconds=0
 	game_hits=0
 	game_reward=0
 	game_target=-1
@@ -1194,10 +1403,13 @@ func draw_game() -> void:
 	avatar.stage=pet.growth_stage()
 	label(Rect2(100,254,162,28),pet.pet_name,16,CREAM,BOLD)
 	label(Rect2(100,280,162,22),Pet.SPECIES[pet.species].element,13,accent,BOLD)
-	game_timer_label=label(Rect2(260,254,83,54),"%02d s" % ceili(game_left),22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	game_score_label=label(Rect2(346,254,100,54),"%d pts" % game_hits,19,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	game_timer_label=label(Rect2(260,254,83,50),"%02d s" % ceili(game_left) if game_left>0 else "Livre",21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	game_score_label=label(Rect2(346,254,100,50),"%d pts" % game_hits,19,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if game_left>0:
+		panel(Rect2(32,306,416,4),PANEL_DARK,3)
+		game_timer_fill=panel(Rect2(32,306,416,4),accent,3)
 	if game_kind!="stars":
-		arcade=Arcade.new()
+		arcade=ExpandedArcade.new() if game_kind in Games.NEW_GAMES else Arcade.new()
 		arcade.position=Vector2(26,325)
 		arcade.size=Vector2(428,452)
 		arcade.mode=game_kind
@@ -1222,7 +1434,7 @@ func draw_game() -> void:
 			content.add_child(emblem)
 			emblem.hide()
 			game_symbols.append(emblem)
-	button(Rect2(26,789,428,54),"Encerrar e receber moedas",finish_game,Color("#37535b"),CREAM,18)
+	button(Rect2(26,789,428,54),"Encerrar · receber recompensa",finish_game,Color("#37535b"),CREAM,18)
 	footer("Cada ponto vale 2 moedas • Jogo favorito dá mais alegria.")
 
 func choose_target() -> void:
@@ -1257,7 +1469,8 @@ func finish_game() -> void:
 	pet.advance(now())
 	if show_loss(): return
 	if is_instance_valid(arcade): arcade.active=false
-	pet.reward_game(game_hits,game_kind)
+	game_record_new=game_hits>game_record_before
+	pet.reward_game(game_hits,game_kind,game_play_seconds)
 	game_reward=game_hits*2
 	vocalize("win" if game_hits>0 else "happy")
 	pet.save()
@@ -1267,18 +1480,37 @@ func finish_game() -> void:
 
 func draw_result() -> void:
 	brand("MAGIA COLETADA")
-	label(Rect2(25,168,430,61),"Muito bem!" if growth_announcement.is_empty() else "Nova fase: "+pet.stage()+"!",32,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	art=make_art(Rect2(20,238,440,400),pet.species,"pet",4)
-	art.mood=pet.current_mood()
+	var earned:int=Games.medal(game_hits)
+	var color:=Games.medal_color(game_hits)
+	label(Rect2(25,153,430,48),"Nova marca!" if game_record_new else "Bela aventura!" if game_hits>0 else "Vamos tentar outra vez?",33,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,205,430,28),GAME_INFO[game_kind][0]+" · "+Games.medal_name(game_hits),17,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	art=make_art(Rect2(20,244,440,338),pet.species,"pet",4)
+	art.stage=pet.growth_stage()
+	art.cosmetic_style=pet.worn
+	art.mood="laugh" if earned>=2 and pet.needs[4]>=60 else pet.current_mood()
 	art.hygiene=pet.needs[1]
 	art.health=pet.needs[4]
 	art.hunger=pet.needs[0]
-	panel(Rect2(30,654,420,88),PANEL,17,Color("#557277"))
-	label(Rect2(35,662,410,34),"%d pontos  •  +%d moedas" % [game_hits,game_reward],22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(35,704,410,25),"+%d XP" % (game_hits*3),16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(30,764,205,62),"Mais jogos",open_arcade,GOLD,BG,18)
-	button(Rect2(245,764,205,62),"Voltar para casa",func(): screen="house"; room=4; status=growth_announcement if not growth_announcement.is_empty() else "Que aventura!"; growth_announcement=""; redraw(),TEAL,BG,18)
-	footer("Jogue novamente quando quiser.")
+	for i in range(3):
+		var c:=Games.medal_color([5,12,20][i]) if earned>i else Color("#45626b")
+		panel(Rect2(101+i*96,595,86,45),PANEL,11,c.darkened(.3))
+		glyph(Rect2(107+i*96,604,28,28),"magic",c)
+		label(Rect2(138+i*96,599,45,36),["5","12","20"][i],16,c,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(30,655,420,93),PANEL,17,color.darkened(.42))
+	label(Rect2(35,663,410,34),"%d/20 pontos · +%d moedas" % [game_hits,game_reward],22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(35,702,410,29),"+%d XP  ·  Energia %d%%  ·  Recorde %d" % [game_hits*3,roundi(pet.needs[2]),pet.element_record(pet.species,game_kind)],15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,763,205,49),"Jogar de novo",func(): start_game(game_kind),GOLD,BG,17)
+	button(Rect2(246,763,206,49),"Mais jogos",open_arcade,TEAL,BG,17)
+	score_copy_button=button(Rect2(28,823,205,43),"Copiar placar",copy_score,PANEL,CREAM,15)
+	button(Rect2(246,823,206,43),"Voltar para casa",func(): screen="house"; room=4; status=growth_announcement if not growth_announcement.is_empty() else "Que aventura!"; growth_announcement=""; redraw(),PANEL,CREAM,15)
+
+func score_caption()->String:
+	return "Encantics ✦ "+pet.pet_name+" · Draco de "+Pet.SPECIES[pet.species].element+"\n"+str(GAME_INFO[game_kind][0])+": %d/20 — %s!\n#Encantics #MeuDraco" % [game_hits,Games.medal_name(game_hits)]
+
+func copy_score()->void:
+	DisplayServer.clipboard_set(score_caption())
+	if is_instance_valid(score_copy_button): score_copy_button.text="Placar copiado!"
+	ping()
 
 func draw_settings() -> void:
 	brand("PREFERÊNCIAS")
@@ -1291,7 +1523,7 @@ func draw_settings() -> void:
 	label(Rect2(42,361,396,28),"Protótipo: o progresso pode ser reiniciado.",15,MUTED)
 	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,20)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.8")
+	footer("Encantics • Versão 0.9")
 
 func home() -> void:
 	if show_loss(): return

@@ -79,7 +79,7 @@ visual e testes de toque em Android/iOS.
 No GitHub, abra **Actions → Encantics - Validação e Android manual**.
 A branch `main` executa apenas testes e capturas de tela. Quando for necessário
 gerar um APK, use **Run workflow**; após a conclusão, baixe o artefato
-`ENCANTICS-v0.8-ANDROID`. Extraia o ZIP para encontrar o APK.
+`ENCANTICS-v0.9-ANDROID`. Extraia o ZIP para encontrar o APK.
 Durante a fase de estruturação não é necessário executar a exportação manual.
 
 A compilação utiliza Godot 4.8, JDK 17 e Android SDK. A cada execução é
@@ -232,3 +232,71 @@ como MP4 no artefato quando a renderização gráfica está disponível.
   interações na interface. O relógio de crescimento continua em 200 horas.
 - Exportação de APK somente manual; testes automatizados e capturas no push.
   Nenhum APK novo é necessário para desenvolver a estrutura.
+
+
+## Versão 0.9 — Salão de Jogos, Maestria Elemental e Jardim
+
+- Dez minijogos, com cinco novos jogos originais:
+  - **Jardim de Runas**: selecione grupos conectados de pelo menos três símbolos,
+    com reposição por coluna, sequências e geração de uma jogada se necessário.
+  - **Oficina Alquímica**: separe quatro essências em seis frascos; três receitas
+    verificadas, permutação dos frascos, transferência em blocos e frasco selado.
+    Sem relógio. Reiniciar descarta a pontuação da receita atual.
+  - **Mosaico Celeste**: selecione e gire peças, encaixe no tabuleiro 6×6 e limpe
+    nove santuários 2×2, em vez de linhas. Sem relógio.
+  - **Fusão de Cristais**: toque em dois cristais iguais e vizinhos para combinar
+    poderes até a relíquia de nível cinco. Não usa movimentos globais de peças.
+  - **Dança dos Portais**: três portais, anéis em sincronia, janela de acerto
+    perfeito, sequência e três chances.
+- Salão paginado com ilustrações procedurais originais, recorde por elemento,
+  instruções, favoritos e desafio diário rotativo entre os dez jogos. Tela de
+  resultados mostra medalha, novo recorde, moedas, XP e energia; é possível
+  rejogar ou copiar uma legenda compartilhável (sem conta ou ranking online).
+- Atlas de Medalhas: dez estações por cada um dos seis elementos, bronze
+  (5 pontos), prata (12) e ouro (20). Três prêmios por elemento são resgatáveis
+  exatamente uma vez: 3 bronzes, 5 pratas, 10 ouros (ou medalhas superiores).
+  São 60 recordes elementais possíveis, preservados na linhagem; os jogos
+  seguem com pontuação máxima de 20, 2 moedas e 3 XP por ponto.
+- Cada Draco tem também um favorito entre os novos desafios; a alegria é
+  maior nos favoritos. Tempo de partida consome uma pequena quantidade de
+  energia, fome e higiene, inclusive sem pontuação (custo adicional limitado
+  a 75 segundos de jogo). Ao contrário dos pontos, o tempo de ausência não
+  acelera a idade. Jogos em andamento pausam quando o aplicativo perde foco.
+- Jardim de colheitas: três canteiros compartilhados, fruta do vale (12 min
+  de cultivo total), semente do alimento favorito do elemento (35 min) e
+  néctar de cristal (60 min). Compre uma semente com moedas, regue após um
+  terço do tempo e espere amadurecer. Ao colher, dois itens entram
+  na despensa sem nova cobrança. Plantas aguardam a rega sem morrer e
+  amadurecem offline após regadas; estoque cheio preserva a colheita.
+- A idade do Draco permanece 3, 20, 55, 120 e 200 horas de convivência ativa.
+  Nenhuma moeda, medalha ou cultivo acelera estas etapas.
+- Novo arquivo de save do protótipo, sem migração de versões anteriores.
+  Os tempos de cultivo, custos e medalhas ainda são parâmetros iniciais.
+- Testes novos: `tests/test_expanded_arcade.gd` e `tests/test_garden.gd`,
+  com as 30 combinações novas, receitas solucionáveis, controles, limites,
+  persistência, geração sem impasse, medalhas e ciclo de cultivo.
+- APK continua exclusivamente manual; o push executa somente validação
+  e capturas visuais. Teste em aparelho real será uma etapa posterior.
+
+### Referências de design (pesquisa, sem reutilizar código, arte ou telas)
+
+O Encantics utiliza convenções do gênero e padrões de jogabilidade de
+quebra-cabeças casuais, mas mantém personagens, nomes, tabuleiros,
+ilustrações, regras específicas e interface próprios.
+
+- [Pou (Zakeh)](https://play.google.com/store/apps/details?id=me.pou.app):
+  rotinas de cuidado, personalização e sala de jogos.
+- [My Talking Tom 2 (Outfit7)](https://play.google.com/store/apps/details?id=com.outfit7.mytalkingtom2):
+  reações expressivas, brinquedos e variedade de atividades.
+- [Original Tamagotchi (Bandai)](https://www.bandai.com/original-tamagotchi-white-with-black):
+  responsabilidade, saúde, evolução e consequências dos cuidados.
+- [Block Blast (HungryStudio)](https://play.google.com/store/apps/details?id=com.block.juggle):
+  clareza de posicionamento e satisfação ao limpar espaços; Mosaico Celeste
+  usa santuários 2×2.
+- [Royal Match (Dream Games)](https://play.google.com/store/apps/details?id=com.dreamgames.royalmatch):
+  feedback de combinações; Jardim de Runas usa grupos conectados por toque.
+- [Water Sort Puzzle](https://play.google.com/store/apps/details?id=com.gma.water.sort.puzzle):
+  lógica de classificação; Oficina Alquímica tem frascos selados e meta.
+- [2048](https://play.google.com/store/apps/details?id=com.gabrielecirulli.app2048):
+  progressão por combinações; Fusão de Cristais combina pares adjacentes
+  individualmente em vez de deslizar o tabuleiro.

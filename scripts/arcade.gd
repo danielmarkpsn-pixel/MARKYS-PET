@@ -1,5 +1,5 @@
 extends Control
-# Four original touch games with distinct rules, live scoring and difficulty.
+# Five original touch games with distinct rules, live scoring and difficulty.
 signal scored(points: int)
 signal cue(kind: String)
 signal completed
@@ -12,6 +12,8 @@ const GUARDIANS=preload("res://assets/guardians.webp")
 const ROOMS=preload("res://assets/rooms.webp")
 const COLORS=[Color("#f3c67d"),Color("#8bd8cc"),Color("#c69ee9"),Color("#f09bab"),Color("#8cc3ed"),Color("#a6d783")]
 static var portrait_regions:Array[Rect2]=[]
+static var draco_regions:Dictionary={}
+static var style_cache:Dictionary={}
 var accent:=Color.WHITE
 var element_name:=""
 var relic_name:=""
@@ -69,8 +71,11 @@ func _ready() -> void:
 		index+=0 if growth_stage==0 else 6 if growth_stage==2 else 12
 	var tile:=Vector2i(draco_texture.get_size()/Vector2(3,rows))
 	var cell:=Rect2i(Vector2i(index%3,index/3)*tile,tile)
-	var used:=draco_texture.get_image().get_region(cell).get_used_rect()
-	draco_region=Rect2(cell.position+used.position,used.size) if used.size.x>2 and used.size.y>2 else Rect2(cell)
+	var region_key:=draco_texture.resource_path+":"+str(index)
+	if not draco_regions.has(region_key):
+		var used:=draco_texture.get_image().get_region(cell).get_used_rect()
+		draco_regions[region_key]=Rect2(cell.position+used.position,used.size) if used.size.x>2 and used.size.y>2 else Rect2(cell)
+	draco_region=draco_regions[region_key]
 	if mode=="memory":
 		for i in range(6):
 			cards.append(i)
@@ -244,12 +249,16 @@ func tap_note(i:int) -> void:
 		start_sequence()
 
 func box(rect:Rect2,color:Color,border:=Color.TRANSPARENT,radius:=14) -> void:
-	var style:=StyleBoxFlat.new()
-	style.bg_color=color
-	style.set_corner_radius_all(radius)
-	style.border_color=border
-	style.set_border_width_all(2 if border.a>0 else 0)
-	draw_style_box(style,rect)
+	var key:=color.to_html(true)+":"+border.to_html(true)+":"+str(radius)
+	if not style_cache.has(key):
+		if style_cache.size()>=256: style_cache.clear()
+		var style:=StyleBoxFlat.new()
+		style.bg_color=color
+		style.set_corner_radius_all(radius)
+		style.border_color=border
+		style.set_border_width_all(2 if border.a>0 else 0)
+		style_cache[key]=style
+	draw_style_box(style_cache[key],rect)
 
 func title_at(message:String,rect:Rect2,color:Color=Color("#fff1d9"),fs:int=18) -> void:
 	draw_string(FONT,Vector2(rect.position.x,rect.position.y+rect.size.y/2+fs*.35),message,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,fs,color)

@@ -1,0 +1,534 @@
+extends "res://scripts/arcade.gd"
+# Five original stations. All scoring uses the original economy's 0..20 cap.
+# These modes use taps, not physics bodies or platform-specific gestures.
+const RUNE_N:=5
+const FUSION_N:=4
+const MOSAIC_N:=6
+const POT_CAP:=4
+const NEW_BG:=Color("#142d39")
+const PAPER:=Color("#fcf1db")
+const SUB:=Color("#a7c4c4")
+const POT_TEMPLATES: Array = [
+	[[0,1,2,3],[1,2,3,0],[2,3,0,1],[3,0,1,2],[],[]],
+	[[0,1,0,2],[2,3,3,1],[1,0,2,3],[3,2,1,0],[],[]],
+	[[0,0,1,2],[1,2,3,0],[3,1,2,1],[2,3,0,3],[],[]],
+]
+const PIECES: Array = [
+	[Vector2i(0,0)], [Vector2i(0,0),Vector2i(1,0)],
+	[Vector2i(0,0),Vector2i(0,1)], [Vector2i(0,0),Vector2i(1,0),Vector2i(0,1)],
+	[Vector2i(0,0),Vector2i(1,0),Vector2i(2,0)],
+	[Vector2i(0,0),Vector2i(0,1),Vector2i(0,2)],
+	[Vector2i(0,0),Vector2i(1,0),Vector2i(0,1),Vector2i(1,1)],
+	[Vector2i(0,0),Vector2i(1,0),Vector2i(1,1)],
+]
+var runes:Array[int]=[]
+var crystal:Array[int]=[]
+var vessels:Array=[]
+var sealed:Array[int]=[]
+var mosaic:Array[int]=[]
+var pieces:Array=[]
+var cell_selected:=-1
+var piece_selected:=0
+var vessel_selected:=-1
+var portal_target:=0
+var portal_phase:=0.0
+var portal_speed:=.67
+var portal_streak:=0
+var chain:=0
+var last_gain:=0
+var banner:=""
+var banner_time:=0.0
+var sparks:Array[Dictionary]=[]
+var pulse:=0.0
+var reshuffles:=0
+var moves:=0
+var recipe_map:Array[int]=[]
+
+func _ready()->void:
+	super._ready()
+	match mode:
+		"runes": init_runes()
+		"alchemy": init_alchemy()
+		"mosaic": init_mosaic()
+		"fusion": init_fusion()
+		"portals": next_portal()
+	queue_redraw()
+
+func simulate(delta:float)->void:
+	elapsed+=delta
+	flash=maxf(0,flash-delta)
+	banner_time=maxf(0,banner_time-delta)
+	pulse=maxf(0,pulse-delta)
+	for i in range(sparks.size()-1,-1,-1):
+		var particle:=sparks[i]
+		particle.t-=delta
+		particle.pos+=particle.vel*delta
+		particle.vel.y+=delta*80
+		if particle.t<=0: sparks.remove_at(i)
+	if mode=="portals":
+		portal_phase+=delta*portal_speed
+		if portal_phase>=1.0:
+			chain=0
+			portal_streak=0
+			fail_life()
+			say("O portal escapou!",false)
+			if active: next_portal()
+
+func say(msg:String,good:bool=true)->void:
+	banner=msg
+	banner_time=1.55
+	if not good:
+		flash=.18
+		flash_good=false
+
+func burst(p:Vector2,color:Color,amount:int=12)->void:
+	for i in range(amount):
+		var a:=rng.randf_range(0,TAU)
+		sparks.append({"pos":p,"vel":Vector2.from_angle(a)*rng.randf_range(35,120),"t":rng.randf_range(.36,.58),"color":color})
+	while sparks.size()>80: sparks.pop_front()
+
+func win_at(points:int,p:Vector2,msg:String)->void:
+	last_gain=mini(points,20-score)
+	say(msg+"  +"+str(last_gain))
+	burst(p,accent.lightened(.3),15)
+	award(points)
+
+func match_neighbors(i:int,n:int)->Array[int]:
+	var out:Array[int]=[]
+	if i%n>0: out.append(i-1)
+	if i%n<n-1: out.append(i+1)
+	if i>=n: out.append(i-n)
+	if i<n*(n-1): out.append(i+n)
+	return out
+
+func grid_cell(i:int,n:int,top:float,step:float,gap:float=4.0)->Rect2:
+	var start:=(428.0-n*step)/2
+	return Rect2(start+(i%n)*step+gap/2,top+floori(float(i)/n)*step+gap/2,step-gap,step-gap)
+
+func cell_at(p:Vector2,n:int,top:float,step:float)->int:
+	for i in range(n*n):
+		if grid_cell(i,n,top,step,0).has_point(p): return i
+	return -1
+
+# JARDIM DE RUNAS — choose connected clusters, then regrow symbols.
+func init_runes()->void:
+	runes.clear()
+	for i in range(RUNE_N*RUNE_N): runes.append(rng.randi_range(0,4))
+	ensure_runes()
+
+func rune_group(index:int)->Array[int]:
+	var group:Array[int]=[]
+	if index<0 or index>=runes.size() or runes[index]<0: return group
+	group.append(index)
+	var cursor:=0
+	while cursor<group.size():
+		for neighbor in match_neighbors(group[cursor],RUNE_N):
+			if not neighbor in group and runes[neighbor]==runes[index]: group.append(neighbor)
+		cursor+=1
+	return group
+
+func ensure_runes()->void:
+	for i in range(runes.size()):
+		if rune_group(i).size()>=3: return
+	var start:=rng.randi_range(0,RUNE_N*(RUNE_N-1)-2)
+	if start%RUNE_N==RUNE_N-1: start-=1
+	var value:=rng.randi_range(0,4)
+	runes[start]=value
+	runes[start+1]=value
+	runes[start+RUNE_N]=value
+	reshuffles+=1
+
+func tap_rune(i:int)->void:
+	if not active or i<0: return
+	var group:=rune_group(i)
+	if group.size()<3:
+		chain=0
+		cell_selected=i
+		miss()
+		say("Junte pelo menos três runas",false)
+		return
+	chain+=1
+	moves+=1
+	cell_selected=-1
+	var amount:=mini(5,1+int((group.size()-3)/2)+(1 if chain%3==0 else 0))
+	for k in group:
+		burst(grid_cell(k,RUNE_N,82,69).get_center(),rune_color(runes[k]),4)
+		runes[k]=-1
+	# Stable gravity by column: no new symbols until existing ones settle.
+	for x in range(RUNE_N):
+		var col:Array[int]=[]
+		for y in range(RUNE_N-1,-1,-1):
+			if runes[y*RUNE_N+x]>=0: col.append(runes[y*RUNE_N+x])
+		for y in range(RUNE_N):
+			runes[(RUNE_N-1-y)*RUNE_N+x]=col[y] if y<col.size() else rng.randi_range(0,4)
+	ensure_runes()
+	win_at(amount,grid_cell(i,RUNE_N,82,69).get_center(),"Sequência ×%d!" % chain if chain>1 else "%d runas!" % group.size())
+
+func rune_color(i:int)->Color:
+	return Color(DATA.SPECIES[(species+i)%6].color)
+
+# OFICINA ALQUÍMICA — all templates have four units of each of four colors.
+# Finished vessels seal themselves and cannot be emptied for repeat scoring.
+func init_alchemy()->void:
+	vessels=POT_TEMPLATES[rng.randi_range(0,POT_TEMPLATES.size()-1)].duplicate(true)
+	recipe_map=[species,(species+1)%6,(species+2)%6,(species+3)%6]
+	for i in range(vessels.size()-1,0,-1):
+		var j:=rng.randi_range(0,i)
+		var old:Array=vessels[i]
+		vessels[i]=vessels[j]
+		vessels[j]=old
+	sealed.clear()
+	vessel_selected=-1
+	moves=0
+
+func pour_amount(from:int,to:int)->int:
+	if from<0 or to<0 or from==to or from>=vessels.size() or to>=vessels.size(): return 0
+	if from in sealed or to in sealed: return 0
+	var src:Array=vessels[from]
+	var dst:Array=vessels[to]
+	if src.is_empty() or dst.size()>=POT_CAP: return 0
+	var top:int=src.back()
+	if not dst.is_empty() and dst.back()!=top: return 0
+	var count:=0
+	for i in range(src.size()-1,-1,-1):
+		if src[i]!=top: break
+		count+=1
+	return mini(count,POT_CAP-dst.size())
+
+func is_pure(v:Array)->bool:
+	if v.size()!=POT_CAP: return false
+	for value in v:
+		if value!=v[0]: return false
+	return true
+
+func tap_vessel(i:int)->void:
+	if not active or i<0 or i>=vessels.size() or i in sealed: return
+	if vessel_selected==i: vessel_selected=-1; return
+	if vessel_selected<0:
+		if not vessels[i].is_empty(): vessel_selected=i; cue.emit("jump")
+		return
+	var from:=vessel_selected
+	var amount:=pour_amount(from,i)
+	if amount==0:
+		say("Use um frasco vazio ou da mesma essência",false)
+		vessel_selected=i if not vessels[i].is_empty() else -1
+		miss()
+		return
+	for j in range(amount): vessels[i].append(vessels[from].pop_back())
+	moves+=1
+	vessel_selected=-1
+	pulse=.45
+	cue.emit("jump")
+	if is_pure(vessels[i]):
+		sealed.append(i)
+		win_at(5,vessel_rect(i).get_center(),"Essência purificada!")
+	else:
+		burst(vessel_rect(i).get_center(),Color(DATA.SPECIES[recipe_map[vessels[i].back()]].color),7)
+		say("Transferiu %d essência%s" % [amount,"s" if amount>1 else ""])
+
+func vessel_rect(i:int)->Rect2:
+	return Rect2(25+(i%3)*135,70+floori(float(i)/3)*169,108,149)
+
+# MOSAICO CELESTE — a 6×6 board divided into nine distinct 2×2 sanctuaries.
+# Complete sanctuaries instead of lines. Pick and rotate any of three shapes.
+func init_mosaic()->void:
+	mosaic.resize(MOSAIC_N*MOSAIC_N)
+	mosaic.fill(-1)
+	pieces=[]
+	for i in range(3): pieces.append(new_piece())
+	piece_selected=0
+
+func can_place(shape:Array,anchor:int)->bool:
+	if anchor<0 or anchor>=mosaic.size() or shape.is_empty(): return false
+	var xy:=Vector2i(anchor%MOSAIC_N,anchor/MOSAIC_N)
+	for offset in shape:
+		var p:Vector2i=xy+offset
+		if p.x<0 or p.y<0 or p.x>=MOSAIC_N or p.y>=MOSAIC_N or mosaic[p.y*MOSAIC_N+p.x]>=0: return false
+	return true
+
+func can_fit(shape:Array)->bool:
+	for i in range(mosaic.size()):
+		if can_place(shape,i): return true
+	return false
+
+func new_piece()->Dictionary:
+	var candidates:Array=[]
+	for shape in PIECES:
+		if can_fit(shape): candidates.append(shape)
+	var choice:Array=candidates[rng.randi_range(0,candidates.size()-1)] if not candidates.is_empty() else PIECES[0]
+	return {"shape":choice.duplicate(),"color":rng.randi_range(0,5)}
+
+func rotate_piece()->void:
+	if not active or piece_selected<0: return
+	var shape:Array=pieces[piece_selected].shape
+	var h:=0
+	for q in shape: h=maxi(h,q.y)
+	var rotated:Array=[]
+	for q in shape: rotated.append(Vector2i(h-q.y,q.x))
+	pieces[piece_selected].shape=rotated
+	cue.emit("jump")
+
+func tap_mosaic(anchor:int)->void:
+	if not active or anchor<0 or piece_selected<0: return
+	var shape:Array=pieces[piece_selected].shape
+	if not can_place(shape,anchor):
+		say("A peça não cabe aqui",false); miss(); return
+	var xy:=Vector2i(anchor%MOSAIC_N,anchor/MOSAIC_N)
+	for q in shape:
+		var p:=xy+Vector2i(q)
+		mosaic[p.y*MOSAIC_N+p.x]=pieces[piece_selected].color
+	moves+=1
+	var completed_zones:=0
+	for y in range(0,MOSAIC_N,2):
+		for x in range(0,MOSAIC_N,2):
+			var part:Array[int]=[y*MOSAIC_N+x,y*MOSAIC_N+x+1,(y+1)*MOSAIC_N+x,(y+1)*MOSAIC_N+x+1]
+			var full:=true
+			for i in part:
+				if mosaic[i]<0: full=false; break
+			if full:
+				completed_zones+=1
+				for i in part:
+					burst(grid_cell(i,MOSAIC_N,55,52).get_center(),Color(DATA.SPECIES[mosaic[i]].color),5)
+					mosaic[i]=-1
+	pieces[piece_selected]=new_piece()
+	var has_fit:=false
+	for piece in pieces:
+		if can_fit(piece.shape): has_fit=true; break
+	if not has_fit: pieces[piece_selected]={"shape":[Vector2i.ZERO],"color":species}
+	if completed_zones>0:
+		chain+=1
+		win_at(completed_zones*2,grid_cell(anchor,MOSAIC_N,55,52).get_center(),"%d santuário%s!" % [completed_zones,"s" if completed_zones>1 else ""])
+	else:
+		chain=0
+		cue.emit("jump")
+
+# FUSÃO DE CRISTAIS — merge touching, equal tiers into a new elemental relic.
+# Spawn a low-tier gem in the vacated slot; no slide-to-edge recreation.
+func init_fusion()->void:
+	crystal.clear()
+	for i in range(FUSION_N*FUSION_N): crystal.append(rng.randi_range(1,2))
+	ensure_fusion()
+
+func ensure_fusion()->void:
+	for i in range(crystal.size()):
+		for j in match_neighbors(i,FUSION_N):
+			if crystal[i]==crystal[j]: return
+	# An intentional free recharge, always one playable pair.
+	var a:=rng.randi_range(0,crystal.size()-1)
+	var neighbors:=match_neighbors(a,FUSION_N)
+	var b:int=neighbors[rng.randi_range(0,neighbors.size()-1)]
+	crystal[a]=1
+	crystal[b]=1
+	reshuffles+=1
+	say("Novos cristais chegaram!")
+
+func tap_crystal(i:int)->void:
+	if not active or i<0 or i>=crystal.size(): return
+	if i==cell_selected: cell_selected=-1; return
+	if cell_selected<0:
+		cell_selected=i; cue.emit("jump"); return
+	var a:=cell_selected
+	if not i in match_neighbors(a,FUSION_N) or crystal[a]!=crystal[i]:
+		cell_selected=i
+		say("Escolha cristais iguais e vizinhos",false)
+		miss()
+		return
+	var tier:=crystal[i]+1
+	crystal[i]=tier if tier<5 else rng.randi_range(1,2)
+	crystal[a]=rng.randi_range(1,2)
+	cell_selected=-1
+	moves+=1
+	ensure_fusion()
+	win_at(tier-1,grid_cell(i,FUSION_N,90,82).get_center(),"Relíquia elemental!" if tier>=5 else "Cristal de poder %d" % tier)
+
+# DANÇA DOS PORTAIS — timing, not chasing targets or copying Stack.
+func next_portal()->void:
+	var previous:=portal_target
+	portal_target=rng.randi_range(0,2)
+	if portal_target==previous: portal_target=(portal_target+1)%3
+	portal_phase=0
+	portal_speed=minf(1.04,.66+float(score)*.018)
+
+func portal_pos(i:int)->Vector2:
+	return Vector2(80+i*134,215)
+
+func tap_portal(p:Vector2)->void:
+	if not active: return
+	var hit:=-1
+	for i in range(3):
+		if p.distance_to(portal_pos(i))<=65: hit=i; break
+	if hit<0: return
+	var diff:=absf(portal_phase-.65)
+	if hit==portal_target and diff<=.18:
+		portal_streak+=1
+		chain=portal_streak
+		moves+=1
+		var perfect:=diff<=.085
+		win_at(2 if perfect else 1,portal_pos(hit),"Perfeito! ×%d" % chain if perfect else "Boa sincronia!")
+	else:
+		portal_streak=0
+		chain=0
+		fail_life()
+		say("Espere os dois anéis se tocarem",false)
+	if active: next_portal()
+
+func press_at(p:Vector2)->void:
+	if not active: return
+	match mode:
+		"runes": tap_rune(cell_at(p,RUNE_N,82,69))
+		"alchemy":
+			for i in range(vessels.size()):
+				if vessel_rect(i).grow(6).has_point(p): tap_vessel(i); break
+			if Rect2(146,414,136,38).has_point(p):
+				# Restarting discards the unfinished score; no farming sealed vessels.
+				score=0
+				scored.emit(0)
+				init_alchemy()
+				say("Nova receita!")
+		"mosaic":
+			if Rect2(342,382,68,66).has_point(p): rotate_piece()
+			elif p.y>=382:
+				for i in range(3):
+					if piece_rect(i).has_point(p): piece_selected=i; cue.emit("jump")
+			else: tap_mosaic(cell_at(p,MOSAIC_N,55,52))
+		"fusion": tap_crystal(cell_at(p,FUSION_N,90,82))
+		"portals": tap_portal(p)
+	queue_redraw()
+
+func piece_rect(i:int)->Rect2:
+	return Rect2(18+i*107,383,101,66)
+
+func _draw()->void:
+	if size.x<=0 or size.y<=0: return
+	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
+	box(Rect2(0,0,428,470),NEW_BG.lerp(accent.darkened(.86),.35),accent.darkened(.26),20)
+	for i in range(18):
+		var p:=Vector2(13+fposmod(i*97.3,402),12+fposmod(i*61.2,445))
+		var a:=.14+.06*sin(elapsed*2+i)
+		draw_circle(p,1.4,Color(accent.r,accent.g,accent.b,a))
+	match mode:
+		"runes": draw_runes()
+		"alchemy": draw_alchemy()
+		"mosaic": draw_mosaic()
+		"fusion": draw_fusion()
+		"portals": draw_portals()
+	for particle in sparks:
+		var c:Color=particle.color
+		c.a=clampf(float(particle.t)*2.0,0,1)
+		star_at(particle.pos,3+float(particle.t)*6,c,4)
+	if banner_time>0:
+		var b:=Rect2(33,9,362,36) if mode!="mosaic" else Rect2(34,8,360,36)
+		box(b,NEW_BG.lightened(.12),accent.darkened(.18),12)
+		title_at(banner,b,accent.lightened(.4),15)
+	if flash>0:
+		draw_rect(Rect2(3,3,422,464),Color(0.75,1,.7,flash*.36) if flash_good else Color(1,.3,.35,flash*.4),false,3)
+
+func draw_token(r:Rect2,index:int,c:Color,selected:bool=false,rank:int=0)->void:
+	box(r,c.darkened(.70),c.lightened(.2) if selected else c.darkened(.16),12)
+	draw_circle(r.get_center(),r.size.x*.35,Color(c.r,c.g,c.b,.18))
+	var p:=r.get_center()-Vector2(0,5 if rank>0 else 0)
+	if rank==0: SYMBOL.paint(self,p,r.size.x*.27,index,c.lightened(.21))
+	else:
+		var radius:=r.size.x*.28
+		var pts:=PackedVector2Array([p-Vector2(0,radius),p+Vector2(radius*.82,-radius*.3),p+Vector2(radius*.58,radius*.68),p+Vector2(0,radius),p+Vector2(-radius*.58,radius*.68),p+Vector2(-radius*.82,-radius*.3)])
+		draw_colored_polygon(pts,c)
+		draw_colored_polygon(PackedVector2Array([p-Vector2(0,radius),p+Vector2(radius*.82,-radius*.3),p+Vector2(0,radius)]),c.lightened(.28))
+		SYMBOL.paint(self,p,radius*.38,index,PAPER)
+		title_at(str(rank),Rect2(r.position.x,r.end.y-22,r.size.x,20),PAPER,16)
+	if selected: draw_rect(r.grow(-2),PAPER,false,2.5)
+
+func draw_runes()->void:
+	title_at("Runas em grupos de 3+",Rect2(5,8,418,32),PAPER,20)
+	title_at("Sequência %d  ·  %d jogadas" % [chain,moves],Rect2(5,41,418,30),SUB,14)
+	for i in range(runes.size()):
+		draw_token(grid_cell(i,RUNE_N,82,69),(species+runes[i])%6,rune_color(runes[i]),i==cell_selected)
+	title_at("Toque em um grupo conectado",Rect2(5,434,418,29),SUB,15)
+
+func draw_alchemy()->void:
+	title_at("Purifique quatro essências",Rect2(4,8,420,32),PAPER,20)
+	title_at("%d/4 frascos selados · %d transferências" % [sealed.size(),moves],Rect2(4,40,420,25),SUB,14)
+	for i in range(vessels.size()):
+		var r:=vessel_rect(i)
+		var selected:=i==vessel_selected
+		var locked:=i in sealed
+		var y:=r.position.y-(5 if selected else 0)
+		var glass:=Rect2(r.position.x+18,y+17,72,114)
+		box(glass,Color("#263f4a"),PAPER if selected else Color("#698d94"),14)
+		for j in range(vessels[i].size()):
+			var idx:int=recipe_map[vessels[i][j]]
+			var c:=Color(DATA.SPECIES[idx].color)
+			var liquid:=Rect2(glass.position.x+5,glass.end.y-7-(j+1)*24,glass.size.x-10,24)
+			box(liquid,c.darkened(.24),Color(c.r,c.g,c.b,.7),5)
+			SYMBOL.paint(self,liquid.get_center(),8,idx,c.lightened(.6))
+		draw_line(Vector2(glass.position.x+6,glass.position.y+10),Vector2(glass.position.x+6,glass.end.y-11),Color(1,1,1,.28),2,true)
+		box(Rect2(glass.position.x-3,y+5,glass.size.x+6,12),accent.darkened(.45),accent.lightened(.3),6)
+		if locked:
+			box(Rect2(glass.position.x-4,y,glass.size.x+8,16),Color("#c8a363"),Color("#ffe1a3"),6)
+			star_at(Vector2(glass.get_center().x,y+8),5,PAPER,4)
+		title_at("Selado" if locked else str(i+1),Rect2(r.position.x,r.end.y-16,r.size.x,20),Color("#efd293") if locked else SUB,13)
+	title_at("Só misture essências iguais",Rect2(5,385,418,28),SUB,14)
+	box(Rect2(146,414,136,38),Color("#2f505a"),accent.darkened(.28),9)
+	title_at("Recomeçar",Rect2(146,414,136,38),PAPER,13)
+
+func draw_mosaic()->void:
+	title_at("Preencha os santuários 2×2",Rect2(5,8,418,32),PAPER,19)
+	for i in range(mosaic.size()):
+		var r:=grid_cell(i,MOSAIC_N,55,52,4)
+		var zone:=int((i%MOSAIC_N)/2)+3*int((i/MOSAIC_N)/2)
+		var color:=accent.darkened(.69) if zone%2==0 else Color("#2c4d56")
+		if mosaic[i]>=0: draw_token(r,mosaic[i],Color(DATA.SPECIES[mosaic[i]].color))
+		else: box(r,color,Color("#48636c"),7)
+	for y in range(3):
+		for x in range(3):
+			draw_rect(Rect2(58+x*104+1,55+y*104+1,102,102),Color(accent.r,accent.g,accent.b,.42),false,2)
+	for i in range(pieces.size()):
+		var r:=piece_rect(i)
+		box(r,Color("#34535c") if piece_selected==i else Color("#263f49"),accent.lightened(.3) if piece_selected==i else Color("#49636c"),10)
+		var shape:Array=pieces[i].shape
+		var c:=Color(DATA.SPECIES[pieces[i].color].color)
+		var w:=1
+		var h:=1
+		for q in shape: w=maxi(w,q.x+1); h=maxi(h,q.y+1)
+		var scale_cell:=17.0
+		var origin:=r.get_center()-Vector2(w,h)*scale_cell/2
+		for q in shape:
+			var cell:=Rect2(origin+Vector2(q)*scale_cell,Vector2.ONE*(scale_cell-2))
+			box(cell,c.darkened(.2),c,4)
+	box(Rect2(342,382,68,66),Color("#34535c"),accent.darkened(.1),10)
+	draw_arc(Vector2(376,411),13,-PI*.9,PI*.76,24,PAPER,2.5,true)
+	star_at(Vector2(365,403),4,PAPER,3)
+	title_at("Girar",Rect2(342,430,68,17),PAPER,12)
+	title_at("Escolha uma peça e toque no tabuleiro",Rect2(3,449,422,18),SUB,11)
+
+func draw_fusion()->void:
+	title_at("Cristais do mesmo poder",Rect2(5,8,418,32),PAPER,21)
+	title_at("Selecione um cristal e o vizinho igual",Rect2(5,43,418,29),SUB,14)
+	for i in range(crystal.size()):
+		var tier:int=crystal[i]
+		var c:=Color(DATA.SPECIES[(species+tier-1)%6].color)
+		draw_token(grid_cell(i,FUSION_N,90,82),(species+tier-1)%6,c,i==cell_selected,tier)
+	title_at("Do poder 1 ao 5 · transforme pares em relíquias",Rect2(4,428,420,30),SUB,13)
+
+func draw_portals()->void:
+	title_at("Sincronize os anéis mágicos",Rect2(4,8,420,32),PAPER,22)
+	for i in range(3):
+		draw_circle(Vector2(184+i*30,59),9,Color("#ef9ab2") if i<lives else Color("#3e5363"))
+	title_at("Acertos em sequência: %d" % portal_streak,Rect2(4,77,420,27),SUB,15)
+	for i in range(3):
+		var center:=portal_pos(i)
+		var idx:=(species+i)%6
+		var c:=Color(DATA.SPECIES[idx].color)
+		draw_circle(center,64,c.darkened(.73))
+		draw_arc(center,43,0,TAU,68,c,4,true)
+		draw_arc(center,49,0,TAU,60,Color(c.r,c.g,c.b,.23),2,true)
+		SYMBOL.paint(self,center,21,idx,c.lightened(.3))
+		if i==portal_target:
+			var radius:=76-portal_phase*51
+			draw_arc(center,radius,0,TAU,80,PAPER,3.5,true)
+			draw_arc(center,57,-PI/2,-PI/2+TAU*portal_phase,40,c.lightened(.35),3,true)
+			if absf(portal_phase-.65)<=.085:
+				draw_arc(center,45,0,TAU,68,Color("#fff8b0"),5,true)
+			title_at("AGORA" if absf(portal_phase-.65)<=.18 else "PREPARE",Rect2(center.x-63,302,126,27),c.lightened(.45),13)
+		else: title_at("Aguarde",Rect2(center.x-61,302,122,27),SUB,12)
+	draco(Vector2(214,426),90)
+	title_at("Toque no portal quando os anéis coincidirem",Rect2(3,436,422,29),SUB,13)

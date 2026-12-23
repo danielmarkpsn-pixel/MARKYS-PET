@@ -154,6 +154,44 @@ func run() -> void:
 	ui.open_achievements()
 	ui.claim_achievement("food")
 	await capture("32-conquistas")
+	# New arcade, rank album, garden and session result.
+	ui.pet.start(4,"Lumy",ui.now())
+	ui.pet.coins=500
+	ui.pet.needs=[95.0,95.0,95.0,80.0,100.0,50.0]
+	ui.open_arcade()
+	ui.choose_arcade_page(0)
+	await capture("33-classicos")
+	ui.choose_arcade_page(1)
+	await capture("34-novos-jogos")
+	for key in ["runes","alchemy","mosaic","fusion","portals"]:
+		ui.pet.needs=[95.0,95.0,95.0,80.0,100.0,50.0]
+		ui.start_game(key)
+		if key=="portals": ui.arcade.portal_phase=.64
+		elif key=="fusion": ui.arcade.cell_selected=0
+		elif key=="mosaic":
+			ui.arcade.mosaic[0]=4
+			ui.arcade.mosaic[1]=3
+		await capture("35-"+key)
+		ui.arcade.award(20 if key=="runes" else 12 if key=="mosaic" else 5)
+		ui.finish_game()
+		await capture("36-resultado-"+key)
+	ui.pet.reward_game(20,"fusion")
+	ui.pet.reward_game(12,"mosaic")
+	ui.pet.reward_game(5,"alchemy")
+	ui.open_medals()
+	await capture("37-medalhas")
+	ui.open_garden()
+	ui.garden_crop="valley"
+	ui.garden_action(0)
+	ui.garden_crop="elemental"
+	ui.garden_action(1)
+	ui.garden_crop="nectar"
+	ui.garden_action(2)
+	ui.pet.garden_plots[1].planted=ui.now()-1000
+	ui.pet.garden_plots[2].planted=ui.now()-5000
+	ui.pet.garden_plots[2].watered=ui.now()-3000
+	ui.refresh_garden()
+	await capture("38-jardim")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()

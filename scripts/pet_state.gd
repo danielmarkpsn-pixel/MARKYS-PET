@@ -1,8 +1,10 @@
 extends RefCounted
 class_name PetState
 
+const Garden=preload("res://scripts/garden_catalog.gd")
+const Games=preload("res://scripts/game_catalog.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
-const SAVE_PATH := "user://encantics_prototype_08.json"
+const SAVE_PATH := "user://encantics_prototype_09.json"
 # Elapsed foreground play/care time per creature, never XP or calendar time.
 const GROWTH_STAGES := ["Recém-nascido","Filhote","Jovem","Adolescente","Adulto"]
 const GROWTH_THRESHOLDS := [0.0,10800.0,72000.0,198000.0,432000.0]
@@ -57,6 +59,9 @@ var save_path := SAVE_PATH
 var save_error := false
 var records: Dictionary = {}
 var games_played := 0
+var element_records:Dictionary={}
+var medal_claimed:Array[String]=[]
+var garden_plots:Array=[{},{},{}]
 var collection: Dictionary = {}
 var slot_id := 0
 var generation := 1
@@ -272,6 +277,9 @@ func start(index: int, given_name: String, now: float) -> void:
 	xp = 0
 	growth_seconds=0.0
 	records.clear()
+	element_records.clear()
+	medal_claimed.clear()
+	garden_plots=[{},{},{}]
 	games_played=0
 	collection.clear()
 	slot_id=0
@@ -461,7 +469,7 @@ func ensure_daily(date:String="") -> void:
 
 func daily_game() -> String:
 	ensure_daily()
-	var order:=["stars","catch","runner","memory","rhythm"]
+	var order:=Games.ORDER
 	var d:=daily_date.split("-")
 	var n:=int(d[0])*372+int(d[1])*31+int(d[2]) if d.size()==3 else 0
 	return order[posmod(n,order.size())]
@@ -578,20 +586,74 @@ func current_mood(ignored: float=0.0) -> String:
 	if needs[3]<40: return "cry"
 	return "happy"
 
-func reward_game(hits: int, game: String="stars") -> void:
-	if not born: return
+func plant_crop(slot:int,key:String,now:float)->bool:
+	if not born or slot<0 or slot>=Garden.PLOTS or not garden_plots[slot].is_empty() or not Garden.CROPS.has(key): return false
+	var d:Dictionary=Garden.CROPS[key]
+	var plot:=Garden.new_plot(key,species,now)
+	if coins<int(d.price) or plot.is_empty(): return false
+	coins-=int(d.price)
+	garden_plots[slot]=plot
+	return true
+
+func water_crop(slot:int,now:float)->bool:
+	if not born or slot<0 or slot>=Garden.PLOTS or not is_finite(now): return false
+	var plot:Dictionary=garden_plots[slot]
+	if Garden.phase(plot,now)!="thirsty": return false
+	plot.watered=now
+	return true
+
+func harvest_crop(slot:int,now:float)->String:
+	if not born or slot<0 or slot>=Garden.PLOTS or not is_finite(now): return ""
+	var plot:Dictionary=garden_plots[slot]
+	if Garden.phase(plot,now)!="ripe": return ""
+	var item:String=plot.item
+	var amount:int=Garden.CROPS[plot.crop]["yield"]
+	if quantity(item)+amount>99: return ""
+	inventory[item]=quantity(item)+amount
+	garden_plots[slot]={}
+	return item
+
+func favorite_game(game:String)->bool:
+	return game==str(profile().favorite) or game==["portals","alchemy","runes","mosaic","fusion","alchemy"][species]
+
+func element_record(which:int,game:String)->int:
+	var sheet:Dictionary=element_records.get(str(which),{})
+	return int(sheet.get(game,0))
+
+func medal_count(which:int,tier:int)->int:
+	var count:=0
+	for key in Games.ORDER:
+		if Games.medal(element_record(which,key))>=tier: count+=1
+	return count
+
+func claim_mastery(which:int,tier:int)->bool:
+	if which<0 or which>=SPECIES.size() or tier<1 or tier>3: return false
+	var key:="%d:%d" % [which,tier]
+	var goal:int=[0,3,5,10][tier]
+	if key in medal_claimed or medal_count(which,tier)<goal: return false
+	medal_claimed.append(key)
+	coins+=int([0,30,60,120][tier])
+	return true
+
+func reward_game(hits: int, game: String="stars",active_seconds:float=0.0) -> void:
+	if not born or not Games.INFO.has(game): return
 	var points := clampi(hits, 0, 20)
 	records[game]=maxi(int(records.get(game,0)),points)
+	var sheet:Dictionary=element_records.get(str(species),{})
+	sheet[game]=maxi(int(sheet.get(game,0)),points)
+	element_records[str(species)]=sheet
 	games_played+=1
 	add_bond(float(points)*.025)
 	if points>0: note_daily("joy")
 	if points>=10 and game==daily_game(): note_daily("challenge")
 	coins += points * 2
 	xp += points * 3
-	needs[3] = minf(100.0, needs[3] + points * 1.8 * play_drive() * (1.25 if game==str(profile().favorite) else 1.0))
-	needs[2] = maxf(0.0, needs[2] - points * 0.7)
-	needs[0] = maxf(0.0, needs[0] - points * .36)
-	needs[1] = maxf(0.0, needs[1] - points * .16)
+	needs[3] = minf(100.0, needs[3] + points * 1.8 * play_drive() * (1.25 if favorite_game(game) else 1.0))
+	# Even unsuccessful long sessions consume a little energy; bounded for relaxed puzzles.
+	var duration:=clampf(active_seconds,0,75.0) if is_finite(active_seconds) else 0.0
+	needs[2] = maxf(0.0, needs[2] - points * 0.7-duration*.08)
+	needs[0] = maxf(0.0, needs[0] - points * .36-duration*.025)
+	needs[1] = maxf(0.0, needs[1] - points * .16-duration*.009)
 
 func save() -> bool:
 	if not born and pending_legacy.is_empty() and collection.is_empty() and legacy.is_empty() and pending_loss.is_empty(): return true
@@ -600,7 +662,7 @@ func save() -> bool:
 	if file == null:
 		save_error = true
 		return false
-	file.store_string(JSON.stringify({"version":8,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed}))
+	file.store_string(JSON.stringify({"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed}))
 	file.flush()
 	file.close()
 	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))
@@ -612,7 +674,7 @@ func load_save(now: float) -> bool:
 	var file := FileAccess.open(save_path, FileAccess.READ)
 	if file == null: return false
 	var data = JSON.parse_string(file.get_as_text())
-	if not data is Dictionary or data.get("version",0) != 8: return false
+	if not data is Dictionary or data.get("version",0) != 9: return false
 	var raw = data.get("needs",[])
 	if not raw is Array or raw.size() != 6: return false
 	for item in raw:
@@ -637,8 +699,30 @@ func load_save(now: float) -> bool:
 	records={}
 	var stored_records=data.get("records",{})
 	if stored_records is Dictionary:
-		for key in ["stars","catch","runner","memory","rhythm"]:
-			records[key]=clampi(int(stored_records.get(key,0)),0,20)
+		for key in Games.ORDER:
+			if stored_records.has(key): records[key]=clampi(int(stored_records.get(key,0)),0,20)
+	element_records={}
+	var er=data.get("element_records",{})
+	if er is Dictionary:
+		for i in range(SPECIES.size()):
+			var sheet=er.get(str(i),{})
+			if not sheet is Dictionary: continue
+			var clean:Dictionary={}
+			for key in Games.ORDER:
+				if sheet.has(key): clean[key]=clampi(int(sheet[key]),0,20)
+			if not clean.is_empty(): element_records[str(i)]=clean
+	medal_claimed=[]
+	var mc=data.get("medal_claimed",[])
+	if mc is Array:
+		for i in range(SPECIES.size()):
+			for tier in range(1,4):
+				var key:="%d:%d" % [i,tier]
+				if key in mc: medal_claimed.append(key)
+	garden_plots=[{},{},{}]
+	var gp=data.get("garden_plots",[])
+	if gp is Array:
+		for i in range(mini(Garden.PLOTS,gp.size())):
+			garden_plots[i]=Garden.sanitize(gp[i],now)
 	games_played=maxi(0,int(data.get("games_played",0)))
 	collection={}
 	var stored=data.get("collection",{})
