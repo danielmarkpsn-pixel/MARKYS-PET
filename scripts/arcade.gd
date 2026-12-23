@@ -270,6 +270,9 @@ func portrait(p:Vector2,index:int,h:float)->void:
 	var sz:=r.size*(h/r.size.y)
 	draw_texture_rect_region(PETS,Rect2(p-Vector2(sz.x/2,sz.y/2),sz),r)
 
+func tau_angle(i:int)->float:
+	return TAU*i/3+elapsed*.7
+
 func _draw() -> void:
 	if size.x<=0 or size.y<=0: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
@@ -289,8 +292,15 @@ func _draw() -> void:
 					draw_line(p-Vector2(8,8),p+Vector2(8,8),Color("#802e55"),3,true)
 					draw_line(p+Vector2(8,-8),p+Vector2(-8,8),Color("#802e55"),3,true)
 				else: SYMBOL.paint(self,p,17,species,accent.lightened(.23))
-			draco(Vector2(player_x,player_y+43),110)
-			box(Rect2(player_x-44,player_y-15,88,20),accent.darkened(.35),accent.lightened(.5),8)
+			# The catch zone is a magic aura behind the pet, never a bar across its face.
+			var center:=Vector2(player_x,player_y)
+			draw_circle(center,45,Color(accent.r,accent.g,accent.b,.16))
+			draw_arc(center,44,0,TAU,42,Color(accent.r,accent.g,accent.b,.68),2.5,true)
+			draw_arc(center,39,PI*.20,PI*.80,26,accent.lightened(.35),3,true)
+			draco(Vector2(player_x,player_y+32),106)
+			for i in range(3):
+				var pos:=center+Vector2.from_angle(tau_angle(i))*43
+				star_at(pos,4,accent.lightened(.4),4)
 			title_at("Pegue as essências de "+element_name+"; evite as cruzes",Rect2(5,440,418,26),Color.WHITE,13)
 		else:
 			draw_rect(Rect2(2,405,424,63),Color("#384d45"))

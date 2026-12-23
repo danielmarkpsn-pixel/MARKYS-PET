@@ -637,7 +637,7 @@ func adopt() -> void:
 func draw_house() -> void:
 	if not pet.born: return
 	label(Rect2(25,26,304,39),pet.pet_name,28,CREAM,DISPLAY_FONT)
-	stage_label=label(Rect2(26,64,177,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15,MUTED,BOLD)
+	stage_label=label(Rect2(26,64,179,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],13,MUTED,BOLD)
 	panel(Rect2(334,27,89,35),Color("#3e4b46"),14,Color("#9e936b"))
 	glyph(Rect2(340,35,19,19),"coin",GOLD)
 	coin_label=label(Rect2(363,27,53,35),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
