@@ -79,7 +79,7 @@ visual e testes de toque em Android/iOS.
 No GitHub, abra **Actions → Encantics - Validação e Android manual**.
 A branch `main` executa apenas testes e capturas de tela. Quando for necessário
 gerar um APK, use **Run workflow**; após a conclusão, baixe o artefato
-`ENCANTICS-v0.9-ANDROID`. Extraia o ZIP para encontrar o APK.
+`ENCANTICS-v0.10-ANDROID`. Extraia o ZIP para encontrar o APK.
 Durante a fase de estruturação não é necessário executar a exportação manual.
 
 A compilação utiliza Godot 4.8, JDK 17 e Android SDK. A cada execução é
@@ -300,3 +300,40 @@ ilustrações, regras específicas e interface próprios.
 - [2048](https://play.google.com/store/apps/details?id=com.gabrielecirulli.app2048):
   progressão por combinações; Fusão de Cristais combina pares adjacentes
   individualmente em vez de deslizar o tabuleiro.
+
+
+## Versão 0.10 — Eco Encantado
+
+Na sala de jogos (ou no salão), toque em **Eco da voz**. Ative os sons
+se estiverem desativados, toque em **Gravar minha voz**, permita o acesso
+ao microfone quando necessário, e fale por até seis segundos. O Draco
+repete a fala modificada, com pose expressiva e visualizador de áudio.
+É possível ouvir novamente, trocar de voz ou apagar a gravação.
+
+- Voz do Draco: seis perfis elementais e variação de tom pelas cinco idades.
+- Fadinha: voz aguda e cintilante; Robozinho: modulação eletrônica.
+- DSP local: remoção de DC, filtragem, resampling com vibrato, modulação,
+  eco curto e fades de entrada/saída, com limite de amplitude e de duração.
+- O microfone é aberto somente após a ação explícita de gravação.
+  Não há retorno direto de microfone nos alto-falantes. A permissão Android
+  não inicia captura automaticamente; após concedê-la, toque novamente.
+- A gravação e o efeito permanecem exclusivamente em memória durante a
+  brincadeira. Ao cancelar, apagar, sair da tela ou perder foco, o áudio é
+  descartado e o microfone encerrado. O save armazena apenas progresso de
+  jogo, nunca voz. Não há transcrição, serviço de IA, upload ou internet.
+- Uma gravação válida melhora um pouco alegria e vínculo, com intervalo
+  mínimo de 25 segundos; ouvir novamente não concede moedas, XP ou bônus.
+  O crescimento continua baseado no tempo de convivência.
+- Android: `permissions/record_audio=true` no preset; `permissions/internet`
+  continua desativada nesta versão. O projeto usa a API de captura direta
+  de áudio do Godot 4.8 (`AudioServer.set_input_device_active`).
+- iOS: categoria de áudio **Play and Record** configurada no projeto.
+  Ao criar o preset iOS no macOS, preencher
+  `privacy/microphone_usage_description` com "O Encantics usa o microfone
+  somente para repetir sua fala com a voz engraçada do Draco, sem salvá-la
+  nem enviá-la." A assinatura e a captura física exigem validação no iPhone.
+- Teste `tests/test_echo.gd`: sinais PCM sintéticos locais, seis elementos,
+  três efeitos, idade, silêncio, limite de tempo, estado de permissão,
+  descarte, bônus e navegação. O teste automatizado não usa microfone real.
+- A versão mantém o save de protótipo 09 porque não há mudança de esquema.
+  Nenhum APK é gerado automaticamente; exportação manual como antes.

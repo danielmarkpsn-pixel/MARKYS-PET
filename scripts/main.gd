@@ -7,6 +7,9 @@ const Art = preload("res://scripts/art.gd")
 const Glyph = preload("res://scripts/glyph.gd")
 const Arcade = preload("res://scripts/arcade.gd")
 const Voice = preload("res://scripts/draco_voice.gd")
+const EchoSession=preload("res://scripts/echo_session.gd")
+const EchoDSP=preload("res://scripts/echo_dsp.gd")
+const EchoMeter=preload("res://scripts/echo_meter.gd")
 const ElementSymbol = preload("res://scripts/element_symbol.gd")
 const ExpandedArcade=preload("res://scripts/arcade_expanded.gd")
 const GameIcon=preload("res://scripts/game_station_icon.gd")
@@ -84,6 +87,17 @@ var emotion_override := ""
 var emotion_until := 0.0
 var tickle_ready := 0.0
 var voice_player: AudioStreamPlayer
+var echo_session
+var echo_meter:Control
+var echo_record_button:Button
+var echo_replay_button:Button
+var echo_erase_button:Button
+var echo_styles:Array[Button]=[]
+var echo_status:Label
+var echo_clock:Label
+var echo_voice_label:Label
+var echo_reward_at:=-100.0
+var echo_reward_pet:=""
 var game_hits := 0
 var game_target := -1
 var game_cells: Array[Button] = []
@@ -139,6 +153,10 @@ func _ready() -> void:
 	voice_player=AudioStreamPlayer.new()
 	voice_player.volume_db=-5
 	add_child(voice_player)
+	echo_session=EchoSession.new()
+	add_child(echo_session)
+	echo_session.changed.connect(refresh_echo)
+	echo_session.clip_ready.connect(on_echo_ready)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -161,8 +179,11 @@ func _ready() -> void:
 		redraw()
 
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(echo_session) and echo_session.enabled:
+		echo_session.suspend()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		app_active=false
+		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend()
 		if is_instance_valid(arcade): arcade.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
 		if incubation_species>=0: save_incubation()
@@ -181,6 +202,8 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	if app_active and show_loss(): return
 	tick_growth(delta)
+	if app_active and screen=="echo":
+		update_echo_animation()
 	if app_active and screen=="garden":
 		garden_refresh+=delta
 		if garden_refresh>=.7:
@@ -232,7 +255,7 @@ func _process(delta: float) -> void:
 func tick_growth(delta:float) -> void:
 	# Only foreground time spent with the active Draco or in a minigame.
 	# OS suspension/large resume deltas cannot jump developmental stages.
-	if not app_active or not pet.born or not screen in ["house","game","garden"]: return
+	if not app_active or not pet.born or not screen in ["house","game","garden","echo"]: return
 	if delta<=0 or not is_finite(delta): return
 	if pet.grow_active(minf(delta,1.0)):
 		growth_announcement=pet.pet_name+" cresceu! Nova fase: "+pet.stage()+"."
@@ -417,6 +440,7 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	if screen!="echo" and is_instance_valid(echo_session) and echo_session.enabled: echo_session.clear()
 	if is_instance_valid(content):
 		remove_child(content)
 		content.queue_free()
@@ -436,6 +460,14 @@ func redraw() -> void:
 	game_timer_fill=null
 	game_goal_fill=null
 	game_goal_label=null
+	echo_meter=null
+	echo_record_button=null
+	echo_replay_button=null
+	echo_erase_button=null
+	echo_status=null
+	echo_clock=null
+	echo_voice_label=null
+	echo_styles.clear()
 	mood_label=null
 	photo_art=null
 	photo_label=null
@@ -463,6 +495,7 @@ func redraw() -> void:
 		"house": draw_house()
 		"game": draw_game()
 		"arcade_menu": draw_arcade_menu()
+		"echo": draw_echo()
 		"medals": draw_medals()
 		"garden": draw_garden()
 		"settings": draw_settings()
@@ -764,8 +797,9 @@ func draw_house() -> void:
 			button(Rect2(171,720,139,66),"Cócegas",func(): choose_object("feather"),PANEL,CREAM,16)
 			button(Rect2(316,720,138,66),"Cultivar",open_garden,GOLD,BG,16)
 		4:
-			button(Rect2(26,720,183,66),"Cristal mágico",func(): choose_object("magic"),STAT_COLORS[3],BG,16)
-			button(Rect2(216,720,238,66),"Minijogos (10)",open_arcade,GOLD,BG,18)
+			button(Rect2(26,720,139,66),"Cristal mágico",func(): choose_object("magic"),STAT_COLORS[3],BG,14)
+			button(Rect2(171,720,139,66),"Eco da voz",open_echo,TEAL,BG,16)
+			button(Rect2(316,720,138,66),"Minijogos (10)",open_arcade,GOLD,BG,15)
 	# Feed the visual simulation with the saved creature's actual needs.
 	refresh_stats()
 	for i in range(5):
@@ -1097,6 +1131,7 @@ func care(stat: int, amount: float, cost: int, message: String) -> void:
 	else: feedback("Essa necessidade está completa.",false)
 
 func vocalize(kind: String) -> void:
+	if screen=="echo" and is_instance_valid(echo_session) and echo_session.state in ["recording","playing"]: return
 	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(voice_player): return
 	voice_player.stream=Voice.voice(kind,pet.species,pet.growth_stage())
 	voice_player.play()
@@ -1262,6 +1297,139 @@ func refresh_garden()->void:
 		garden_buttons[i].text={"empty":"Plantar","sprout":"Crescendo","thirsty":"Regar","growing":"Crescendo","ripe":"Colher"}[phase]
 		garden_buttons[i].disabled=phase in ["sprout","growing"] or (phase=="empty" and pet.coins<int(Garden.CROPS[garden_crop].price))
 
+func open_echo()->void:
+	pet.advance(now())
+	if show_loss() or not pet.born: return
+	if not pet.can_play():
+		screen="house"
+		room=4
+		redraw()
+		feedback("Cuide do seu Draco e acorde-o antes de brincar.",false)
+		return
+	if is_instance_valid(voice_player): voice_player.stop()
+	if is_instance_valid(sound_player): sound_player.stop()
+	screen="echo"
+	echo_session.enter(pet.species,pet.growth_stage())
+	redraw()
+
+func echo_record()->void:
+	if screen!="echo" or not app_active: return
+	if not pet.sound:
+		pet.sound=true
+		pet.save()
+		echo_session.message="Sons ativados. Toque em gravar."
+		refresh_echo()
+		return
+	if echo_session.state=="recording":
+		echo_session.finish_recording()
+		return
+	if echo_session.state in ["playing","permission"]: return
+	pet.advance(now())
+	if show_loss() or not pet.can_play():
+		echo_session.clear()
+		home()
+		return
+	voice_player.stop()
+	sound_player.stop()
+	echo_session.begin()
+
+func echo_replay()->void:
+	if screen!="echo" or not app_active or not pet.sound: return
+	if echo_session.state=="playing": echo_session.stop_play()
+	elif echo_session.state=="ready": echo_session.play()
+
+func echo_erase()->void:
+	if screen=="echo": echo_session.clear(true)
+
+func echo_style(key:String)->void:
+	if screen!="echo": return
+	if echo_session.select_style(key) and echo_session.clip!=null and pet.sound:
+		echo_session.play()
+
+func on_echo_ready()->void:
+	if screen!="echo" or not pet.can_play(): return
+	var who:="%d:%d" % [pet.slot_id,pet.generation]
+	if who!=echo_reward_pet or elapsed-echo_reward_at>=25:
+		echo_reward_pet=who
+		echo_reward_at=elapsed
+		pet.needs[3]=minf(100,float(pet.needs[3])+2.0*pet.play_drive())
+		pet.needs[2]=maxf(0,float(pet.needs[2])-.45)
+		pet.add_bond(.12)
+		pet.note_daily("joy")
+		pet.save()
+	if is_instance_valid(art): art.react("play","")
+
+func draw_echo()->void:
+	brand("ECO ENCANTADO")
+	var col:=Color(Pet.SPECIES[pet.species].color)
+	label(Rect2(28,151,424,42),"Fale com "+pet.pet_name,27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,194,424,26),"Ele repete com uma voz cheia de magia!",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	art=make_art(Rect2(26,231,428,296),pet.species,"pet",4)
+	art.stage=pet.growth_stage()
+	art.cosmetic_style=pet.worn
+	art.hunger=pet.needs[0]
+	art.hygiene=pet.needs[1]
+	art.health=pet.needs[4]
+	panel(Rect2(26,235,428,284),Color.TRANSPARENT,13,col.darkened(.12))
+	panel(Rect2(95,239,290,34),Color("#172b35e8"),12,col.darkened(.45))
+	echo_clock=label(Rect2(98,239,284,34),"",15,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(26,535,428,94),PANEL,16,Color("#557277"))
+	echo_status=label(Rect2(36,539,408,28),"",13,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	echo_meter=EchoMeter.new()
+	echo_meter.position=Vector2(34,568)
+	echo_meter.size=Vector2(412,53)
+	echo_meter.accent=col
+	content.add_child(echo_meter)
+	echo_voice_label=label(Rect2(28,642,424,25),"",13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(EchoDSP.STYLES.size()):
+		var key:String=EchoDSP.STYLES[i]
+		var selected_style:bool=echo_session.style==key
+		var fill:Color=col if selected_style else PANEL
+		var b:=button(Rect2(28+i*143,671,137,42),EchoDSP.STYLE_NAMES[i],func():echo_style(key),fill,BG if selected_style else CREAM,15,11)
+		echo_styles.append(b)
+	echo_record_button=button(Rect2(28,727,424,55),"Gravar minha voz",echo_record,Color("#f0b4a1"),BG,19)
+	glyph(Rect2(46,741,28,28),"mic",BG)
+	echo_replay_button=button(Rect2(28,793,207,43),"Ouvir novamente",echo_replay,TEAL,BG,15,11)
+	echo_erase_button=button(Rect2(245,793,207,43),"Apagar voz",echo_erase,PANEL,CREAM,15,11)
+	button(Rect2(28,843,424,36),"Voltar · apagar gravação",func():room=4;home(),PANEL,CREAM,14,10)
+	refresh_echo()
+
+func refresh_echo()->void:
+	if screen!="echo" or not is_instance_valid(echo_record_button) or not is_instance_valid(echo_session): return
+	var st:String=echo_session.state
+	echo_status.text=echo_session.message if pet.sound else "Ative os sons para ouvir seu Draco."
+	echo_status.add_theme_color_override("font_color",Color("#ffc0ae") if st=="recording" else CREAM)
+	echo_record_button.text="Ativar sons" if not pet.sound else "Parar e ouvir" if st=="recording" else "Aguardando permissão..." if st=="permission" else "Gravar outra fala" if st in ["ready","playing"] else "Gravar minha voz"
+	echo_record_button.disabled=st in ["permission","playing"]
+	echo_replay_button.text="Parar áudio" if st=="playing" else "Ouvir novamente"
+	echo_replay_button.disabled=not pet.sound or not st in ["ready","playing"]
+	echo_erase_button.text="Cancelar gravação" if st in ["recording","permission"] else "Apagar voz"
+	echo_erase_button.disabled=st=="idle" and echo_session.clip==null
+	var col:=Color(Pet.SPECIES[pet.species].color)
+	for i in range(echo_styles.size()):
+		var b:Button=echo_styles[i]
+		var selected_style:bool=echo_session.style==EchoDSP.STYLES[i]
+		for name in ["normal","hover","pressed"]:
+			var sb:StyleBoxFlat=b.get_theme_stylebox(name)
+			sb.bg_color=col if selected_style else PANEL
+		for name in ["font_color","font_hover_color","font_pressed_color"]:
+			b.add_theme_color_override(name,BG if selected_style else CREAM)
+		b.disabled=st in ["recording","permission"] or not pet.sound
+	echo_voice_label.text=EchoDSP.ELEMENT_LABELS[pet.species] if echo_session.style=="draco" else "Voz aguda e cintilante" if echo_session.style=="fairy" else "Voz eletrônica e divertida"
+	update_echo_animation()
+
+func update_echo_animation()->void:
+	if screen!="echo" or not is_instance_valid(echo_meter) or not is_instance_valid(echo_session): return
+	var st:String=echo_session.state
+	var strength:float=echo_session.playback_level()
+	echo_meter.state=st
+	echo_meter.level=lerpf(echo_meter.level,strength,.38)
+	echo_meter.progress=echo_session.recorded_seconds/EchoDSP.MAX_SECONDS
+	echo_clock.text="GRAVANDO · %.1f / 6 s" % echo_session.recorded_seconds if st=="recording" else "REPRODUZINDO" if st=="playing" else "Voz privada · não é salva"
+	echo_clock.add_theme_color_override("font_color",Color("#ffc0ae") if st=="recording" else CREAM)
+	if is_instance_valid(art):
+		art.mood="cuddle" if st=="recording" else ("laugh" if strength>.15 else "happy") if st=="playing" else pet.current_mood()
+
 func open_arcade() -> void:
 	if show_loss(): return
 	screen="arcade_menu"
@@ -1274,6 +1442,7 @@ func choose_arcade_page(which:int)->void:
 func draw_arcade_menu() -> void:
 	brand("SALÃO DE JOGOS")
 	button(Rect2(25,31,99,30),"Troféus",open_medals,PANEL,CREAM,13,9)
+	button(Rect2(355,31,99,30),"Eco da voz",open_echo,PANEL,CREAM,13,9)
 	var mini=make_art(Rect2(28,149,80,85),pet.species,"pet_icon")
 	mini.stage=pet.growth_stage()
 	label(Rect2(114,148,335,39),"Jogos de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
@@ -1545,7 +1714,7 @@ func draw_settings() -> void:
 	label(Rect2(42,361,396,28),"Protótipo: o progresso pode ser reiniciado.",15,MUTED)
 	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,20)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.9")
+	footer("Encantics • Versão 0.10")
 
 func home() -> void:
 	if show_loss(): return

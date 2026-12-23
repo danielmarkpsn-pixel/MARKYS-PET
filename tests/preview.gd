@@ -192,6 +192,27 @@ func run() -> void:
 	ui.pet.garden_plots[2].watered=ui.now()-3000
 	ui.refresh_garden()
 	await capture("38-jardim")
+	# Visual-test fixture only. No microphone permission or real capture in CI.
+	ui.pet.needs=[95.0,95.0,95.0,80.0,100.0,50.0]
+	ui.open_echo()
+	await capture("39-eco-inicio")
+	ui.echo_session.state="recording"
+	ui.echo_session.rate=24000
+	var fake:=PackedVector2Array()
+	fake.resize(24000)
+	for i in range(fake.size()):
+		var f:=float(i)/24000.0
+		var y:=sin(TAU*190*f)*.32*(.75+.25*sin(TAU*3*f))
+		fake[i]=Vector2(y,y)
+	ui.echo_session.recording_started=Time.get_ticks_msec()
+	ui.echo_session.accept_frames(fake)
+	ui.refresh_echo()
+	await capture("40-eco-gravando")
+	ui.echo_session.finish_recording(false)
+	await capture("41-eco-pronto")
+	ui.echo_session.select_style("robot")
+	await capture("42-eco-robo")
+	ui.home()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()

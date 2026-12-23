@@ -43,6 +43,13 @@ func _draw() -> void:
 			stroke([Vector2(12,11),Vector2(12,19)])
 			draw_circle(Vector2(23,14),2.1,tint)
 			draw_circle(Vector2(26,18),2.1,tint)
+		"mic":
+			draw_arc(Vector2(16,8),5,PI,TAU,22,tint,2.4,true)
+			draw_arc(Vector2(16,15),5,0,PI,22,tint,2.4,true)
+			stroke([Vector2(11,8),Vector2(11,15)])
+			stroke([Vector2(21,8),Vector2(21,15)])
+			draw_arc(Vector2(16,15),9,0,PI,28,tint,2.2,true)
+			stroke([Vector2(16,24),Vector2(16,29),Vector2(10,29),Vector2(22,29)])
 		"hearts":
 			heart(Vector2(16,15),10)
 		"health":
