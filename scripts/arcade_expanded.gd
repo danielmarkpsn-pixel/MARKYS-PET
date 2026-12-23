@@ -5,6 +5,7 @@ const RUNE_N:=5
 const FUSION_N:=4
 const MOSAIC_N:=6
 const POT_CAP:=4
+const REALM=preload("res://assets/realm.webp")
 const NEW_BG:=Color("#142d39")
 const PAPER:=Color("#fcf1db")
 const SUB:=Color("#a7c4c4")
@@ -402,6 +403,26 @@ func _draw()->void:
 	if size.x<=0 or size.y<=0: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
 	box(Rect2(0,0,428,470),NEW_BG.lerp(accent.darkened(.86),.35),accent.darkened(.26),20)
+	# Faint original room illustrations sit behind the high-contrast play pieces.
+	var bg_room:int={"runes":3,"alchemy":1,"mosaic":4,"fusion":0,"portals":3}[mode]
+	var tile:=Vector2(ROOMS.get_size())/Vector2(3,2)
+	var region:=Rect2(Vector2(bg_room%3,floori(float(bg_room)/3))*tile+Vector2(2,2),tile-Vector2(4,4))
+	var tex:Texture2D=ROOMS
+	if mode=="portals":
+		tex=REALM
+		region=Rect2(Vector2.ZERO,Vector2(REALM.get_size()))
+	# Cover-crop keeps scenery from distorting on portrait boards.
+	var target_ratio:=420.0/462
+	if region.size.x/region.size.y>target_ratio:
+		var wanted:=region.size.y*target_ratio
+		region.position.x+=(region.size.x-wanted)/2
+		region.size.x=wanted
+	else:
+		var wanted:=region.size.x/target_ratio
+		region.position.y+=(region.size.y-wanted)/2
+		region.size.y=wanted
+	draw_texture_rect_region(tex,Rect2(4,4,420,462),region,Color(1,1,1,.28 if mode!="portals" else .40))
+	draw_rect(Rect2(4,4,420,462),Color(NEW_BG.r,NEW_BG.g,NEW_BG.b,.23))
 	for i in range(18):
 		var p:=Vector2(13+fposmod(i*97.3,402),12+fposmod(i*61.2,445))
 		var a:=.14+.06*sin(elapsed*2+i)

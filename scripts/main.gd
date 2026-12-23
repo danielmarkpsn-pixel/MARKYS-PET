@@ -72,6 +72,8 @@ var garden_buttons:Array[Button]=[]
 var garden_icons:Array[Control]=[]
 var garden_refresh:=0.0
 var game_timer_fill:Panel
+var game_goal_fill:Panel
+var game_goal_label:Label
 
 var mood_label: Label
 var mood_current := ""
@@ -225,6 +227,7 @@ func _process(delta: float) -> void:
 			if game_next <= 0.0: choose_target()
 		if is_instance_valid(game_timer_label):
 			game_timer_label.text = "%02d s" % ceili(game_left) if duration>0 else "Livre"
+			game_timer_label.add_theme_color_override("font_color",Color("#f3aaa0") if duration>0 and game_left<6 else GOLD)
 
 func tick_growth(delta:float) -> void:
 	# Only foreground time spent with the active Draco or in a minigame.
@@ -431,6 +434,8 @@ func redraw() -> void:
 	potion_button=null
 	arcade=null
 	game_timer_fill=null
+	game_goal_fill=null
+	game_goal_label=null
 	mood_label=null
 	photo_art=null
 	photo_label=null
@@ -1361,7 +1366,7 @@ func draw_medals()->void:
 		var x:=28+i*143
 		panel(Rect2(x,675,137,125),PANEL_DARK,13,color.darkened(.4))
 		label(Rect2(x,681,137,25),Games.medal_name(points),16,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-		label(Rect2(x,709,137,23),"%d/%d jogos" % [count,goal],13,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x,709,137,23),"%d/%d jogos" % [mini(count,goal),goal],13,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		var claim:=button(Rect2(x+6,748,125,43),"Recebido" if claimed else "+%d M" % [30,60,120][i],func(): claim_medal(tier),color,BG,14,10)
 		claim.disabled=claimed or count<goal
 	label(Rect2(28,803,424,24),medal_notice if not medal_notice.is_empty() else "Medalhas ficam na coleção elemental.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -1434,8 +1439,23 @@ func draw_game() -> void:
 			content.add_child(emblem)
 			emblem.hide()
 			game_symbols.append(emblem)
-	button(Rect2(26,789,428,54),"Encerrar · receber recompensa",finish_game,Color("#37535b"),CREAM,18)
+	game_goal_label=label(Rect2(30,779,173,25),"",12,GOLD,BOLD)
+	panel(Rect2(203,786,245,9),PANEL_DARK,5)
+	game_goal_fill=panel(Rect2(203,786,1,9),GOLD,5)
+	for mark in [5,12]: panel(Rect2(203+245*float(mark)/20-1,784,2,13),CREAM,1)
+	update_game_goal()
+	button(Rect2(26,810,428,40),"Encerrar · receber recompensa",finish_game,Color("#37535b"),CREAM,16)
 	footer("Cada ponto vale 2 moedas • Jogo favorito dá mais alegria.")
+
+func update_game_goal()->void:
+	if not is_instance_valid(game_goal_label) or not is_instance_valid(game_goal_fill): return
+	var tier:=Games.medal(game_hits)
+	var target:int=[5,12,20,20][tier]
+	var name:String=["Bronze","Prata","Ouro","Ouro!"][tier]
+	game_goal_label.text="Meta: "+name+" · %d/%d" % [mini(game_hits,target),target] if tier<3 else "Medalha de ouro!"
+	var col:=Games.medal_color(target)
+	game_goal_label.add_theme_color_override("font_color",col)
+	game_goal_fill.size.x=maxf(1,245*float(game_hits)/20.0)
 
 func choose_target() -> void:
 	last_game_target=game_target
@@ -1453,6 +1473,7 @@ func hit_target(i: int) -> void:
 	game_hits+=1
 	ping()
 	game_score_label.text="%d pts" % game_hits
+	update_game_goal()
 	if game_hits>=20: finish_game(); return
 	choose_target()
 
@@ -1460,6 +1481,7 @@ func on_arcade_score(points:int) -> void:
 	if screen!="game": return
 	game_hits=clampi(points,0,20)
 	if is_instance_valid(game_score_label): game_score_label.text="%d pts" % game_hits
+	update_game_goal()
 
 func finish_session(session:int) -> void:
 	if session==game_session: finish_game()

@@ -21,4 +21,4 @@ static func medal(points:int)->int:
 static func medal_name(points:int)->String:
 	return ["Sem medalha","Bronze","Prata","Ouro"][medal(points)]
 static func medal_color(points:int)->Color:
-	return [Color("#52747a"),Color("#d5a37a"),Color("#c3d8e5"),Color("#f8d983")][medal(points)]
+	return [Color("#95b8bc"),Color("#d5a37a"),Color("#c3d8e5"),Color("#f8d983")][medal(points)]

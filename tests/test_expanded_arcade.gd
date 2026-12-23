@@ -162,6 +162,13 @@ func run()->void:
 	check(not g.active and g.lives==0 and g.score==0,"three portal timeouts end the session")
 	ui.finish_game()
 	await process_frame
+	g=start(ui,"runes")
+	g.award(5)
+	check(ui.game_goal_label.text.contains("Prata") and is_equal_approx(ui.game_goal_fill.size.x,245.0*.25),"live medal target advances at bronze")
+	g.award(7)
+	check(ui.game_goal_label.text.contains("Ouro") and is_equal_approx(ui.game_goal_fill.size.x,245.0*.6),"live medal target advances at silver")
+	ui.finish_game()
+	await process_frame
 	# Save/load medal record and once-only claim. No cross-element pooling.
 	ui.pet.save()
 	var restored=Pet.new()
