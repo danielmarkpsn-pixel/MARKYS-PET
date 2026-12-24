@@ -30,7 +30,7 @@ func run() -> void:
 	root.add_child(net)
 	check(net.request.timeout==5.0 and net.request.body_size_limit==4096 and net.request.max_redirects==0,"bounded nonredirecting HTTP client")
 	net.base_url=""
-	check(not net.check_connection() and net.state=="unconfigured","network not contacted before deployment")
+	check(not net.check_connection() and net.state=="unconfigured","unconfigured network does not contact any endpoint")
 	# Real loopback HTTP request, never sends player details.
 	var server:=TCPServer.new()
 	var listen_result:=server.listen(0,"127.0.0.1")
@@ -73,7 +73,11 @@ func run() -> void:
 	var old_coins:int=ui.pet.coins
 	var old_needs:Array=ui.pet.needs.duplicate()
 	ui.open_network()
-	check(ui.screen=="network" and ui.network.state=="unconfigured","network available in settings")
+	check(ui.screen=="network" and ui.network.base_url==str(ProjectSettings.get_setting(Network.CONFIG_KEY)) and ui.network.state=="idle","configured network available without automatic HTTP request")
+	check(Network.valid_base(ui.network.base_url),"configured network uses a valid HTTPS base")
+	ui.network.base_url=""
+	ui.open_network()
+	check(ui.screen=="network" and ui.network.state=="unconfigured","unconfigured network remains available in settings")
 	ui.network.set_state("offline")
 	check(ui.pet.coins==old_coins and ui.pet.needs==old_needs,"offline status cannot alter pet")
 	ui.home()

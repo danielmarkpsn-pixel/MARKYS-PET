@@ -5,6 +5,15 @@ nome de Draco, progresso nem voz. O Worker não registra telemetria própria.
 Como todo serviço HTTPS, o provedor recebe metadados técnicos da conexão
 (por exemplo IP); revisar sua política de logs antes da produção.
 
+## Ambiente publicado
+
+- Worker: `encantics-api` (Cloudflare Workers).
+- Status público validado em 24/12/2026: [https://encantics-api.danielmarkpsn.workers.dev/v1/status](https://encantics-api.danielmarkpsn.workers.dev/v1/status).
+- Versão publicada pelo painel Cloudflare: `4e3194e9`.
+- A URL base do jogo já aponta para esse domínio. A publicação inicial foi manual,
+  sem token de deploy no GitHub; o workflow continua disponível para futuras atualizações
+  quando as credenciais estiverem configuradas. Não é preciso compilar APK agora.
+
 ## Publicação (separada do jogo)
 
 1. Com Node e Wrangler, autentique sua própria conta Cloudflare: `npx wrangler login`.
@@ -15,8 +24,8 @@ Como todo serviço HTTPS, o provedor recebe metadados técnicos da conexão
 4. Verifique `GET https://SEU-ENDERECO/v1/status`. Resposta esperada:
    `{"service":"encantics","api_version":1,"status":"ok"}`.
 5. No `project.godot`, defina `[encantics]` e `network/api_base_url` com
-   a URL base HTTPS real, sem caminho. O padrão vazio evita chamar servidor
-   não publicado. Nunca colocar secrets/token do Cloudflare no jogo.
+   a URL base HTTPS real, sem caminho. Se ainda não houver servidor
+   publicado, deixe o valor vazio. Nunca colocar secrets/token do Cloudflare no jogo.
 6. Abra o jogo, vá a Preferências → Rede Encantada → Testar conexão.
    Testar no modo avião, reconectar e conferir acesso às ações de cuidado.
    O botão faz um único GET, com timeout de 5 segundos; não há polling.

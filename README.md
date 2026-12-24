@@ -346,8 +346,8 @@ repete a fala modificada, com pose expressiva e visualizador de áudio.
 - API Cloudflare Workers em `online/`, sem banco ou uploads. Conexão
   HTTPS explícita, apenas ao tocar em Testar conexão, sem redirecionamento,
   com timeout e limite de resposta. Cuidar do Draco e salvar continuam locais.
-- A URL vem de `encantics/network/api_base_url` e permanece vazia até
-  publicar o Worker e confirmar o domínio; consulte [online/README.md](online/README.md).
+- API publicada e validada em HTTPS: [status da Rede Encantada](https://encantics-api.danielmarkpsn.workers.dev/v1/status).
+  A URL base já está definida em `encantics/network/api_base_url`; consulte [online/README.md](online/README.md).
 - Permissão de internet habilitada no Android; nenhuma voz, dado do Draco
   ou save é enviado. O formato de save 09 permanece inalterado.
 - Testes automatizados de protocolo, transporte local e navegação;

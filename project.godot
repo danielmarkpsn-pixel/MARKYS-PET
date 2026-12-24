@@ -32,4 +32,4 @@ driver/enable_input=true
 general/ios/session_category=2
 
 [encantics]
-network/api_base_url=""
+network/api_base_url="https://encantics-api.danielmarkpsn.workers.dev"
