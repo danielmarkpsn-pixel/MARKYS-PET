@@ -10,6 +10,8 @@ const Voice = preload("res://scripts/draco_voice.gd")
 const Network=preload("res://scripts/network_status.gd")
 const WorldFeed=preload("res://scripts/world_feed.gd")
 const AccountClient=preload("res://scripts/account_client.gd")
+const SocialClient=preload("res://scripts/social_client.gd")
+const SocialPreview=preload("res://scripts/social_preview.gd")
 const RankingClient=preload("res://scripts/ranking_client.gd")
 const RankPractice=preload("res://scripts/rank_practice.gd")
 const CloudClient=preload("res://scripts/cloud_client.gd")
@@ -104,6 +106,11 @@ var account_input:LineEdit
 var account_copied:=false
 var cloud
 var ranking
+var social
+var social_preview=SocialPreview.new()
+var social_view:="menu"
+var social_art:Control
+var social_feedback:Label
 var rank_practice=RankPractice.new()
 var rank_return:="network"
 var rank_clock:Label
@@ -202,6 +209,9 @@ func _ready() -> void:
 	ranking=RankingClient.new()
 	ranking.account=account
 	add_child(ranking)
+	social=SocialClient.new()
+	social.account=account
+	add_child(social)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -232,6 +242,11 @@ func _notification(what: int) -> void:
 		if is_instance_valid(world_feed): world_feed.invalidate()
 		if is_instance_valid(cloud): cloud.suspend()
 		if is_instance_valid(ranking): ranking.suspend()
+		if is_instance_valid(social): social.suspend()
+		if screen=="social":
+			social_preview.reset()
+			social_view="menu"
+			redraw()
 		if screen=="ranking":
 			rank_practice.clear()
 			rank_notice="Treino encerrado ao sair do aplicativo."
@@ -507,6 +522,11 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	if screen!="social":
+		social_preview.reset()
+		if is_instance_valid(social): social.suspend()
+	social_art=null
+	social_feedback=null
 	if screen!="ranking":
 		rank_practice.clear()
 		if is_instance_valid(ranking): ranking.suspend()
@@ -584,6 +604,7 @@ func redraw() -> void:
 		"account": draw_account()
 		"cloud": draw_cloud()
 		"ranking": draw_ranking()
+		"social": draw_social()
 		"result": draw_result()
 		"collection": draw_collection()
 		"wardrobe": draw_wardrobe()
@@ -1806,7 +1827,7 @@ func draw_settings() -> void:
 	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
 	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
 	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
-	footer("Encantics • Versão 0.15")
+	footer("Encantics • Versão 0.16")
 
 func open_network(back: String="settings") -> void:
 	network_return=back
@@ -1845,7 +1866,8 @@ func draw_network() -> void:
 	button(Rect2(28,553,424,55),"Mural de eventos e notícias  ›",open_world,GOLD,BG,18)
 	button(Rect2(28,620,206,55),"Conta Encantada",open_account,TEAL,BG,16)
 	button(Rect2(246,620,206,55),"Cofre Encantado",open_cloud,PANEL,TEAL,16)
-	button(Rect2(28,687,424,55),"Arena Encantada  ›",func(): open_ranking("network"),GOLD,BG,18)
+	button(Rect2(28,687,206,55),"Arena Encantada",func(): open_ranking("network"),GOLD,BG,16)
+	button(Rect2(246,687,206,55),"Amizades  ›",open_social,TEAL,BG,17)
 	button(Rect2(28,772,424,58),"Voltar",func(): screen=network_return; redraw(),GOLD,BG,20)
 	footer("Progresso e voz continuam no celular")
 
@@ -2583,3 +2605,130 @@ func draw_ranking()->void:
 		label(Rect2(28,767,424,23),rank_notice,13,GOLD,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,800,424,47),"Voltar à arena",func(): rank_practice.clear(); rank_notice=""; redraw(),PANEL,TEAL,18)
 	footer("Modo treinamento • 100% offline")
+
+# The social garden is a clearly marked, isolated preview until the pilot is
+# authorized. Existing draco assets are used, but not the player's live state.
+func open_social()->void:
+	social_preview.reset()
+	social_view="menu"
+	screen="social"
+	redraw()
+
+func social_page(page:String)->void:
+	if screen!="social" or not page in ["menu","portrait","visit"]: return
+	social_view=page
+	redraw()
+
+func leave_social()->void:
+	social_preview.reset()
+	social_view="menu"
+	if is_instance_valid(social): social.suspend()
+	open_network(network_return)
+
+func social_choose_species(species:int)->void:
+	if screen=="social" and social_view=="portrait" and social_preview.choose_species(species): redraw()
+
+func social_choose_room(which:int)->void:
+	if screen=="social" and social_view=="portrait" and social_preview.choose_room(which): redraw()
+
+func social_cycle_sample(direction:int)->void:
+	if screen=="social" and social_view=="visit" and direction in [-1,1]:
+		social_preview.choose_sample(posmod(social_preview.sample+direction,6))
+		redraw()
+
+func social_react(kind:String)->void:
+	if screen!="social" or social_view!="visit" or not is_instance_valid(social_art): return
+	if social_preview.react(kind,Time.get_ticks_msec()):
+		var reaction:Array=SocialPreview.GESTURES[kind]
+		social_art.react(reaction[1],reaction[0])
+		if is_instance_valid(social_feedback): social_feedback.text="Demonstração: "+reaction[0]
+	elif is_instance_valid(social_feedback): social_feedback.text="Espere o Draco terminar o gesto."
+
+func social_scene(rect:Rect2,species:int,which_room:int)->Control:
+	var preview:=Art.new()
+	preview.position=rect.position
+	preview.size=rect.size
+	preview.species=species
+	preview.mode="pet"
+	preview.room=which_room
+	preview.stage=1
+	preview.mood="happy"
+	preview.clip_contents=true
+	content.add_child(preview)
+	return preview
+
+func draw_social()->void:
+	brand("JARDIM DE AMIZADES")
+	match social_view:
+		"portrait": draw_social_portrait()
+		"visit": draw_social_visit()
+		_: draw_social_menu()
+
+func draw_social_menu()->void:
+	label(Rect2(28,149,424,39),"Um mundo de amizades",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,188,424,27),"PRÉVIA OFFLINE · REDE DESATIVADA",13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,225,424,269),PANEL,21,Color("#6d937f"),true)
+	var left:=make_art(Rect2(60,235,158,135),2,"pet_icon")
+	var right:=make_art(Rect2(262,235,158,135),4,"pet_icon")
+	left.stage=1
+	right.stage=1
+	glyph(Rect2(219,278,42,42),"hearts",GOLD)
+	label(Rect2(40,372,400,35),"Visitas encantadas",24,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(39,409,402,26),"Conheça um santuário de exemplo.",16,CREAM,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(42,445,396,39),"Experimentar uma visita",func(): social_page("visit"),TEAL,BG,17,12)
+	panel(Rect2(28,512,424,130),PANEL_DARK,18,Color("#776b4b"))
+	glyph(Rect2(42,528,55,55),"magic",GOLD)
+	label(Rect2(108,524,332,34),"Minha vitrine",22,GOLD,DISPLAY_FONT)
+	label(Rect2(108,559,329,24),"Escolha um Draco e um cenário.",15,MUTED)
+	button(Rect2(108,593,327,36),"Montar prévia",func(): social_page("portrait"),PANEL,CREAM,16,10)
+	panel(Rect2(28,658,424,106),Color("#1b3740"),17,Color("#54696a"))
+	label(Rect2(38,666,404,29),"Convites privados em preparação",18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(38,701,404,22),"Amigos, gestos de carinho e bloqueio.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(38,728,404,22),"Nada será compartilhado neste teste.",14,CREAM,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,791,424,50),"Voltar à Rede Encantada",leave_social,GOLD,BG,18)
+	footer("Simulação • sem amigos reais ou dados enviados")
+
+func draw_social_portrait()->void:
+	label(Rect2(28,149,424,39),"Minha vitrine",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,188,424,27),"APENAS VISUAL · NÃO PUBLICADA",13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,224,424,286),PANEL,20,TEAL.darkened(.5))
+	social_scene(Rect2(37,233,406,268),social_preview.species,social_preview.room)
+	label(Rect2(29,520,422,29),"Escolha um Draco",19,CREAM,BOLD)
+	for i in range(6):
+		var x:=28+(i%3)*145
+		var y:=555+int(i/3)*48
+		var col:=Color(Pet.SPECIES[i].color)
+		button(Rect2(x,y,134,41),Pet.SPECIES[i].element,func(): social_choose_species(i),col if social_preview.species==i else PANEL,BG if social_preview.species==i else CREAM,15,11)
+	label(Rect2(29,655,422,29),"Cenário da visita",18,CREAM,BOLD)
+	for i in range(4):
+		var x:=28+(i%2)*218
+		var y:=690+int(i/2)*41
+		button(Rect2(x,y,206,35),SocialPreview.ROOMS[i],func(): social_choose_room(i),GOLD if social_preview.room==i else PANEL,BG if social_preview.room==i else CREAM,15,10)
+	button(Rect2(28,791,424,50),"Voltar ao jardim",func(): social_page("menu"),TEAL,BG,18)
+	footer("Escolhas descartadas ao sair • sem publicar")
+
+func draw_social_visit()->void:
+	label(Rect2(28,149,424,39),"Santuário de exemplo",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,188,424,27),"VISITA SIMULADA · NENHUM AMIGO REAL",13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var spec:int=social_preview.sample
+	var col:=Color(Pet.SPECIES[spec].color)
+	panel(Rect2(28,224,424,379),PANEL,19,col.darkened(.35),true)
+	social_art=social_scene(Rect2(37,233,406,315),spec,social_preview.sample_room())
+	button(Rect2(39,555,48,39),"‹",func(): social_cycle_sample(-1),PANEL_DARK,CREAM,26,11)
+	button(Rect2(393,555,48,39),"›",func(): social_cycle_sample(1),PANEL_DARK,CREAM,26,11)
+	label(Rect2(94,552,292,43),Pet.SPECIES[spec].kind,20,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,615,424,28),"Experimente um gesto",19,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var kinds:=["wave","heart","sparkle"]
+	var titles:=["Saudar","Carinho","Centelha"]
+	var colors:=[TEAL,Color("#efb6c6"),GOLD]
+	var icons:=["wave","hearts","magic"]
+	for i in range(3):
+		var kind:String=kinds[i]
+		var x:=28+i*145
+		var gesture_button:=button(Rect2(x,651,134,73),"",func(): social_react(kind),PANEL,CREAM,15,14)
+		gesture_button.tooltip_text=titles[i]
+		glyph(Rect2(x+49,656,36,36),icons[i],colors[i])
+		label(Rect2(x+3,693,128,27),titles[i],15,colors[i],BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	social_feedback=label(Rect2(29,736,422,34),"Toque para ver a reação do Draco.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,791,424,50),"Voltar ao jardim",func(): social_page("menu"),TEAL,BG,18)
+	footer("Nenhuma visita, gesto ou recompensa é registrada")

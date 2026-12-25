@@ -50,6 +50,9 @@ func _draw() -> void:
 			stroke([Vector2(21,8),Vector2(21,15)])
 			draw_arc(Vector2(16,15),9,0,PI,28,tint,2.2,true)
 			stroke([Vector2(16,24),Vector2(16,29),Vector2(10,29),Vector2(22,29)])
+		"wave":
+			stroke([Vector2(12,27),Vector2(7,20),Vector2(6,16),Vector2(9,15),Vector2(12,19),Vector2(12,7),Vector2(15,7),Vector2(16,15),Vector2(17,4),Vector2(20,5),Vector2(20,15),Vector2(22,7),Vector2(25,8),Vector2(24,17),Vector2(27,12),Vector2(29,14),Vector2(27,23),Vector2(21,28),Vector2(12,27)])
+			draw_arc(Vector2(6,9),4,PI*.8,PI*1.6,12,tint,1.7,true)
 		"hearts":
 			heart(Vector2(16,15),10)
 		"health":

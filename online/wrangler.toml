@@ -13,6 +13,8 @@ ACCOUNTS_ENABLED = "true"
 CLOUD_SAVES_ENABLED = "false"
 # Separate ranking release gate; no production rate binding or migration yet.
 RANKINGS_ENABLED = "false"
+# Private garden pilot disabled: no social migration or dedicated limiter yet.
+SOCIAL_ENABLED = "false"
 
 [observability]
 enabled = false

@@ -447,3 +447,39 @@ mas não prova que o jogador é humano e não elimina bots ou vantagens de rede.
 ou publicação da API foi feita nesta fase. A Arena usa somente treino local;
 integração de classificação na interface, ensaios em D1 e celulares reais e
 um piloto isolado precedem eventual liberação. Consulte `online/README.md`.
+
+### v0.16 — Jardim de Amizades (prévia social)
+
+A Rede Encantada agora inclui **Amizades**, um espaço dedicado a encontros
+entre Dracos. A versão atual exibe uma demonstração **100% offline**:
+- monte uma vitrine visual usando as seis espécies originais e quatro cenários;
+- experimente visitas a santuários de exemplo e os gestos Saudar, Carinho e
+  Centelha, com as reações visuais dos Dracos;
+- nenhuma amizade, código, visita ou gesto real é criado durante a prévia;
+  as escolhas são descartadas ao sair ou pausar o aplicativo.
+
+A estrutura do futuro piloto usa contas opcionais e convites aleatórios de
+uso único, válidos por 15 minutos. O convite é revogável e precisa ser
+aceito expressamente por outro guardião com perfil voluntário. Cada conta
+poderá ter até 20 amigos. Não haverá busca pública de jogadores, chat
+aberto, voz, presença em tempo real, nomes digitados, localização ou
+compartilhamento das necessidades/idade/progresso do pet.
+
+A vitrine compartilhável contém somente pseudônimo aleatório, espécie e
+cenário escolhidos deliberadamente. Visitas só consultam vitrines de
+amigos, não o estado real do Draco; não concedem moedas, XP, recordes,
+medalhas ou itens. Gestos fixos têm intervalo de 60 s por remetente e
+amizade; é mantido somente o gesto mais recente de cada direção, sem
+histórico nem notificações. Remover amizade revoga convites pendentes dos
+dois lados; bloquear também impede novos convites entre o par, e
+desbloquear não restaura amizades. Desativar a vitrine elimina as relações,
+convites e gestos, preservando somente bloqueios privados até desbloqueio
+ou exclusão da conta.
+
+**Desativado para produção:** o módulo social, migração e cliente
+existem para testes, mas não foram publicados no Worker. Nenhum progresso
+ou dado social de jogadores foi enviado. O ranking e Cofre continuam
+independentes e bloqueados. Antes do piloto serão necessários fluxo
+real de consentimento/gerenciamento de amigos na interface, avaliação de
+privacidade e segurança, testes do D1 de homologação e Android/iOS.
+Veja `online/README.md`.

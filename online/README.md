@@ -263,3 +263,79 @@ O servidor reduz manipulação de pontuação mas não garante jogo humano:
 bots podem processar desafios visíveis, e latência de rede afeta a partida.
 Sem premiação competitiva ou comercial nesta versão. Os testes locais
 usam SQLite e não substituem a validação no D1.
+
+## Jardim de Amizades v0.16 — piloto privado não publicado
+
+`social.sql`, `social.mjs` e `scripts/social_client.gd` preparam a
+camada social separada da conta, do backup e do ranking. A API exige
+`SOCIAL_ENABLED=true`, contas ativas, ausência de manutenção,
+`ACCOUNTS_DB` e um limitador independente `SOCIAL_RATE`.
+O Worker tem `SOCIAL_ENABLED=false`; o cliente tem `RELEASED=false`.
+Sem binding novo em produção e sem migração remota. A tela atual é apenas
+um exemplo local, sem amigos ou convites simulando players reais.
+
+| Rota /v1/social/… | Método | Entrada |
+| --- | --- | --- |
+| status | GET | nenhuma (pública) |
+| state | GET | nenhuma; vitrine própria, até 20 amigos e bloqueios próprios |
+| profile | POST | species (0–5), room (0–3), share:true |
+| leave | POST | confirm:true; desativa vitrine e relações |
+| invite | POST | confirm:true; gera um código descartável e válido por 900 s |
+| revoke | POST | confirm:true; revoga o convite atual |
+| accept | POST | invite_code, confirm:true |
+| visit | POST | friend_id |
+| gesture | POST | friend_id, gesture (wave, heart ou sparkle) |
+| remove | POST | friend_id, confirm:true |
+| block | POST | friend_id, confirm:true |
+| unblock | POST | block_id, confirm:true |
+
+Exceto status, todas exigem Bearer válido. Requisições têm limite de
+512 bytes, campos estritos e sem query string. Os códigos ECF1 contêm
+128 bits aleatórios, são diferentes do código de recuperação, nunca
+integram URL e apenas o hash é persistido. Gerar novo código revoga o
+anterior (intervalo mínimo de 10 s enquanto uma emissão anterior existe).
+Aceitação usa INSERT condicionado a prazo, sessões, perfil dos dois
+participantes, capacidade, bloqueios e unicidade; o trigger consome o
+convite na mesma operação. O código pode permanecer ativo até expirar
+mesmo se o emissor sair da sessão, a menos que seja revogado.
+Não há endpoint de busca ou diretório público.
+
+A vitrine contém exclusivamente tag aleatória do módulo social (não
+correlacionada intencionalmente à tag do ranking), espécie e cenário
+escolhidos; não é um espelho do pet ativo. A amizade tem identificador
+aleatório próprio; cada leitura e cada gravação verificam o vínculo e a
+sessão. Bloquear encerra a relação, apaga gestos e invalida convites
+vigentes dos dois participantes. Remover também invalida os convites
+dos dois lados. É preciso novo convite para reconectar; bloquear impede
+conectar mesmo com um código novo. Só o autor vê seu bloqueio e pode
+retirá-lo; deixar a rede mantém os bloqueios até remoção expressa ou
+exclusão da conta. Desbloquear não refaz a relação.
+
+Sem chat de texto/áudio, presença, timestamps públicos, contato externo,
+histórico de visitas ou recompensas. Cada amizade guarda até dois gestos
+fixos mais recentes, um em cada direção, com intervalo mínimo de 60 s.
+Não existe efeito no progresso do pet. As FKs e triggers removem relações,
+gestos e convites quando uma vitrine ou conta é excluída; blocos têm FK
+das contas dos dois participantes. A lista só é uma fotografia temporária;
+um vínculo removido pode deixar de existir entre consultar e visitar.
+
+### Pré-requisitos para um piloto futuro (não executar agora)
+
+1. Criar Worker/banco D1 de homologação independente e aplicar accounts.sql
+   e social.sql. Ensaiar integridade, concorrência, consumo atômico, cascatas,
+   revogação de sessão, indisponibilidade e remoção entre dispositivos
+   usando D1 real. Os testes atuais usam SQLite local como adaptação.
+2. Provisionar namespace dedicado SOCIAL_RATE e validar inicialmente
+   120 req/60 s por chave em homologação; o limite global compartilhado
+   por localização pode atingir tráfego legítimo, então medir sob carga.
+   As regras persistidas de expiração, amizade e gestos não dependem só
+   do limitador. Não habilitar o módulo sem o binding.
+3. Finalizar interface de consentimento, convite/revogação, aceite,
+   lista/visita, remoção/bloqueio/desbloqueio e exclusão da vitrine,
+   com explicações claras dos dados compartilhados. Nunca pedir dados
+   reais, livre comunicação ou código de recuperação para amizade.
+4. Avaliar segurança e privacidade para público jovem, testar abuso
+   e definir canal de denúncia/suporte antes de liberar qualquer piloto
+   público. Validar dispositivos Android/iOS e falhas de rede.
+5. Só habilitar as duas chaves após autorização expressa e ensaios.
+   Não publicar o backup/ranking em decorrência desta funcionalidade.
