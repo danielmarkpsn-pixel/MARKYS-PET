@@ -417,3 +417,33 @@ Estrutura de backup e recuperação preparada, **desativada durante o desenvolvi
   local de protótipo; backups não são prova de recordes ou moedas legítimos.
 
 Consulte [online/README.md](online/README.md) para o protocolo e a migração.
+
+### v0.15 — Arena Encantada (preparação competitiva)
+
+O Salão de Jogos e a Rede Encantada têm uma nova Arena, com três variantes
+competitivas treináveis localmente. Os dez minijogos originais, desafios diários e
+álbum de troféus continuam independentes.
+
+| Estação | Regras do treino/piloto |
+| --- | --- |
+| Caça às Estrelas | 10 alvos, 2 pontos por acerto em até 5 s, partida até 90 s |
+| Pares Encantados | 6 pares ocultos, 24 escolhas, partida até 150 s; pares valem 3 pontos e o último 5 |
+| Jardim de Runas | 10 escolhas de grupos ortogonais de 3+, partida até 180 s; queda e reposição de runas |
+
+O treino é descartado ao sair; não concede moedas, experiência, troféus,
+medalhas nem recordes de nenhum Draco e não faz requisições.
+Os sete outros jogos não integram o piloto.
+
+A classificação futura é opcional e separada do perfil do Draco. O servidor
+gera alvos/tabuleiros, guarda o baralho privado, aceita apenas escolhas
+sequenciais e calcula a pontuação (0–20). Não há endpoint de envio de placar.
+A publicação do melhor resultado concluído exige consentimento ao iniciar
+cada partida. Apenas o top 20 por jogo na temporada piloto, com pseudônimo
+aleatório e pontos, fica público; empates têm posição igual. O servidor limita
+requisições, duração e repetição de jogadas. Isso reduz fraudes de placar,
+mas não prova que o jogador é humano e não elimina bots ou vantagens de rede.
+
+**Não ativo:** o cliente e o Worker bloqueiam a competição; nenhuma migração
+ou publicação da API foi feita nesta fase. A Arena usa somente treino local;
+integração de classificação na interface, ensaios em D1 e celulares reais e
+um piloto isolado precedem eventual liberação. Consulte `online/README.md`.

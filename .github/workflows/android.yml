@@ -77,6 +77,7 @@ jobs:
           godot --headless --path . --script res://tests/test_world_feed.gd | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_account_client.gd | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_cloud.gd | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_ranking.gd | tee -a build/test-results.txt
           node --test online/*.test.mjs | tee -a build/test-results.txt
 
       - name: Capturas para inspeção visual
@@ -149,18 +150,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.14-debug.apk"
-          test -s build/Encantics-v0.14-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.14-debug.apk
-          (cd build && sha256sum Encantics-v0.14-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.15-debug.apk"
+          test -s build/Encantics-v0.15-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.15-debug.apk
+          (cd build && sha256sum Encantics-v0.15-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.14-ANDROID
+          name: ENCANTICS-v0.15-ANDROID
           path: |
-            build/Encantics-v0.14-debug.apk
+            build/Encantics-v0.15-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png

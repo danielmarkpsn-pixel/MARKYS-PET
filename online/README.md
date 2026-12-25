@@ -212,3 +212,54 @@ ligada até concluir a validação de lançamento.
 
 O modo offline não depende desse serviço. O piloto de identidade continua ativo
 separadamente e não foi alterado em produção.
+
+## Ranking competitivo v0.15 — não publicado
+
+A API planejada usa as mesmas contas opcionais, mas não acessa o arquivo
+de progresso ou a voz. Temporada inicial fixa `pilot-01`. O cliente Godot
+`ranking_client.gd` está bloqueado por `RELEASED=false`. O Worker exige
+`RANKINGS_ENABLED=true`, `ACCOUNTS_ENABLED=true`, ausência de manutenção,
+`ACCOUNTS_DB` e um binding dedicado `RANKINGS_RATE`.
+
+| Endpoint | Autorização | Entrada |
+| --- | --- | --- |
+| GET /v1/rank/status | pública | nenhuma |
+| GET /v1/rank/board?game=stars | pública | game = stars, memory ou runes |
+| GET /v1/rank/match | Bearer | nenhuma; retoma a partida da sessão |
+| POST /v1/rank/start | Bearer | game e publish:true |
+| POST /v1/rank/act | Bearer | match_id, step e choice |
+| POST /v1/rank/cancel | Bearer | match_id e step |
+
+O servidor aceita uma partida por conta, não recebe pontuação, relógio ou
+identidade declarados pelo celular e não revela cartas não escolhidas.
+Transições concorrentes usam compare-and-swap por sessão/partida/jogada;
+a mesma escolha imediatamente anterior pode ser repetida após perda de
+resposta, sem duplicar pontos. O trigger SQL grava o melhor placar na
+mesma operação que conclui a partida; desistências, prazo expirado e
+partidas com 0 pontos não geram classificação. Excluir conta também
+remove suas partidas e classificações. Nenhum progresso do pet é alterado.
+
+O ranking público retorna até 20 registros sem ID de conta, nome do Draco,
+token ou atividade detalhada. Pseudônimo por jogo/temporada, mantido quando
+o recorde melhora. O consentimento deve informar que concluintes positivos
+serão visíveis publicamente; não há prêmio ou moeda por colocação.
+
+### Antes de qualquer piloto (não executar agora)
+
+1. Criar ambiente e banco D1 de teste isolados; aplicar accounts.sql e
+   rankings.sql. Validar trigger, chaves estrangeiras, concorrência e falhas
+   de rede no D1 real. Nunca migrar a base de produção sem autorização.
+2. Configurar binding de rate limiting exclusivo `RANKINGS_RATE` com
+   namespace novo, testar inicialmente 180 requisições/60 s por chave e
+   revisar o orçamento agregado. O limitador é por localização e não
+   substitui os controles persistidos; o limite global pode afetar usuários
+   legítimos sob carga. Medir latência e testar abuso antes de liberar.
+3. Finalizar interface explícita de consentimento, classificação, retomar
+   e cancelar partida; validar no Android/iOS, com perda de conexão.
+4. Somente com autorização e após validar o piloto, habilitar ambas as
+   chaves. Não ativar o Cofre Encantado só por habilitar a Arena.
+
+O servidor reduz manipulação de pontuação mas não garante jogo humano:
+bots podem processar desafios visíveis, e latência de rede afeta a partida.
+Sem premiação competitiva ou comercial nesta versão. Os testes locais
+usam SQLite e não substituem a validação no D1.

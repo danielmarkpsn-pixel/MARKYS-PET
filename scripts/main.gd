@@ -10,6 +10,8 @@ const Voice = preload("res://scripts/draco_voice.gd")
 const Network=preload("res://scripts/network_status.gd")
 const WorldFeed=preload("res://scripts/world_feed.gd")
 const AccountClient=preload("res://scripts/account_client.gd")
+const RankingClient=preload("res://scripts/ranking_client.gd")
+const RankPractice=preload("res://scripts/rank_practice.gd")
 const CloudClient=preload("res://scripts/cloud_client.gd")
 const CloudArchive=preload("res://scripts/cloud_archive.gd")
 const EchoSession=preload("res://scripts/echo_session.gd")
@@ -101,6 +103,12 @@ var account_mode:="menu"
 var account_input:LineEdit
 var account_copied:=false
 var cloud
+var ranking
+var rank_practice=RankPractice.new()
+var rank_return:="network"
+var rank_clock:Label
+var rank_notice:=""
+var rank_last_status:=""
 var cloud_summary:Dictionary={}
 var cloud_notice:=""
 var world_tab:="events"
@@ -191,6 +199,9 @@ func _ready() -> void:
 	cloud=CloudClient.new()
 	cloud.account=account
 	add_child(cloud)
+	ranking=RankingClient.new()
+	ranking.account=account
+	add_child(ranking)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -220,6 +231,11 @@ func _notification(what: int) -> void:
 		if is_instance_valid(network): network.cancel()
 		if is_instance_valid(world_feed): world_feed.invalidate()
 		if is_instance_valid(cloud): cloud.suspend()
+		if is_instance_valid(ranking): ranking.suspend()
+		if screen=="ranking":
+			rank_practice.clear()
+			rank_notice="Treino encerrado ao sair do aplicativo."
+			redraw()
 		if is_instance_valid(account):
 			account_mode="menu"
 			account.suspend()
@@ -242,6 +258,11 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	if app_active and show_loss(): return
 	tick_growth(delta)
+	if app_active and screen=="ranking" and is_instance_valid(rank_clock):
+		var snapshot:Dictionary=rank_practice.view(Time.get_ticks_msec())
+		if not snapshot.is_empty():
+			if snapshot.status!=rank_last_status: redraw()
+			else: rank_clock.text=rank_time_text(snapshot)
 	if app_active and screen=="echo":
 		update_echo_animation()
 	if app_active and screen=="world":
@@ -486,6 +507,10 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	if screen!="ranking":
+		rank_practice.clear()
+		if is_instance_valid(ranking): ranking.suspend()
+	rank_clock=null
 	if screen!="network" and is_instance_valid(network): network.cancel()
 	if screen!="world" and is_instance_valid(world_feed): world_feed.invalidate()
 	if screen!="account" and is_instance_valid(account): account.cancel_pending()
@@ -558,6 +583,7 @@ func redraw() -> void:
 		"world": draw_world()
 		"account": draw_account()
 		"cloud": draw_cloud()
+		"ranking": draw_ranking()
 		"result": draw_result()
 		"collection": draw_collection()
 		"wardrobe": draw_wardrobe()
@@ -1531,10 +1557,11 @@ func draw_arcade_menu() -> void:
 		label(Rect2(354,y+19,87,22),"%d / 20" % best,15,Games.medal_color(best),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		label(Rect2(354,y+42,87,19),Games.medal_name(best) if best>=5 else "JOGAR",10,Games.medal_color(best) if best>=5 else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var daily_key:String=pet.daily_game()
-	button(Rect2(28,731,424,60),"",func(): start_game(daily_key),Color("#4c534b"),CREAM,15,13)
+	button(Rect2(28,731,245,60),"",func(): start_game(daily_key),Color("#4c534b"),CREAM,15,13)
 	glyph(Rect2(42,743,36,36),"magic",GOLD)
-	label(Rect2(87,735,347,22),"DESAFIO DO DIA",12,GOLD,BOLD)
-	label(Rect2(87,758,347,27),GAME_INFO[daily_key][0]+"  ·  10 pts",17,CREAM,BOLD)
+	label(Rect2(87,735,181,22),"DESAFIO DO DIA",12,GOLD,BOLD)
+	label(Rect2(87,758,181,27),GAME_INFO[daily_key][0],13,CREAM,BOLD)
+	button(Rect2(285,731,167,60),"Arena  ›",func(): open_ranking("arcade_menu"),GOLD,BG,17,13)
 	button(Rect2(28,807,424,51),"Voltar à casa",func(): screen="house"; room=4; redraw(),TEAL,BG,17)
 
 func open_medals()->void:
@@ -1779,7 +1806,7 @@ func draw_settings() -> void:
 	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
 	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
 	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
-	footer("Encantics • Versão 0.14")
+	footer("Encantics • Versão 0.15")
 
 func open_network(back: String="settings") -> void:
 	network_return=back
@@ -1816,8 +1843,9 @@ func draw_network() -> void:
 	var check_button:=button(Rect2(28,476,424,60),"Verificando…" if state=="checking" else "Testar conexão",func(): network.check_connection(),TEAL,BG,20)
 	check_button.disabled=state in ["checking","unconfigured"]
 	button(Rect2(28,553,424,55),"Mural de eventos e notícias  ›",open_world,GOLD,BG,18)
-	button(Rect2(28,620,424,55),"Conta Encantada  ›",open_account,TEAL,BG,18)
-	button(Rect2(28,687,424,55),"Cofre Encantado  ›",open_cloud,PANEL,TEAL,18)
+	button(Rect2(28,620,206,55),"Conta Encantada",open_account,TEAL,BG,16)
+	button(Rect2(246,620,206,55),"Cofre Encantado",open_cloud,PANEL,TEAL,16)
+	button(Rect2(28,687,424,55),"Arena Encantada  ›",func(): open_ranking("network"),GOLD,BG,18)
 	button(Rect2(28,772,424,58),"Voltar",func(): screen=network_return; redraw(),GOLD,BG,20)
 	footer("Progresso e voz continuam no celular")
 
@@ -2443,3 +2471,115 @@ func draw_photo() -> void:
 func ping() -> void:
 	if pet.sound and DisplayServer.get_name()!="headless" and is_instance_valid(sound_player):
 		sound_player.play()
+
+func open_ranking(back:String="network")->void:
+	rank_return=back
+	rank_notice=""
+	rank_practice.clear()
+	screen="ranking"
+	redraw()
+
+func leave_ranking()->void:
+	rank_practice.clear()
+	if rank_return=="arcade_menu": open_arcade()
+	else: open_network(network_return)
+
+func train_rank(game:String)->void:
+	if screen!="ranking": return
+	rank_notice=""
+	if rank_practice.start(game,Time.get_ticks_msec()): redraw()
+
+func play_rank(choice:int)->void:
+	if screen!="ranking": return
+	var result:String=rank_practice.play(choice,Time.get_ticks_msec())
+	if result=="too_fast":
+		rank_notice="Aguarde um instante antes de tocar novamente."
+	elif result=="invalid_move":
+		rank_notice="Escolha outra peça."
+	else: rank_notice=""
+	redraw()
+
+func rank_time_text(snapshot:Dictionary)->String:
+	var line:="%d s de partida" % ceili(float(snapshot.remaining_ms)/1000.0)
+	if snapshot.game=="stars" and snapshot.status=="playing":
+		var target_left:=maxi(0,5000-(Time.get_ticks_msec()-int(rank_practice.data.turn_at)))
+		line+="  ·  alvo: %.1f s" % (float(target_left)/1000.0)
+	return line
+
+func draw_ranking()->void:
+	brand("ARENA ENCANTADA")
+	var practice:Dictionary=rank_practice.view(Time.get_ticks_msec())
+	if practice.is_empty():
+		label(Rect2(28,150,424,43),"O desafio dos guardiões",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		panel(Rect2(28,204,424,83),PANEL_DARK,16,GOLD.darkened(.5))
+		label(Rect2(40,211,400,34),"Competição online em preparação",18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(38,246,404,27),"Treino offline • sem publicar pontuação",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		var descriptions:=["10 alvos • toque antes de 5 s","6 pares • até 24 escolhas","10 escolhas • grupos de 3 ou mais"]
+		for i in range(RankPractice.GAMES.size()):
+			var game:String=RankPractice.GAMES[i]
+			var y:=310+i*122
+			var tint:=Color(GAME_INFO[game][5])
+			panel(Rect2(28,y,424,111),PANEL,17,tint.darkened(.5))
+			var station=GameIcon.new()
+			station.station=game
+			station.species=pet.species
+			station.position=Vector2(39,y+18)
+			station.size=Vector2(62,62)
+			content.add_child(station)
+			label(Rect2(111,y+9,330,35),GAME_INFO[game][0],21,CREAM,BOLD)
+			label(Rect2(111,y+44,332,22),descriptions[i],14,MUTED)
+			button(Rect2(111,y+72,322,31),"Treinar",func(): train_rank(game),tint,BG,15,9)
+		label(Rect2(32,682,416,30),"Os 10 minijogos originais continuam no salão.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(32,717,416,28),rank_notice,13,GOLD,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		button(Rect2(28,772,424,58),"Voltar",leave_ranking,TEAL,BG,19)
+		footer("Sem moedas, experiência ou recordes no treino")
+		return
+	rank_last_status=practice.status
+	var game:String=practice.game
+	var tint:=Color(GAME_INFO[game][5])
+	label(Rect2(26,150,428,42),GAME_INFO[game][0],28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,204,424,105),PANEL,20,tint.darkened(.5))
+	label(Rect2(44,211,392,49),"%d / 20 pontos" % int(practice.score),31,tint,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	rank_clock=label(Rect2(40,264,400,31),rank_time_text(practice),17,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if practice.status!="playing":
+		label(Rect2(28,337,424,58),"Treino concluído" if practice.status=="finished" else "Tempo encerrado",30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(28,410,424,34),"Pontuação de treino: %d" % int(practice.score),20,tint,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(28,459,424,30),"Nenhum recorde ou prêmio registrado.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		button(Rect2(28,593,424,58),"Treinar novamente",func(): train_rank(game),tint,BG,19)
+	else:
+		label(Rect2(28,321,424,30),"Jogadas: %d / %d" % [practice.step,practice.max_turns],17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var instructions:Dictionary={"stars":"Encontre a estrela em até 5 segundos.","memory":"Revele dois símbolos iguais.","runes":"Toque em grupos iguais que se encostam."}
+		label(Rect2(28,358,424,30),instructions[game],16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		var columns:int=3 if game=="stars" else 4 if game=="memory" else 5
+		var count:int=9 if game=="stars" else 12 if game=="memory" else 25
+		var cell:int=104 if game=="stars" else 78 if game=="memory" else 62
+		var gap:=10
+		var start_x:=int((480-columns*cell-(columns-1)*gap)/2)
+		var symbols:=["✦","●","◆","▲","☾","✿"]
+		var colors:=[GOLD,TEAL,Color("#b8a7de"),Color("#e6a3b7"),Color("#87c8dc"),Color("#e7aa6d")]
+		for i in range(count):
+			var face:=""
+			var fill:=PANEL
+			var ink:=CREAM
+			var locked:=false
+			match game:
+				"stars":
+					face="★" if practice.target==i else "·"
+					fill=tint if practice.target==i else PANEL
+					ink=BG if practice.target==i else MUTED
+				"memory":
+					var value:int=practice.cards[i]
+					face="?" if value<0 else symbols[value]
+					fill=PANEL if value<0 else colors[value]
+					ink=CREAM if value<0 else BG
+					locked=i in practice.matched or (practice.open.size()==1 and i in practice.open)
+				"runes":
+					var value:int=practice.board[i]
+					face=symbols[value]
+					fill=colors[value]
+					ink=BG
+			var tile:=button(Rect2(start_x+(i%columns)*(cell+gap),400+int(i/columns)*(cell+gap),cell,cell),face,func(): play_rank(i),fill,ink,30 if game!="runes" else 26,12)
+			tile.disabled=locked
+		label(Rect2(28,767,424,23),rank_notice,13,GOLD,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,800,424,47),"Voltar à arena",func(): rank_practice.clear(); rank_notice=""; redraw(),PANEL,TEAL,18)
+	footer("Modo treinamento • 100% offline")
