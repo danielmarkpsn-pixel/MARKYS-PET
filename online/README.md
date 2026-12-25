@@ -9,7 +9,11 @@ Como todo serviço HTTPS, o provedor recebe metadados técnicos da conexão
 
 - Worker: `encantics-api` (Cloudflare Workers).
 - Status público validado em 24/12/2026: [https://encantics-api.danielmarkpsn.workers.dev/v1/status](https://encantics-api.danielmarkpsn.workers.dev/v1/status).
-- Versão publicada pelo painel Cloudflare: `4e3194e9`.
+- Publicação inicial: `4e3194e9`; versão ativa da etapa 2: `58409f0b`,
+  validada em 24/12/2026 (Manaus).
+- Mural publicado: [`GET /v1/world`](https://encantics-api.danielmarkpsn.workers.dev/v1/world).
+  HTTPS respondeu com os dois eventos do calendário e duas notícias;
+  `/v1/status` também foi validado após a atualização.
 - A URL base do jogo já aponta para esse domínio. A publicação inicial foi manual,
   sem token de deploy no GitHub; o workflow continua disponível para futuras atualizações
   quando as credenciais estiverem configuradas. Não é preciso compilar APK agora.
