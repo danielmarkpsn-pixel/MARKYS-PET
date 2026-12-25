@@ -8,6 +8,7 @@ const Glyph = preload("res://scripts/glyph.gd")
 const Arcade = preload("res://scripts/arcade.gd")
 const Voice = preload("res://scripts/draco_voice.gd")
 const Network=preload("res://scripts/network_status.gd")
+const WorldFeed=preload("res://scripts/world_feed.gd")
 const EchoSession=preload("res://scripts/echo_session.gd")
 const EchoDSP=preload("res://scripts/echo_dsp.gd")
 const EchoMeter=preload("res://scripts/echo_meter.gd")
@@ -91,6 +92,12 @@ var voice_player: AudioStreamPlayer
 var echo_session
 var network
 var network_return := "settings"
+var world_feed
+var world_tab:="events"
+var world_return:="network"
+var world_notice:=""
+var world_refresh:=0.0
+var world_clock_key:=""
 var echo_meter:Control
 var echo_record_button:Button
 var echo_replay_button:Button
@@ -163,6 +170,9 @@ func _ready() -> void:
 	network=Network.new()
 	add_child(network)
 	network.changed.connect(refresh_network)
+	world_feed=WorldFeed.new()
+	add_child(world_feed)
+	world_feed.changed.connect(refresh_world)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -190,6 +200,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		app_active=false
 		if is_instance_valid(network): network.cancel()
+		if is_instance_valid(world_feed): world_feed.invalidate()
 		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend()
 		if is_instance_valid(arcade): arcade.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
@@ -211,6 +222,12 @@ func _process(delta: float) -> void:
 	tick_growth(delta)
 	if app_active and screen=="echo":
 		update_echo_animation()
+	if app_active and screen=="world":
+		world_refresh+=delta
+		if world_refresh>=1.0:
+			world_refresh=0.0
+			var key:=world_view_key()
+			if key!=world_clock_key: refresh_world()
 	if app_active and screen=="garden":
 		garden_refresh+=delta
 		if garden_refresh>=.7:
@@ -448,6 +465,7 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 
 func redraw() -> void:
 	if screen!="network" and is_instance_valid(network): network.cancel()
+	if screen!="world" and is_instance_valid(world_feed): world_feed.invalidate()
 	if screen!="echo" and is_instance_valid(echo_session) and echo_session.enabled: echo_session.clear()
 	if is_instance_valid(content):
 		remove_child(content)
@@ -508,6 +526,7 @@ func redraw() -> void:
 		"garden": draw_garden()
 		"settings": draw_settings()
 		"network": draw_network()
+		"world": draw_world()
 		"result": draw_result()
 		"collection": draw_collection()
 		"wardrobe": draw_wardrobe()
@@ -1729,7 +1748,7 @@ func draw_settings() -> void:
 	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
 	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
 	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
-	footer("Encantics • Versão 0.11")
+	footer("Encantics • Versão 0.12")
 
 func open_network(back: String="settings") -> void:
 	network_return=back
@@ -1765,13 +1784,112 @@ func draw_network() -> void:
 	label(Rect2(38,414,404,26),data[2],14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	var check_button:=button(Rect2(28,476,424,60),"Verificando…" if state=="checking" else "Testar conexão",func(): network.check_connection(),TEAL,BG,20)
 	check_button.disabled=state in ["checking","unconfigured"]
-	panel(Rect2(28,555,424,157),PANEL_DARK,18,Color("#426069"))
-	label(Rect2(46,566,390,32),"Jogo offline preservado",20,CREAM,BOLD)
-	label(Rect2(46,607,390,27),"• Progresso e cuidados permanecem no celular.",15,MUTED)
-	label(Rect2(46,638,390,27),"• O Eco Encantado não envia sua voz.",15,MUTED)
-	label(Rect2(46,669,390,27),"• Não é necessário criar uma conta.",15,MUTED)
+	button(Rect2(28,553,424,60),"Mural de eventos e notícias  ›",open_world,GOLD,BG,18)
+	panel(Rect2(28,630,424,116),PANEL_DARK,18,Color("#426069"))
+	label(Rect2(46,638,390,30),"Jogo offline preservado",19,CREAM,BOLD)
+	label(Rect2(46,676,390,25),"• Cuidados, progresso e voz ficam no celular.",14,MUTED)
+	label(Rect2(46,706,390,25),"• Não é necessário criar uma conta.",14,MUTED)
 	button(Rect2(28,772,424,58),"Voltar",func(): screen=network_return; redraw(),GOLD,BG,20)
 	footer("Encantics • Conexão opcional")
+
+func open_world(back:String="network") -> void:
+	world_return=back
+	world_tab="events"
+	world_notice=""
+	screen="world"
+	world_refresh=0.0
+	redraw()
+	world_feed.fetch_feed()
+
+func refresh_world() -> void:
+	if screen=="world" and is_inside_tree(): redraw()
+
+func world_view_key() -> String:
+	var key:String="fresh" if world_feed.fresh() else str(world_feed.state)+":stale"
+	for event in world_feed.events:
+		key+=":"+str(world_feed.event_open(event))
+	return key
+
+func world_back() -> void:
+	if world_return=="daily": open_daily()
+	else: open_network(network_return)
+
+func world_fetch() -> void:
+	world_notice=""
+	world_feed.fetch_feed()
+
+func world_claim(id:String) -> void:
+	if not app_active: return
+	var event:Dictionary=world_feed.reward_event(id)
+	if event.is_empty():
+		world_notice="Atualize o mural para confirmar o evento."
+	elif pet.claim_world_reward(event):
+		world_notice="+%d moedas recebidas!" % int(WorldFeed.REWARDS[event.reward])
+	elif id in pet.world_claimed:
+		world_notice="Você já recebeu este presente."
+	elif pet.save_error:
+		world_notice="Não foi possível salvar. Tente novamente."
+	else:
+		world_notice="Complete o requisito do evento."
+	redraw()
+
+func world_date(epoch:int) -> String:
+	var d:=Time.get_datetime_dict_from_unix_time(epoch)
+	return "%02d/%02d/%04d" % [d.day,d.month,d.year]
+
+func world_wrap(rect:Rect2, value:String, fs:int=16, color:Color=MUTED, font:Font=REG) -> Label:
+	var l:=label(rect,value,fs,color,font)
+	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	l.max_lines_visible=3
+	l.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+	return l
+
+func draw_world() -> void:
+	world_clock_key=world_view_key()
+	brand("REDE ENCANTADA")
+	label(Rect2(30,158,420,39),"Mural do Reino",29,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,209,206,47),"Eventos",func(): world_tab="events"; world_notice=""; redraw(),TEAL if world_tab=="events" else PANEL, BG if world_tab=="events" else CREAM,18)
+	button(Rect2(246,209,206,47),"Notícias",func(): world_tab="news"; world_notice=""; redraw(),TEAL if world_tab=="news" else PANEL,BG if world_tab=="news" else CREAM,18)
+	var feed_state:String=world_feed.state
+	var fresh:bool=world_feed.fresh()
+	var state_message:Dictionary={"idle":"Toque em atualizar para abrir o mural.","checking":"Buscando novidades…","offline":"Sem conexão. Cuide do Draco normalmente.","unavailable":"Mural indisponível. Tente novamente.","maintenance":"O mural está em manutenção.","incompatible":"Atualize o jogo para acessar o mural.","unconfigured":"Servidor ainda não configurado.","stale":"Mural desatualizado. Atualize para resgatar."}
+	var msg:String="Mural atualizado • horário do servidor (UTC)" if fresh else state_message.get(feed_state,"Mural desatualizado. Atualize para resgatar.")
+	if not fresh and world_feed.has_snapshot and feed_state!="checking": msg="Última leitura • resgates indisponíveis"
+	panel(Rect2(28,268,424,39),PANEL_DARK,10,Color("#50676a"))
+	label(Rect2(36,272,408,31),msg,14,TEAL if fresh else GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var items:Array=world_feed.events if world_tab=="events" else world_feed.news
+	if items.is_empty():
+		panel(Rect2(28,325,424,315),PANEL,20,Color("#52686b"))
+		glyph(Rect2(203,359,74,74),"magic",GOLD)
+		label(Rect2(43,458,394,45),"Nenhum evento" if world_tab=="events" and fresh else "Nenhuma novidade" if fresh else "Portal do reino",24,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(42,512,396,30),"Volte mais tarde!" if fresh else "Atualize quando estiver conectado.",17,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		for index in range(mini(2,items.size())):
+			var item:Dictionary=items[index]
+			var y:=322+index*208
+			var is_event:=world_tab=="events"
+			panel(Rect2(28,y,424,198),PANEL,18,Color("#8d815f") if is_event else Color("#526c70"),true)
+			glyph(Rect2(42,y+13,34,34),"magic" if is_event else "hearts",GOLD if is_event else TEAL)
+			label(Rect2(83,y+10,349,28),item.title,18,CREAM,BOLD)
+			if is_event:
+				var opened:bool=world_feed.event_open(item)
+				var state_label:="ATIVO" if opened else "EM BREVE" if fresh and world_feed.current_time()<item.starts_at else "ENCERRADO" if fresh else "SEM CONFIRMAÇÃO"
+				label(Rect2(83,y+37,350,23),state_label+" • "+world_date(item.starts_at)+" a "+world_date(item.ends_at),12,TEAL if opened else GOLD,BOLD)
+				world_wrap(Rect2(43,y+65,394,59),item.body,15,MUTED)
+				var known:bool=WorldFeed.REWARDS.has(item.reward)
+				var claimed:bool=item.id in pet.world_claimed
+				var eligible:bool=known and pet.world_reward_eligible(item.reward)
+				var reward_label:="Recebido" if claimed else "Atualize o mural" if not fresh else "Em breve" if not opened else "Atualize o jogo" if not known else "Adote um Draco" if not pet.born else "Complete o desafio" if not eligible else "Resgatar +%d moedas" % int(WorldFeed.REWARDS[item.reward])
+				var b:=button(Rect2(43,y+134,394,49),reward_label,world_claim.bind(item.id),GOLD,BG,16)
+				b.disabled=claimed or not opened or not eligible
+			else:
+				label(Rect2(83,y+37,350,23),world_date(item.published_at),13,TEAL,BOLD)
+				world_wrap(Rect2(43,y+69,394,104),item.body,18,CREAM)
+	label(Rect2(30,742,420,28),world_notice,14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var update:=button(Rect2(28,777,205,58),"Atualizando…" if feed_state=="checking" else "Atualizar mural",world_fetch,TEAL,BG,17)
+	update.disabled=feed_state in ["checking","unconfigured"]
+	button(Rect2(246,777,206,58),"Voltar",world_back,GOLD,BG,18)
+	footer("Presentes do protótipo • sem conta ou envio de dados")
 
 func home() -> void:
 	if show_loss(): return
@@ -2057,6 +2175,7 @@ func draw_daily() -> void:
 	pet.ensure_daily()
 	brand("DIÁRIO MÁGICO")
 	button(Rect2(24,31,101,32),"Conquistas",open_achievements,PANEL,CREAM,12,10)
+	button(Rect2(355,31,101,32),"Eventos",func(): open_world("daily"),PANEL,TEAL,12,10)
 	label(Rect2(25,151,430,44),"Pequenas aventuras",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,199,430,28),"Missões de hoje  •  %d moedas" % pet.coins,16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(Pet.DAILY_TASKS.size()):

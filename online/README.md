@@ -1,6 +1,6 @@
-# Rede Encantada — etapa 1
+# Rede Encantada — etapas 1 e 2
 
-API pública, somente leitura; não usa banco, login, cookies, identificadores,
+API pública, somente leitura (status e mural); não usa banco, login, cookies, identificadores,
 nome de Draco, progresso nem voz. O Worker não registra telemetria própria.
 Como todo serviço HTTPS, o provedor recebe metadados técnicos da conexão
 (por exemplo IP); revisar sua política de logs antes da produção.
@@ -53,6 +53,31 @@ sem acessar o dashboard pelo navegador:
 O deploy inicial não precisa
 de banco, assinatura de loja ou alterações nos outros projetos MARKYS.
 A API não recebe gravações do Eco Encantado. Nenhuma mudança no save v09.
+
+## Mural público v1 (etapa 2)
+
+`GET /v1/world` entrega `service`, `api_version`, `feed_version`, `status`,
+`server_time` (Unix UTC), até duas notícias e dois eventos atuais/próximos.
+O fim de evento é exclusivo; notícias futuras e eventos encerrados não são
+enviados. O status original `/v1/status` continua idêntico.
+
+O calendário reside em `worker.mjs` (NEWS e EVENTS). Publique novos avisos
+e janelas editando essas listas; nunca reutilize um identificador de evento.
+Os textos são dados, não código. Tipos locais permitidos:
+
+- `welcome`: 25 moedas, requer Draco adotado e saudável o suficiente para estar vivo.
+- `arcade10`: 40 moedas, requer Draco vivo e recorde de 10 pontos em qualquer minijogo.
+
+Não enviar valores monetários, URLs, scripts nem comandos. Tipos desconhecidos
+são apenas informativos. O aplicativo nunca envia o resultado de um resgate;
+a recompensa e seu identificador são gravados juntos no save de protótipo.
+Não há garantia de resgate único entre aparelhos ou após reset do save.
+Futuras contas e economia real precisarão de validação e transações no servidor.
+
+A consulta ocorre ao abrir ou atualizar o mural; não há polling. Resgates exigem
+uma leitura bem-sucedida com menos de cinco minutos, tempo monotônico local e
+janela confirmada pelo servidor. Manutenção, erro, saída ou pausa invalidam
+a leitura para fins de resgate. O cuidado offline segue independente.
 
 ## Evolução
 

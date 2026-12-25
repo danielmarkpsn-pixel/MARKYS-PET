@@ -353,3 +353,22 @@ repete a fala modificada, com pose expressiva e visualizador de áudio.
 - Testes automatizados de protocolo, transporte local e navegação;
   não substituem validação TLS na hospedagem e em Android/iOS reais.
 - APK continua manual. Deploy do Worker é uma operação separada.
+
+## Versão 0.12 — Mural do Reino (Rede Encantada, etapa 2)
+
+- **Diário → Eventos** ou Preferências → Rede Encantada → Mural de eventos e notícias.
+- Mural público de notícias, eventos ativos e próximos eventos, com horários UTC do servidor.
+  O primeiro calendário é Festival da Aurora (24/12/2026 até 07/01/2027, fim exclusivo)
+  e Desafio das Estrelas (07/01 até 22/01/2027, fim exclusivo).
+- Presentes locais: 25 moedas de boas-vindas e 40 moedas ao ter recorde de 10 pontos
+  em qualquer minijogo. Os valores e requisitos são fixos no cliente; a API fornece
+  somente o tipo de prêmio. Uma reivindicação por identificador de evento e save.
+- Sem conta, dados de jogador, voz, banco de dados, compras, telemetria própria
+  ou sincronização. O progresso local continua provisório.
+- A última leitura fica apenas em memória; perda da conexão, saída do mural,
+  pausa do app ou validade de cinco minutos bloqueiam novos resgates até atualizar.
+  Não há polling ou execução de conteúdo remoto. O cuidado offline não depende do mural.
+- Save de protótipo v09 recebe o campo opcional `world_claimed`; saves antigos continuam
+  compatíveis. Não é carteira segura, recompensa persistente na nuvem ou anti-cheat.
+- Testes de protocolo, relógio, transporte, resgates, persistência e navegação.
+  APK segue exclusivamente manual.

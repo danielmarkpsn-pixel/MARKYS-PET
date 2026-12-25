@@ -71,6 +71,7 @@ jobs:
           godot --headless --path . --script res://tests/test_echo.gd --fixed-fps 60 | tee -a build/test-results.txt
 
           godot --headless --path . --script res://tests/test_network.gd | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_world_feed.gd | tee -a build/test-results.txt
           node --test online/worker.test.mjs | tee -a build/test-results.txt
 
       - name: Capturas para inspeção visual

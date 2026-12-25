@@ -4,6 +4,7 @@ class_name PetState
 const Garden=preload("res://scripts/garden_catalog.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
+const WorldFeed=preload("res://scripts/world_feed.gd")
 const SAVE_PATH := "user://encantics_prototype_09.json"
 # Elapsed foreground play/care time per creature, never XP or calendar time.
 const GROWTH_STAGES := ["Recém-nascido","Filhote","Jovem","Adolescente","Adulto"]
@@ -84,6 +85,9 @@ var condition:="healthy"
 var decor_owned:Array[String]=["classic"]
 var room_decor:="classic"
 var achievement_claimed:Array[String]=[]
+# Prototype-only, per save (not a server-authoritative wallet).
+var world_claimed:Array[String]=[]
+const WORLD_CLAIM_LIMIT:=128
 
 func level() -> int:
 	return 1 + int(xp / 100.0)
@@ -303,6 +307,7 @@ func start(index: int, given_name: String, now: float) -> void:
 	decor_owned=["classic"]
 	room_decor="classic"
 	achievement_claimed.clear()
+	world_claimed.clear()
 	needs = [80.0, 85.0, 85.0, 75.0, 100.0, 40.0]
 	sleeping = false
 	born = true
@@ -655,6 +660,31 @@ func reward_game(hits: int, game: String="stars",active_seconds:float=0.0) -> vo
 	needs[0] = maxf(0.0, needs[0] - points * .36-duration*.025)
 	needs[1] = maxf(0.0, needs[1] - points * .16-duration*.009)
 
+func world_reward_eligible(reward:String) -> bool:
+	if not born or needs[4]<=0 or not pending_loss.is_empty() or not pending_legacy.is_empty(): return false
+	match reward:
+		"welcome": return true
+		"arcade10":
+			for key in Games.ORDER:
+				if int(records.get(key,0))>=10: return true
+	return false
+
+func claim_world_reward(event:Dictionary) -> bool:
+	# Caller must obtain this event from WorldFeed.reward_event (fresh online snapshot).
+	var id:Variant=event.get("id")
+	var template:Variant=event.get("reward")
+	if not WorldFeed.valid_id(id) or not template is String or not WorldFeed.REWARDS.has(template): return false
+	if id in world_claimed or world_claimed.size()>=WORLD_CLAIM_LIMIT or not world_reward_eligible(template): return false
+	var amount:int=WorldFeed.REWARDS[template]
+	coins+=amount
+	world_claimed.append(id)
+	# Claim marker and reward are written together. Failure rolls both back in memory.
+	if not save():
+		coins-=amount
+		world_claimed.erase(id)
+		return false
+	return true
+
 func save() -> bool:
 	if not born and pending_legacy.is_empty() and collection.is_empty() and legacy.is_empty() and pending_loss.is_empty(): return true
 	sync_current()
@@ -662,7 +692,7 @@ func save() -> bool:
 	if file == null:
 		save_error = true
 		return false
-	file.store_string(JSON.stringify({"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed}))
+	file.store_string(JSON.stringify({"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed}))
 	file.flush()
 	file.close()
 	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))
@@ -796,6 +826,12 @@ func load_save(now: float) -> bool:
 	if ac is Array:
 		for a in Catalog.ACHIEVEMENTS:
 			if a.key in ac: achievement_claimed.append(a.key)
+	world_claimed=[]
+	var wc:Variant=data.get("world_claimed",[])
+	if wc is Array:
+		for id in wc:
+			if WorldFeed.valid_id(id) and not id in world_claimed: world_claimed.append(id)
+			if world_claimed.size()>=WORLD_CLAIM_LIMIT: break
 	ensure_daily()
 	born = bool(data.get("born",true)) and pending_legacy.is_empty() and pending_loss.is_empty()
 	advance(now)
