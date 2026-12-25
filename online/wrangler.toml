@@ -5,3 +5,10 @@ workers_dev = true
 
 [vars]
 MAINTENANCE_MODE = "false"
+
+# Keep disabled until the dedicated schema, edge limiter and private logging
+# configuration have been verified in the deployment.
+ACCOUNTS_ENABLED = "false"
+
+[observability]
+enabled = false

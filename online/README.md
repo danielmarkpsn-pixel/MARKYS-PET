@@ -1,7 +1,8 @@
-# Rede Encantada — etapas 1 e 2
+# Rede Encantada — etapas 1 a 3
 
-API pública, somente leitura (status e mural); não usa banco, login, cookies, identificadores,
-nome de Draco, progresso nem voz. O Worker não registra telemetria própria.
+Status e mural públicos, somente leitura, sem identificação. A v0.13 acrescenta
+contas opcionais com banco exclusivo, inicialmente desativadas. Nenhum endpoint
+recebe progresso, nome de Draco ou voz. O Worker não registra telemetria própria.
 Como todo serviço HTTPS, o provedor recebe metadados técnicos da conexão
 (por exemplo IP); revisar sua política de logs antes da produção.
 
@@ -21,7 +22,7 @@ Como todo serviço HTTPS, o provedor recebe metadados técnicos da conexão
 ## Publicação (separada do jogo)
 
 1. Com Node e Wrangler, autentique sua própria conta Cloudflare: `npx wrangler login`.
-2. Nesta pasta: `node --test worker.test.mjs` e `npx wrangler deploy`.
+2. Nesta pasta: `node --test *.test.mjs (Node 22+)` e `npx wrangler deploy`.
    Confira se o nome novo `encantics-api` não está em uso antes da publicação.
 3. Use o endereço HTTPS gerado pelo Cloudflare (ou configure um subdomínio
    exclusivo, sugestão: `encantics-api.markysconvites.com`).
@@ -87,9 +88,41 @@ a leitura para fins de resgate. O cuidado offline segue independente.
 
 1. Status e diagnóstico.
 2. Notícias/eventos públicos (sem código ou conteúdo executável remoto).
-3. Identidade e autenticação segura, privacidade e recuperação de conta.
+3. Identidade opcional por código aleatório (implementada; ativação condicionada à infraestrutura).
 4. Sincronização versionada e resolução de conflitos; autoridade do servidor.
 5. Recordes online com validação e proteção contra abuso.
 6. Amigos e visitas com consentimento, bloqueio e moderação.
 7. Presentes e economia com transações idempotentes e logs.
 8. Multiplayer e eventos coletivos.
+
+## Conta Encantada v1 (etapa 3)
+
+Ativação segura (apenas para Encantics, não altere outros Workers ou bancos):
+
+1. Criar um D1 exclusivo `encantics-accounts` e executar `accounts.sql`.
+   Verificar a existência da tabela; não reutilizar banco do RH ou outros jogos.
+2. Vincular esse banco ao Worker como `ACCOUNTS_DB`. Criar um rate limiter
+   exclusivo `ACCOUNTS_RATE` com namespace numérico próprio, limite 20 e período
+   60 segundos; a chave do piloto é compartilhada por localização de borda
+   (não é garantia de limite global).
+3. Confirmar que as opções de logs/invocações/traces não registram credenciais
+   de requests no Worker. `[observability] enabled = false` no Wrangler.
+   Não logar corpos, cabeçalhos, credenciais ou dados pessoais.
+4. Somente após as verificações, definir `ACCOUNTS_ENABLED=true`. A configuração
+   versionada padrão permanece false até que os bindings reais sejam registrados.
+   Sem ambos bindings, o Worker falha fechado mesmo com a flag true.
+5. Confirmar `/v1/account/status` com `available:true`, testar criação,
+   sessão e exclusão de conta descartável, e revalidar status/mural. Se o teste
+   falhar, retornar a flag a false. Monitorar limites e custo do provedor.
+
+API v1: `GET /v1/account/status`, `POST /v1/account/register`,
+`POST /v1/account/login`, `GET /v1/account/me`, `POST /v1/account/logout`,
+`POST /v1/account/delete`. Cadastro/login/exclusão aceitam JSON contendo
+exclusivamente `recovery_code`; operações de sessão usam Authorization Bearer.
+Nunca incluir credenciais em URL. O código é a única chave de acesso; a perda
+dele implica perda de acesso. O cliente gera 32 bytes aleatórios e o servidor
+armazena SHA-256 do código, não o segredo. Sessão aleatória de 32 bytes com hash
+no D1, expiração absoluta em 30 minutos, renovação a cada login.
+Logout offline elimina a sessão local, mas o token remoto pode durar até expirar.
+A exclusão é definitiva e exige código e sessão válidos; não afeta o save local.
+Não há sincronização de progresso, ranking ou economia online nesta etapa.

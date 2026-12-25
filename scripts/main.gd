@@ -9,6 +9,7 @@ const Arcade = preload("res://scripts/arcade.gd")
 const Voice = preload("res://scripts/draco_voice.gd")
 const Network=preload("res://scripts/network_status.gd")
 const WorldFeed=preload("res://scripts/world_feed.gd")
+const AccountClient=preload("res://scripts/account_client.gd")
 const EchoSession=preload("res://scripts/echo_session.gd")
 const EchoDSP=preload("res://scripts/echo_dsp.gd")
 const EchoMeter=preload("res://scripts/echo_meter.gd")
@@ -93,6 +94,10 @@ var echo_session
 var network
 var network_return := "settings"
 var world_feed
+var account
+var account_mode:="menu"
+var account_input:LineEdit
+var account_copied:=false
 var world_tab:="events"
 var world_return:="network"
 var world_notice:=""
@@ -173,6 +178,9 @@ func _ready() -> void:
 	world_feed=WorldFeed.new()
 	add_child(world_feed)
 	world_feed.changed.connect(refresh_world)
+	account=AccountClient.new()
+	add_child(account)
+	account.changed.connect(refresh_account)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -201,6 +209,9 @@ func _notification(what: int) -> void:
 		app_active=false
 		if is_instance_valid(network): network.cancel()
 		if is_instance_valid(world_feed): world_feed.invalidate()
+		if is_instance_valid(account):
+			account_mode="menu"
+			account.suspend()
 		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend()
 		if is_instance_valid(arcade): arcade.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
@@ -466,7 +477,10 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 func redraw() -> void:
 	if screen!="network" and is_instance_valid(network): network.cancel()
 	if screen!="world" and is_instance_valid(world_feed): world_feed.invalidate()
+	if screen!="account" and is_instance_valid(account): account.cancel_pending()
 	if screen!="echo" and is_instance_valid(echo_session) and echo_session.enabled: echo_session.clear()
+	if is_instance_valid(account_input): account_input.clear()
+	account_input=null
 	if is_instance_valid(content):
 		remove_child(content)
 		content.queue_free()
@@ -527,6 +541,7 @@ func redraw() -> void:
 		"settings": draw_settings()
 		"network": draw_network()
 		"world": draw_world()
+		"account": draw_account()
 		"result": draw_result()
 		"collection": draw_collection()
 		"wardrobe": draw_wardrobe()
@@ -1748,7 +1763,7 @@ func draw_settings() -> void:
 	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
 	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
 	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
-	footer("Encantics • Versão 0.12")
+	footer("Encantics • Versão 0.13")
 
 func open_network(back: String="settings") -> void:
 	network_return=back
@@ -1784,11 +1799,10 @@ func draw_network() -> void:
 	label(Rect2(38,414,404,26),data[2],14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	var check_button:=button(Rect2(28,476,424,60),"Verificando…" if state=="checking" else "Testar conexão",func(): network.check_connection(),TEAL,BG,20)
 	check_button.disabled=state in ["checking","unconfigured"]
-	button(Rect2(28,553,424,60),"Mural de eventos e notícias  ›",open_world,GOLD,BG,18)
-	panel(Rect2(28,630,424,116),PANEL_DARK,18,Color("#426069"))
-	label(Rect2(46,638,390,30),"Jogo offline preservado",19,CREAM,BOLD)
-	label(Rect2(46,676,390,25),"• Cuidados, progresso e voz ficam no celular.",14,MUTED)
-	label(Rect2(46,706,390,25),"• Não é necessário criar uma conta.",14,MUTED)
+	button(Rect2(28,553,424,55),"Mural de eventos e notícias  ›",open_world,GOLD,BG,18)
+	button(Rect2(28,620,424,55),"Conta Encantada  ›",open_account,TEAL,BG,18)
+	label(Rect2(40,689,400,26),"A conta é opcional. O cuidado é offline.",15,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(40,718,400,25),"Progresso e voz permanecem no celular.",14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,772,424,58),"Voltar",func(): screen=network_return; redraw(),GOLD,BG,20)
 	footer("Encantics • Conexão opcional")
 
@@ -1890,6 +1904,127 @@ func draw_world() -> void:
 	update.disabled=feed_state in ["checking","unconfigured"]
 	button(Rect2(246,777,206,58),"Voltar",world_back,GOLD,BG,18)
 	footer("Presentes do protótipo • sem conta ou envio de dados")
+
+func open_account() -> void:
+	account_mode="menu"
+	account_copied=false
+	screen="account"
+	if not account.active(): account.forget_session()
+	redraw()
+	account.check_status()
+
+func refresh_account() -> void:
+	if screen!="account" or not is_inside_tree(): return
+	if account.state in ["signed_in","logged_out","logout_local","deleted","bad_session"]: account_mode="menu"
+	redraw()
+
+func begin_account() -> void:
+	if account.generate_code():
+		account_mode="create"
+		account_copied=false
+		redraw()
+
+func account_copy() -> void:
+	if account.pending_code!="":
+		DisplayServer.clipboard_set(account.pending_code)
+		account_copied=true
+		redraw()
+
+func account_cancel_form() -> void:
+	if is_instance_valid(account_input): account_input.clear()
+	account.clear_pending()
+	account_mode="menu"
+	redraw()
+
+func account_submit() -> void:
+	if not is_instance_valid(account_input): return
+	var code:=account_input.text
+	account_input.clear()
+	if account_mode=="delete": account.delete_account(code)
+	else: account.login(code)
+	code=""
+
+func account_input_field(rect:Rect2) -> void:
+	account_input=LineEdit.new()
+	account_input.position=rect.position
+	account_input.size=rect.size
+	account_input.secret=true
+	account_input.max_length=74
+	account_input.placeholder_text="Cole seu código ECA1-..."
+	account_input.add_theme_font_override("font",REG)
+	account_input.add_theme_font_size_override("font_size",18)
+	account_input.add_theme_stylebox_override("normal",StyleBoxFlat.new())
+	account_input.add_theme_color_override("font_color",CREAM)
+	var style:=StyleBoxFlat.new()
+	style.bg_color=PANEL_DARK
+	style.set_corner_radius_all(12)
+	style.set_border_width_all(1)
+	style.border_color=TEAL.darkened(.3)
+	style.content_margin_left=10
+	style.content_margin_right=10
+	account_input.add_theme_stylebox_override("normal",style)
+	content.add_child(account_input)
+
+func draw_account() -> void:
+	brand("CONTA ENCANTADA")
+	label(Rect2(26,158,428,44),"Seu portal pessoal",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	var busy:bool=account.operation!=""
+	var msg:Dictionary={"idle":"Conexão opcional","checking":"Aguarde a resposta…","ready":"Piloto disponível","disabled":"Contas ainda indisponíveis","signed_in":"Conta conectada","verified":"Sessão confirmada","logged_out":"Sessão encerrada","logout_local":"Saiu neste aparelho; sessão expira em até 30 min.","deleted":"Conta excluída","bad_session":"Sessão expirada. Entre novamente.","bad_code":"Código inválido ou não corresponde à conta.","rate_limited":"Muitas tentativas. Aguarde 1 minuto.","full":"Limite do piloto atingido.","offline":"Sem conexão. Tente novamente.","invalid_reply":"Resposta não validada.","unconfigured":"Servidor não configurado"}
+	panel(Rect2(28,212,424,47),PANEL_DARK,12,Color("#58746c"))
+	label(Rect2(35,218,410,33),str(msg.get(account.state,"Conexão opcional")),14,TEAL if account.available else GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if account_mode=="create" and account.pending_code!="":
+		panel(Rect2(28,280,424,375),PANEL,20,Color("#a38b61"))
+		label(Rect2(42,293,396,33),"Guarde este código secreto",22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		world_wrap(Rect2(49,337,382,62),"É sua única forma de recuperar a conta. Não compartilhe. Guarde em lugar privado antes de criar.",16,CREAM)
+		var key:String=account.pending_code
+		label(Rect2(42,403,396,23),"ECA1-",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		for i in range(4):
+			label(Rect2(42,431+i*28,396,26),key.substr(5+i*16,16),19,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var copy_button:=button(Rect2(43,552,394,48),"Código copiado" if account_copied else "Copiar código",account_copy,TEAL,BG,17)
+		copy_button.disabled=busy
+		label(Rect2(40,610,400,27),"Sem e-mail, sem recuperação alternativa.",14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		var create:=button(Rect2(28,675,424,57),"Já guardei o código • Criar conta",func(): account.register(),GOLD,BG,17)
+		create.disabled=busy or not account.available
+		var cancel:=button(Rect2(28,755,424,58),"Cancelar",account_cancel_form,PANEL,CREAM,18)
+		cancel.disabled=busy
+	elif account_mode in ["login","delete"]:
+		panel(Rect2(28,280,424,345),PANEL,20,Color("#927b61") if account_mode=="delete" else Color("#58746c"))
+		label(Rect2(43,295,394,40),"Excluir conta?" if account_mode=="delete" else "Entre com seu código",23,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		world_wrap(Rect2(43,350,394,92),"A exclusão é permanente; não apaga o Draco local. Confirme com seu código secreto." if account_mode=="delete" else "Cole o código que você guardou ao criar a Conta Encantada.",17,CREAM)
+		account_input_field(Rect2(43,448,394,56))
+		var submit:=button(Rect2(43,529,394,57),"Excluir definitivamente" if account_mode=="delete" else "Entrar",account_submit,Color("#e6a3a0") if account_mode=="delete" else GOLD,BG,18)
+		submit.disabled=busy or not account.available
+		account_input.editable=not busy
+		var back:=button(Rect2(28,755,424,58),"Cancelar",account_cancel_form,PANEL,CREAM,18)
+		back.disabled=busy
+	elif account.active():
+		panel(Rect2(28,280,424,278),PANEL,20,Color("#699d88"))
+		glyph(Rect2(204,302,72,72),"magic",TEAL)
+		label(Rect2(43,382,394,42),"Conta conectada",25,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(43,434,394,28),"ID: "+account.account_id.substr(0,16),15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(43,470,394,27),account.account_id.substr(16),15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(43,512,394,26),"Sessão temporária • sem sincronização",14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		var verify:=button(Rect2(28,575,424,49),"Verificar sessão",func(): account.verify(),TEAL,BG,17)
+		verify.disabled=busy
+		var logout:=button(Rect2(28,637,424,49),"Sair da conta",func(): account.logout(),GOLD,BG,17)
+		logout.disabled=busy
+		var deletion:=button(Rect2(28,700,424,44),"Excluir conta",func(): account_mode="delete"; redraw(),PANEL,Color("#f2aeaa"),16)
+		deletion.disabled=busy
+		var back:=button(Rect2(28,755,424,58),"Voltar",func(): open_network(network_return),PANEL,CREAM,18)
+		back.disabled=busy
+	else:
+		panel(Rect2(28,280,424,250),PANEL,20,Color("#58746c"))
+		glyph(Rect2(204,301,72,72),"magic",GOLD)
+		label(Rect2(43,385,394,38),"Crie sua identidade mágica",23,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		world_wrap(Rect2(48,433,384,84),"Sem nome real, e-mail ou telefone. O acesso usa um código secreto; o progresso do Draco continua local.",16,MUTED)
+		var create:=button(Rect2(28,550,424,55),"Criar Conta Encantada",begin_account,GOLD,BG,19)
+		create.disabled=busy or not account.available
+		var login:=button(Rect2(28,618,424,55),"Já tenho um código",func(): account_mode="login"; redraw(),TEAL,BG,18)
+		login.disabled=busy or not account.available
+		var retry:=button(Rect2(28,686,424,46),"Verificar disponibilidade",func(): account.check_status(),PANEL,TEAL,16)
+		retry.disabled=busy
+		button(Rect2(28,755,424,58),"Voltar",func(): open_network(network_return),PANEL,CREAM,18)
+	footer("Conta opcional • nada do Draco vai para o servidor")
 
 func home() -> void:
 	if show_loss(): return

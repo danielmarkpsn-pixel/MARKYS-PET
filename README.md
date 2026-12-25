@@ -42,8 +42,8 @@ assinatura e revisão da loja.
 Animações e ambientação mais elaboradas, modelos/cenários exclusivos, evolução
 visual própria para cada criatura, coleção de vários pets, loja cosmética,
 inventário, aventuras, eventos, sincronização e publicação nas lojas.
-O jogo atual mantém até seis Dracos no santuário e não tem conta online;
-as moedas são exclusivamente virtuais.
+O jogo atual mantém até seis Dracos no santuário. A conta online opcional da v0.13
+está em piloto e não sincroniza progresso; as moedas são exclusivamente virtuais.
 
 ## Fontes
 
@@ -372,3 +372,21 @@ repete a fala modificada, com pose expressiva e visualizador de áudio.
   compatíveis. Não é carteira segura, recompensa persistente na nuvem ou anti-cheat.
 - Testes de protocolo, relógio, transporte, resgates, persistência e navegação.
   APK segue exclusivamente manual.
+
+## Versão 0.13 — Conta Encantada (Rede Encantada, etapa 3)
+
+- Identidade opcional com código aleatório de recuperação (256 bits), sem nome real,
+  e-mail, telefone ou senha escolhida pelo jogador. Se perder o código, não há
+  recuperação alternativa. Copie e guarde em local privado; limpe a área de
+  transferência após guardar.
+- Cadastro, entrada, consulta, saída e exclusão. Sessão de até 30 minutos,
+  apenas em memória, invalidada localmente ao fechar ou colocar o app em segundo
+  plano. Nova entrada substitui a sessão anterior.
+- O serviço guarda somente identificadores aleatórios e resumos criptográficos
+  das credenciais; o piloto comporta até 500 contas. Não se envia progresso,
+  Dracos, moedas, voz ou recordes.
+- A disponibilidade começa desativada até que o banco exclusivo, limite de
+  requisições e configuração de logs sejam confirmados. O servidor público
+  e o modo offline continuam independentes.
+- Testes locais da API e cliente (incluindo transporte real em loopback).
+  Nenhum APK foi exportado. Veja [online/README.md](online/README.md).
