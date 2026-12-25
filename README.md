@@ -385,8 +385,9 @@ repete a fala modificada, com pose expressiva e visualizador de áudio.
 - O serviço guarda somente identificadores aleatórios e resumos criptográficos
   das credenciais; o piloto comporta até 500 contas. Não se envia progresso,
   Dracos, moedas, voz ou recordes.
-- A disponibilidade começa desativada até que o banco exclusivo, limite de
-  requisições e configuração de logs sejam confirmados. O servidor público
-  e o modo offline continuam independentes.
+- Piloto ativo na Cloudflare após criação do banco exclusivo, limite de
+  requisições e desativação dos logs de requisição do Worker. O status público
+  confirma disponibilidade; o modo offline continua independente.
+  Cadastro completo em produção e em aparelho real ainda precisam de validação.
 - Testes locais da API e cliente (incluindo transporte real em loopback).
   Nenhum APK foi exportado. Veja [online/README.md](online/README.md).

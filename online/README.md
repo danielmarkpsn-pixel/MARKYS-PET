@@ -1,7 +1,7 @@
 # Rede Encantada — etapas 1 a 3
 
 Status e mural públicos, somente leitura, sem identificação. A v0.13 acrescenta
-contas opcionais com banco exclusivo, inicialmente desativadas. Nenhum endpoint
+contas opcionais com banco exclusivo, em piloto ativo. Nenhum endpoint
 recebe progresso, nome de Draco ou voz. O Worker não registra telemetria própria.
 Como todo serviço HTTPS, o provedor recebe metadados técnicos da conexão
 (por exemplo IP); revisar sua política de logs antes da produção.
@@ -88,7 +88,7 @@ a leitura para fins de resgate. O cuidado offline segue independente.
 
 1. Status e diagnóstico.
 2. Notícias/eventos públicos (sem código ou conteúdo executável remoto).
-3. Identidade opcional por código aleatório (implementada; ativação condicionada à infraestrutura).
+3. Identidade opcional por código aleatório (implementada; piloto ativo).
 4. Sincronização versionada e resolução de conflitos; autoridade do servidor.
 5. Recordes online com validação e proteção contra abuso.
 6. Amigos e visitas com consentimento, bloqueio e moderação.
@@ -109,11 +109,12 @@ Ativação segura (apenas para Encantics, não altere outros Workers ou bancos):
    de requests no Worker. `[observability] enabled = false` no Wrangler.
    Não logar corpos, cabeçalhos, credenciais ou dados pessoais.
 4. Somente após as verificações, definir `ACCOUNTS_ENABLED=true`. A configuração
-   versionada padrão permanece false até que os bindings reais sejam registrados.
+   versionada de produção reflete os bindings reais e a flag true.
    Sem ambos bindings, o Worker falha fechado mesmo com a flag true.
-5. Confirmar `/v1/account/status` com `available:true`, testar criação,
-   sessão e exclusão de conta descartável, e revalidar status/mural. Se o teste
-   falhar, retornar a flag a false. Monitorar limites e custo do provedor.
+5. Confirmar `/v1/account/status` com `available:true`, revalidar status/mural
+   e rejeição de sessão ausente. Antes de ampliar o piloto, testar criação, sessão e
+   exclusão de conta descartável no ambiente real. Se o teste falhar, retornar a
+   flag a false. Monitorar limites e custo do provedor.
 
 API v1: `GET /v1/account/status`, `POST /v1/account/register`,
 `POST /v1/account/login`, `GET /v1/account/me`, `POST /v1/account/logout`,
@@ -126,3 +127,21 @@ no D1, expiração absoluta em 30 minutos, renovação a cada login.
 Logout offline elimina a sessão local, mas o token remoto pode durar até expirar.
 A exclusão é definitiva e exige código e sessão válidos; não afeta o save local.
 Não há sincronização de progresso, ranking ou economia online nesta etapa.
+
+### Publicação do piloto — 24/12/2026 (Manaus)
+
+- Código do Worker publicado manualmente na versão `1f3dbf15`; implantação ativa
+  `f551b21b` (100% do tráfego) com a flag `ACCOUNTS_ENABLED=true` em produção.
+- D1 `encantics-accounts` criado, vínculo `ACCOUNTS_DB` confirmado; migração
+  `accounts.sql` executada com sucesso no console desse banco.
+- `ACCOUNTS_RATE`: namespace próprio, 20 requisições/60 segundos por localização
+  de borda. Logs e traces do Worker desativados, sem destinos de exportação.
+- Verificados por HTTPS: `/v1/account/status` retornou `available:true`;
+  `/v1/account/me` sem sessão retornou `invalid_session`. Status e mural
+  continuaram funcionando após o deploy do código.
+- Validação local: 739 verificações Godot + 13 testes Node, sem falhas.
+  Os testes usam SQLite local e loopback; o ciclo de cadastro/login/exclusão
+  ainda deve ser exercitado com uma conta descartável na D1 real, e o app
+  em aparelho Android/iOS. Não foi compilado APK nem criada conta de jogador.
+- Nenhuma mudança em outros projetos MARKYS. Nenhum token da Cloudflare
+  foi inserido no jogo ou no repositório. A ativação não sincroniza saves.

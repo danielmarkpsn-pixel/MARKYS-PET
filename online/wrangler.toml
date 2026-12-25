@@ -1,14 +1,24 @@
 name = "encantics-api"
 main = "worker.mjs"
-compatibility_date = "2026-12-23"
+compatibility_date = "2026-12-24"
 workers_dev = true
 
 [vars]
 MAINTENANCE_MODE = "false"
 
-# Keep disabled until the dedicated schema, edge limiter and private logging
-# configuration have been verified in the deployment.
-ACCOUNTS_ENABLED = "false"
+# Production pilot (activated after D1 migration, limiter and logging checks).
+# Set false for maintenance or if production validation fails.
+ACCOUNTS_ENABLED = "true"
 
 [observability]
 enabled = false
+
+[[d1_databases]]
+binding = "ACCOUNTS_DB"
+database_name = "encantics-accounts"
+database_id = "36139886-23bf-4dbe-97c2-4620b65ea3b9"
+
+[[ratelimits]]
+name = "ACCOUNTS_RATE"
+namespace_id = "813672941"
+simple = { limit = 20, period = 60 }
