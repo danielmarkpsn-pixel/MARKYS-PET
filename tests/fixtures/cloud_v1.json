@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "pet": {
+    "species": 0,
+    "name": "Flamy Teste",
+    "xp": 42,
+    "growth_seconds": 2500,
+    "critical_hours": 0,
+    "needs": [
+      80,
+      85,
+      85,
+      75,
+      100,
+      40
+    ],
+    "sleeping": false,
+    "last_seen": 1798156800,
+    "worn": "none",
+    "generation": 1,
+    "bond": 3,
+    "condition": "healthy",
+    "room_decor": "classic",
+    "version": 9,
+    "born": true,
+    "slot_id": 0,
+    "discovered": [
+      0
+    ],
+    "legacy": [],
+    "pending_legacy": {},
+    "pending_loss": {},
+    "coins": 101,
+    "sound": true,
+    "records": {
+      "stars": 10
+    },
+    "element_records": {
+      "0": {
+        "stars": 10
+      }
+    },
+    "medal_claimed": [],
+    "garden_plots": [
+      {},
+      {},
+      {}
+    ],
+    "games_played": 1,
+    "collection": {
+      "0": {
+        "species": 0,
+        "name": "Flamy Teste",
+        "xp": 42,
+        "growth_seconds": 2500,
+        "critical_hours": 0,
+        "needs": [
+          80,
+          85,
+          85,
+          75,
+          100,
+          40
+        ],
+        "sleeping": false,
+        "last_seen": 1798156800,
+        "worn": "none",
+        "generation": 1,
+        "bond": 3,
+        "condition": "healthy",
+        "room_decor": "classic"
+      }
+    },
+    "wardrobe": [
+      "none"
+    ],
+    "daily_date": "2026-12-24",
+    "daily_progress": {
+      "challenge": 1
+    },
+    "daily_claimed": [],
+    "lifetime_care": 1,
+    "lifetime_meals": 1,
+    "best_bond": 3,
+    "inventory": {
+      "valley_fruit": 2
+    },
+    "decor_owned": [
+      "classic"
+    ],
+    "achievement_claimed": [],
+    "world_claimed": []
+  },
+  "egg": {
+    "species": 1,
+    "elapsed": 55,
+    "legacy": false
+  }
+}

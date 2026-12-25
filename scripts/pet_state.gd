@@ -685,14 +685,18 @@ func claim_world_reward(event:Dictionary) -> bool:
 		return false
 	return true
 
+func export_snapshot() -> Dictionary:
+	# A standalone copy; no account token, audio, or path is part of this format.
+	sync_current()
+	return {"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed}.duplicate(true)
+
 func save() -> bool:
 	if not born and pending_legacy.is_empty() and collection.is_empty() and legacy.is_empty() and pending_loss.is_empty(): return true
-	sync_current()
 	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if file == null:
 		save_error = true
 		return false
-	file.store_string(JSON.stringify({"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed}))
+	file.store_string(JSON.stringify(export_snapshot()))
 	file.flush()
 	file.close()
 	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))

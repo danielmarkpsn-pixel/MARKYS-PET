@@ -391,3 +391,29 @@ repete a fala modificada, com pose expressiva e visualizador de áudio.
   Cadastro completo em produção e em aparelho real ainda precisam de validação.
 - Testes locais da API e cliente (incluindo transporte real em loopback).
   Nenhum APK foi exportado. Veja [online/README.md](online/README.md).
+
+## Versão 0.14 — Cofre Encantado (Rede Encantada, etapa 4)
+
+Estrutura de backup e recuperação preparada, **desativada durante o desenvolvimento**.
+
+- Tela Rede Encantada → Cofre Encantado, com simulação de cópia apenas em memória.
+- Arquivo versionado inclui Dracos ativos, idade, fome, higiene, energia, saúde,
+  vínculo, ovos em incubação, jardim, coleção, itens, moedas virtuais, recordes
+  e memórias de viagens e perdas. O áudio, código de recuperação e token de
+  sessão não integram o backup.
+- Um backup remoto por conta, com limite de 64 KiB e revisão compare-and-swap.
+  Uma gravação concorrente gera conflito e exige nova leitura; não mistura nem
+  duplica os recursos de dois aparelhos.
+- Restauração validada em pasta isolada e troca atômica de perfil só após
+  confirmação, com opção estrutural de voltar ao perfil anterior sem apagar
+  seus arquivos. Ausência e necessidades seguem as regras locais existentes.
+- A migração SQL, API, cliente e testes foram preparados no repositório.
+  A flag do Worker e a constante de liberação do cliente permanecem falsas.
+  Não houve deploy do Worker 0.14, migração na D1 de produção ou upload de
+  progresso real. A Conta Encantada e o mural publicados na v0.13 não mudaram.
+- Antes da liberação real: teste descartável em D1, testes Android/iOS,
+  consentimento de envio e telas de escolha/confirmação de conflito e
+  recuperação, revisão de privacidade, custos e retenção. A economia segue
+  local de protótipo; backups não são prova de recordes ou moedas legítimos.
+
+Consulte [online/README.md](online/README.md) para o protocolo e a migração.

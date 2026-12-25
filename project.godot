@@ -5,7 +5,7 @@ config_version=5
 config/name="Encantics"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
-config/version="0.13.0"
+config/version="0.14.0"
 config/icon="res://assets/icon.png"
 config/description="Um mundo de Dracos encantados."
 

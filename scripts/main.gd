@@ -10,6 +10,8 @@ const Voice = preload("res://scripts/draco_voice.gd")
 const Network=preload("res://scripts/network_status.gd")
 const WorldFeed=preload("res://scripts/world_feed.gd")
 const AccountClient=preload("res://scripts/account_client.gd")
+const CloudClient=preload("res://scripts/cloud_client.gd")
+const CloudArchive=preload("res://scripts/cloud_archive.gd")
 const EchoSession=preload("res://scripts/echo_session.gd")
 const EchoDSP=preload("res://scripts/echo_dsp.gd")
 const EchoMeter=preload("res://scripts/echo_meter.gd")
@@ -98,6 +100,9 @@ var account
 var account_mode:="menu"
 var account_input:LineEdit
 var account_copied:=false
+var cloud
+var cloud_summary:Dictionary={}
+var cloud_notice:=""
 var world_tab:="events"
 var world_return:="network"
 var world_notice:=""
@@ -162,6 +167,8 @@ func now() -> float:
 	return Time.get_unix_time_from_system()
 
 func _ready() -> void:
+	# A previously activated restore is always local, even if cloud access is later disabled.
+	if pet.save_path==Pet.SAVE_PATH: pet.save_path=CloudArchive.active_profile()
 	rng.randomize()
 	sound_player = AudioStreamPlayer.new()
 	add_child(sound_player)
@@ -181,6 +188,9 @@ func _ready() -> void:
 	account=AccountClient.new()
 	add_child(account)
 	account.changed.connect(refresh_account)
+	cloud=CloudClient.new()
+	cloud.account=account
+	add_child(cloud)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -209,6 +219,7 @@ func _notification(what: int) -> void:
 		app_active=false
 		if is_instance_valid(network): network.cancel()
 		if is_instance_valid(world_feed): world_feed.invalidate()
+		if is_instance_valid(cloud): cloud.suspend()
 		if is_instance_valid(account):
 			account_mode="menu"
 			account.suspend()
@@ -478,6 +489,10 @@ func redraw() -> void:
 	if screen!="network" and is_instance_valid(network): network.cancel()
 	if screen!="world" and is_instance_valid(world_feed): world_feed.invalidate()
 	if screen!="account" and is_instance_valid(account): account.cancel_pending()
+	if screen!="cloud" and is_instance_valid(cloud):
+		cloud.suspend()
+		cloud_summary.clear()
+		cloud_notice=""
 	if screen!="echo" and is_instance_valid(echo_session) and echo_session.enabled: echo_session.clear()
 	if is_instance_valid(account_input): account_input.clear()
 	account_input=null
@@ -542,6 +557,7 @@ func redraw() -> void:
 		"network": draw_network()
 		"world": draw_world()
 		"account": draw_account()
+		"cloud": draw_cloud()
 		"result": draw_result()
 		"collection": draw_collection()
 		"wardrobe": draw_wardrobe()
@@ -1763,7 +1779,7 @@ func draw_settings() -> void:
 	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
 	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
 	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
-	footer("Encantics • Versão 0.13")
+	footer("Encantics • Versão 0.14")
 
 func open_network(back: String="settings") -> void:
 	network_return=back
@@ -1801,10 +1817,9 @@ func draw_network() -> void:
 	check_button.disabled=state in ["checking","unconfigured"]
 	button(Rect2(28,553,424,55),"Mural de eventos e notícias  ›",open_world,GOLD,BG,18)
 	button(Rect2(28,620,424,55),"Conta Encantada  ›",open_account,TEAL,BG,18)
-	label(Rect2(40,689,400,26),"A conta é opcional. O cuidado é offline.",15,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(40,718,400,25),"Progresso e voz permanecem no celular.",14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,687,424,55),"Cofre Encantado  ›",open_cloud,PANEL,TEAL,18)
 	button(Rect2(28,772,424,58),"Voltar",func(): screen=network_return; redraw(),GOLD,BG,20)
-	footer("Encantics • Conexão opcional")
+	footer("Progresso e voz continuam no celular")
 
 func open_world(back:String="network") -> void:
 	world_return=back
@@ -2025,6 +2040,43 @@ func draw_account() -> void:
 		retry.disabled=busy
 		button(Rect2(28,755,424,58),"Voltar",func(): open_network(network_return),PANEL,CREAM,18)
 	footer("Conta opcional • nada do Draco vai para o servidor")
+
+func open_cloud() -> void:
+	# Prototype preview only. Opening this screen never makes a request.
+	cloud_summary.clear()
+	cloud_notice=""
+	screen="cloud"
+	redraw()
+
+func preview_cloud_archive() -> void:
+	# Build a transient copy in memory. No file creation, network or credentials.
+	var egg:Variant=null
+	if incubation_species>=0:
+		egg={"species":incubation_species,"elapsed":incubation_elapsed,"legacy":not pet.pending_legacy.is_empty()}
+	var raw:=CloudArchive.pack(pet,egg)
+	cloud_summary=CloudArchive.summary(CloudArchive.parse_archive(raw))
+	cloud_notice="Cópia local validada em memória." if not cloud_summary.is_empty() else "Nenhum progresso compatível para simular."
+	redraw()
+
+func draw_cloud() -> void:
+	brand("COFRE ENCANTADO")
+	label(Rect2(28,154,424,46),"Sua história, protegida",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,215,424,198),PANEL,22,Color("#708b81"))
+	glyph(Rect2(201,232,78,78),"magic",GOLD)
+	label(Rect2(40,318,400,38),"Salvamento em desenvolvimento",19,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	world_wrap(Rect2(45,357,390,50),"O envio e a restauração online estão desativados nesta versão.",15,MUTED)
+	panel(Rect2(28,427,424,190),PANEL_DARK,18,Color("#57756c"))
+	label(Rect2(44,438,392,30),"O cofre vai proteger",20,CREAM,BOLD)
+	for i in range(4):
+		var texts=["Dracos, idade e estados de cuidado","Ovos, gerações e memórias","Moedas, itens, recordes e jardim","Cópias com revisão, sem sobrescrever"]
+		label(Rect2(44,475+i*31,390,29),"• "+texts[i],15,TEAL if i==3 else CREAM,REG)
+	var detail:="Simule sem enviar nada ao servidor." if cloud_summary.is_empty() else "%d Dracos • %d memórias • %d moedas%s" % [int(cloud_summary.dracos),int(cloud_summary.memories),int(cloud_summary.coins)," • ovo" if cloud_summary.egg else ""]
+	label(Rect2(34,628,412,32),detail,15,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var preview:=button(Rect2(28,666,424,55),"Validar cópia local (simulação)",preview_cloud_archive,TEAL,BG,17)
+	preview.disabled=CloudClient.RELEASED
+	label(Rect2(31,727,418,27),cloud_notice,13,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,772,424,58),"Voltar à Rede Encantada",func(): open_network(network_return),GOLD,BG,18)
+	footer("Nada é enviado • sem sincronização automática")
 
 func home() -> void:
 	if show_loss(): return

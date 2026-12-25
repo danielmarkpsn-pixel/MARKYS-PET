@@ -9,6 +9,8 @@ MAINTENANCE_MODE = "false"
 # Production pilot (activated after D1 migration, limiter and logging checks).
 # Set false for maintenance or if production validation fails.
 ACCOUNTS_ENABLED = "true"
+# Never enable before the cloud migration, device validation and explicit release.
+CLOUD_SAVES_ENABLED = "false"
 
 [observability]
 enabled = false

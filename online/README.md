@@ -145,3 +145,70 @@ Não há sincronização de progresso, ranking ou economia online nesta etapa.
   em aparelho Android/iOS. Não foi compilado APK nem criada conta de jogador.
 - Nenhuma mudança em outros projetos MARKYS. Nenhum token da Cloudflare
   foi inserido no jogo ou no repositório. A ativação não sincroniza saves.
+
+## Cofre Encantado v1 (etapa 4 — preparado, desativado)
+
+**A produção ainda executa a Conta Encantada da v0.13.** Nenhum progresso de
+jogador é enviado nesta versão. O código novo no GitHub não altera sozinho o
+Worker existente. Não execute a migração nem publique com a flag de backup
+ligada até concluir a validação de lançamento.
+
+### Contrato técnico
+
+- `GET /v1/cloud/status`: disponibilidade pública, sem informação de jogador.
+- `GET /v1/cloud/backup`: sessão Bearer válida, retorna versão 1 e revisão,
+  horário UTC do servidor, SHA-256 e o JSON do backup. Revisão 0 significa
+  inexistente. Não há busca por ID de outro jogador, nem lista pública.
+- `PUT /v1/cloud/backup`: corpo JSON com apenas `expected_revision` (0 para
+  primeiro backup) e `archive_json` (texto do arquivo no formato 1). Requisição
+  limitada, modelo validado e normalizado pelo servidor antes de armazenar.
+  O digest do pedido permite confirmar a resposta; o digest do arquivo
+  normalizado protege a integridade do download.
+- Revisão incrementa atomicamente usando operação condicional no banco e
+  sessão ainda válida. Duas alterações concorrentes produzem conflito HTTP 409,
+  em vez de sobrescrita silenciosa. Reenvio idêntico não gera outra revisão.
+  O cliente descarta a observação após conflito, erro ou troca de sessão.
+- `cloud_saves.sql`: tabela isolada no banco do Encantics, uma linha por
+  conta com limite de 64 KiB. A chave estrangeira remove a linha ativa junto
+  com a exclusão da conta; avaliar retenção de backups do provedor antes
+  da publicação, pois exclusão da linha não é garantia de apagar históricos
+  do provedor imediatamente.
+- A própria sessão de 30 minutos e o limitador existente protegem as rotas
+  (chave separada `cloud-v1`); sem credencial válida não há leitura/escrita.
+- Modelo do arquivo compartilhado: `cloud_schema.json` e a constante
+  equivalente em `scripts/cloud_schema.gd` têm consistência testada.
+  Aceita apenas campos conhecidos do save v9 e do ovo, inclusive gerações,
+  perdas e incubação independente. Arquivos inválidos/incompatíveis ou
+  grandes demais são recusados sem truncamento. Nome do Draco faz parte do
+  arquivo; orientar a não usar informações pessoais. O arquivo futuro será
+  protegido em trânsito por HTTPS e por autorização de conta; não é cifrado
+  ponta a ponta e seu conteúdo normalizado fica legível no D1. Não incluir
+  voz, dados de identidade, credenciais, caminhos ou identificadores de aparelho.
+- No cliente, a restauração grava os arquivos em nova pasta local, verifica
+  ambos e cria marcador de conclusão; só depois de nova confirmação é possível
+  trocar o ponteiro atômico para o perfil restaurado (lido no próximo início).
+  O perfil anterior permanece no aparelho e há operação de reversão.
+  As regras existentes de necessidades e negligência são aplicadas ao carregar.
+  As telas de ativação/rollback em produção ficam para a liberação futura.
+- Sem sincronização em segundo plano, merge de inventário, moedas reais,
+  ranking validado ou confiança em valores de progresso enviados pelo cliente.
+  Uma restauração substitui o perfil escolhido, não soma valores.
+
+### Checklist de futura publicação
+
+1. Validar o código e os testes localmente (`node --test online/*.test.mjs`,
+   Node 22+; suíte Godot `tests/test_cloud.gd` e regressões).
+2. Manter `CLOUD_SAVES_ENABLED=false` em `wrangler.toml` e
+   `CloudClient.RELEASED=false`. Não alterar o D1 de produção neste estágio.
+3. Na etapa de publicação, usar Wrangler para empacotar `worker.mjs`,
+   `cloud_backup.mjs` e o schema JSON (não colar somente o arquivo de entrada).
+   Aplicar migração apenas no banco exclusivo após validação local e autorização
+   do piloto. Confirmar os vínculos e logs desativados. Verificar status/mural,
+   conta e backup desativado.
+4. Em ambiente controlado, testar cadastro, acesso, duas revisões concorrentes,
+   troca de aparelho, recuperação de ovo, exclusão e retenção; revisar custos
+   e política de privacidade. Implementar interface de consentimento,
+   conflito, ativação e reversão. Só então liberar explicitamente as duas flags.
+
+O modo offline não depende desse serviço. O piloto de identidade continua ativo
+separadamente e não foi alterado em produção.

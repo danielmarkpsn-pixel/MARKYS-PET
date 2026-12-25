@@ -1,0 +1,888 @@
+[
+  "obj",
+  {
+    "format": [
+      "enum",
+      [
+        1
+      ]
+    ],
+    "pet": [
+      "or",
+      [
+        [
+          "null"
+        ],
+        [
+          "obj",
+          {
+            "species": [
+              "n",
+              0,
+              5,
+              true
+            ],
+            "name": [
+              "s",
+              18,
+              "name"
+            ],
+            "xp": [
+              "n",
+              0,
+              2147483647,
+              true
+            ],
+            "growth_seconds": [
+              "n",
+              0,
+              720001,
+              false
+            ],
+            "critical_hours": [
+              "n",
+              0,
+              1000000,
+              false
+            ],
+            "needs": [
+              "arr",
+              6,
+              6,
+              [
+                "n",
+                0,
+                100,
+                false
+              ],
+              false
+            ],
+            "sleeping": [
+              "bool"
+            ],
+            "last_seen": [
+              "n",
+              0,
+              4102444800,
+              false
+            ],
+            "worn": [
+              "enum",
+              [
+                "none",
+                "halo",
+                "crystal",
+                "petals",
+                "stars",
+                "flames"
+              ]
+            ],
+            "generation": [
+              "n",
+              1,
+              1000000,
+              true
+            ],
+            "bond": [
+              "n",
+              0,
+              100,
+              false
+            ],
+            "condition": [
+              "enum",
+              [
+                "healthy",
+                "malnutrition",
+                "grime_fever",
+                "exhaustion",
+                "weakness"
+              ]
+            ],
+            "room_decor": [
+              "enum",
+              [
+                "classic",
+                "fireflies",
+                "moonlight",
+                "bloom"
+              ]
+            ],
+            "version": [
+              "enum",
+              [
+                9
+              ]
+            ],
+            "born": [
+              "bool"
+            ],
+            "slot_id": [
+              "n",
+              0,
+              5,
+              true
+            ],
+            "discovered": [
+              "arr",
+              0,
+              6,
+              [
+                "n",
+                0,
+                5,
+                true
+              ],
+              true
+            ],
+            "legacy": [
+              "arr",
+              0,
+              1024,
+              [
+                "obj",
+                {
+                  "species": [
+                    "n",
+                    0,
+                    5,
+                    true
+                  ],
+                  "name": [
+                    "s",
+                    18,
+                    "name"
+                  ],
+                  "growth_seconds": [
+                    "n",
+                    0,
+                    720001,
+                    false
+                  ],
+                  "generation": [
+                    "n",
+                    1,
+                    1000000,
+                    true
+                  ],
+                  "outcome": [
+                    "enum",
+                    [
+                      "journey",
+                      "neglect"
+                    ]
+                  ]
+                },
+                {
+                  "xp": [
+                    "n",
+                    0,
+                    2147483647,
+                    true
+                  ],
+                  "critical_hours": [
+                    "n",
+                    0,
+                    1000000,
+                    false
+                  ],
+                  "needs": [
+                    "arr",
+                    6,
+                    6,
+                    [
+                      "n",
+                      0,
+                      100,
+                      false
+                    ],
+                    false
+                  ],
+                  "sleeping": [
+                    "bool"
+                  ],
+                  "last_seen": [
+                    "n",
+                    0,
+                    4102444800,
+                    false
+                  ],
+                  "worn": [
+                    "enum",
+                    [
+                      "none",
+                      "halo",
+                      "crystal",
+                      "petals",
+                      "stars",
+                      "flames"
+                    ]
+                  ],
+                  "bond": [
+                    "n",
+                    0,
+                    100,
+                    false
+                  ],
+                  "condition": [
+                    "enum",
+                    [
+                      "healthy",
+                      "malnutrition",
+                      "grime_fever",
+                      "exhaustion",
+                      "weakness"
+                    ]
+                  ],
+                  "room_decor": [
+                    "enum",
+                    [
+                      "classic",
+                      "fireflies",
+                      "moonlight",
+                      "bloom"
+                    ]
+                  ],
+                  "journey_finished": [
+                    "bool"
+                  ]
+                }
+              ],
+              false
+            ],
+            "pending_legacy": [
+              "or",
+              [
+                [
+                  "obj",
+                  {},
+                  {}
+                ],
+                [
+                  "obj",
+                  {
+                    "slot": [
+                      "n",
+                      0,
+                      5,
+                      true
+                    ],
+                    "species": [
+                      "n",
+                      0,
+                      5,
+                      true
+                    ],
+                    "generation": [
+                      "n",
+                      1,
+                      1000000,
+                      true
+                    ],
+                    "parent_species": [
+                      "n",
+                      0,
+                      5,
+                      true
+                    ],
+                    "parent_name": [
+                      "s",
+                      18,
+                      "name"
+                    ],
+                    "paused_egg": [
+                      "or",
+                      [
+                        [
+                          "obj",
+                          {},
+                          {}
+                        ],
+                        [
+                          "obj",
+                          {
+                            "species": [
+                              "n",
+                              0,
+                              5,
+                              true
+                            ],
+                            "elapsed": [
+                              "n",
+                              0,
+                              180,
+                              false
+                            ],
+                            "legacy": [
+                              "bool"
+                            ]
+                          },
+                          {}
+                        ]
+                      ]
+                    ]
+                  },
+                  {}
+                ]
+              ]
+            ],
+            "pending_loss": [
+              "or",
+              [
+                [
+                  "obj",
+                  {},
+                  {}
+                ],
+                [
+                  "obj",
+                  {
+                    "species": [
+                      "n",
+                      0,
+                      5,
+                      true
+                    ],
+                    "name": [
+                      "s",
+                      18,
+                      "name"
+                    ],
+                    "growth_seconds": [
+                      "n",
+                      0,
+                      720001,
+                      false
+                    ],
+                    "generation": [
+                      "n",
+                      1,
+                      1000000,
+                      true
+                    ],
+                    "outcome": [
+                      "enum",
+                      [
+                        "neglect"
+                      ]
+                    ]
+                  },
+                  {
+                    "xp": [
+                      "n",
+                      0,
+                      2147483647,
+                      true
+                    ],
+                    "critical_hours": [
+                      "n",
+                      0,
+                      1000000,
+                      false
+                    ],
+                    "needs": [
+                      "arr",
+                      6,
+                      6,
+                      [
+                        "n",
+                        0,
+                        100,
+                        false
+                      ],
+                      false
+                    ],
+                    "sleeping": [
+                      "bool"
+                    ],
+                    "last_seen": [
+                      "n",
+                      0,
+                      4102444800,
+                      false
+                    ],
+                    "worn": [
+                      "enum",
+                      [
+                        "none",
+                        "halo",
+                        "crystal",
+                        "petals",
+                        "stars",
+                        "flames"
+                      ]
+                    ],
+                    "bond": [
+                      "n",
+                      0,
+                      100,
+                      false
+                    ],
+                    "condition": [
+                      "enum",
+                      [
+                        "healthy",
+                        "malnutrition",
+                        "grime_fever",
+                        "exhaustion",
+                        "weakness"
+                      ]
+                    ],
+                    "room_decor": [
+                      "enum",
+                      [
+                        "classic",
+                        "fireflies",
+                        "moonlight",
+                        "bloom"
+                      ]
+                    ],
+                    "journey_finished": [
+                      "bool"
+                    ]
+                  }
+                ]
+              ]
+            ],
+            "coins": [
+              "n",
+              0,
+              2147483647,
+              true
+            ],
+            "sound": [
+              "bool"
+            ],
+            "records": [
+              "map",
+              [
+                "stars",
+                "catch",
+                "runner",
+                "memory",
+                "rhythm",
+                "runes",
+                "alchemy",
+                "mosaic",
+                "fusion",
+                "portals"
+              ],
+              [
+                "n",
+                0,
+                20,
+                true
+              ]
+            ],
+            "element_records": [
+              "map",
+              [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5"
+              ],
+              [
+                "map",
+                [
+                  "stars",
+                  "catch",
+                  "runner",
+                  "memory",
+                  "rhythm",
+                  "runes",
+                  "alchemy",
+                  "mosaic",
+                  "fusion",
+                  "portals"
+                ],
+                [
+                  "n",
+                  0,
+                  20,
+                  true
+                ]
+              ]
+            ],
+            "medal_claimed": [
+              "arr",
+              0,
+              18,
+              [
+                "enum",
+                [
+                  "0:1",
+                  "0:2",
+                  "0:3",
+                  "1:1",
+                  "1:2",
+                  "1:3",
+                  "2:1",
+                  "2:2",
+                  "2:3",
+                  "3:1",
+                  "3:2",
+                  "3:3",
+                  "4:1",
+                  "4:2",
+                  "4:3",
+                  "5:1",
+                  "5:2",
+                  "5:3"
+                ]
+              ],
+              true
+            ],
+            "garden_plots": [
+              "arr",
+              3,
+              3,
+              [
+                "or",
+                [
+                  [
+                    "obj",
+                    {},
+                    {}
+                  ],
+                  [
+                    "obj",
+                    {
+                      "crop": [
+                        "enum",
+                        [
+                          "valley",
+                          "elemental",
+                          "nectar"
+                        ]
+                      ],
+                      "item": [
+                        "enum",
+                        [
+                          "valley_fruit",
+                          "root_soup",
+                          "rune_cookie",
+                          "crystal_nectar",
+                          "solar_pepper",
+                          "spring_berry",
+                          "forest_fruit",
+                          "cloud_peach",
+                          "gold_honey",
+                          "moon_berry",
+                          "flower_soap",
+                          "vital_elixir",
+                          "nourishing_broth",
+                          "forest_balm",
+                          "rest_infusion"
+                        ]
+                      ],
+                      "planted": [
+                        "n",
+                        0,
+                        4102444800,
+                        false
+                      ],
+                      "watered": [
+                        "n",
+                        -1,
+                        4102444800,
+                        false
+                      ]
+                    },
+                    {}
+                  ]
+                ]
+              ],
+              false
+            ],
+            "games_played": [
+              "n",
+              0,
+              2147483647,
+              true
+            ],
+            "collection": [
+              "map",
+              [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5"
+              ],
+              [
+                "obj",
+                {
+                  "species": [
+                    "n",
+                    0,
+                    5,
+                    true
+                  ],
+                  "name": [
+                    "s",
+                    18,
+                    "name"
+                  ],
+                  "xp": [
+                    "n",
+                    0,
+                    2147483647,
+                    true
+                  ],
+                  "growth_seconds": [
+                    "n",
+                    0,
+                    720001,
+                    false
+                  ],
+                  "critical_hours": [
+                    "n",
+                    0,
+                    1000000,
+                    false
+                  ],
+                  "needs": [
+                    "arr",
+                    6,
+                    6,
+                    [
+                      "n",
+                      0,
+                      100,
+                      false
+                    ],
+                    false
+                  ],
+                  "sleeping": [
+                    "bool"
+                  ],
+                  "last_seen": [
+                    "n",
+                    0,
+                    4102444800,
+                    false
+                  ],
+                  "worn": [
+                    "enum",
+                    [
+                      "none",
+                      "halo",
+                      "crystal",
+                      "petals",
+                      "stars",
+                      "flames"
+                    ]
+                  ],
+                  "generation": [
+                    "n",
+                    1,
+                    1000000,
+                    true
+                  ],
+                  "bond": [
+                    "n",
+                    0,
+                    100,
+                    false
+                  ],
+                  "condition": [
+                    "enum",
+                    [
+                      "healthy",
+                      "malnutrition",
+                      "grime_fever",
+                      "exhaustion",
+                      "weakness"
+                    ]
+                  ],
+                  "room_decor": [
+                    "enum",
+                    [
+                      "classic",
+                      "fireflies",
+                      "moonlight",
+                      "bloom"
+                    ]
+                  ]
+                },
+                {}
+              ]
+            ],
+            "wardrobe": [
+              "arr",
+              1,
+              6,
+              [
+                "enum",
+                [
+                  "none",
+                  "halo",
+                  "crystal",
+                  "petals",
+                  "stars",
+                  "flames"
+                ]
+              ],
+              true
+            ],
+            "daily_date": [
+              "s",
+              10,
+              "date"
+            ],
+            "daily_progress": [
+              "map",
+              [
+                "food",
+                "joy",
+                "challenge"
+              ],
+              [
+                "n",
+                0,
+                3,
+                true
+              ]
+            ],
+            "daily_claimed": [
+              "arr",
+              0,
+              3,
+              [
+                "enum",
+                [
+                  "food",
+                  "joy",
+                  "challenge"
+                ]
+              ],
+              true
+            ],
+            "lifetime_care": [
+              "n",
+              0,
+              2147483647,
+              true
+            ],
+            "lifetime_meals": [
+              "n",
+              0,
+              2147483647,
+              true
+            ],
+            "best_bond": [
+              "n",
+              0,
+              100,
+              false
+            ],
+            "inventory": [
+              "map",
+              [
+                "valley_fruit",
+                "root_soup",
+                "rune_cookie",
+                "crystal_nectar",
+                "solar_pepper",
+                "spring_berry",
+                "forest_fruit",
+                "cloud_peach",
+                "gold_honey",
+                "moon_berry",
+                "flower_soap",
+                "vital_elixir",
+                "nourishing_broth",
+                "forest_balm",
+                "rest_infusion"
+              ],
+              [
+                "n",
+                0,
+                99,
+                true
+              ]
+            ],
+            "decor_owned": [
+              "arr",
+              1,
+              4,
+              [
+                "enum",
+                [
+                  "classic",
+                  "fireflies",
+                  "moonlight",
+                  "bloom"
+                ]
+              ],
+              true
+            ],
+            "achievement_claimed": [
+              "arr",
+              0,
+              6,
+              [
+                "enum",
+                [
+                  "care",
+                  "food",
+                  "games",
+                  "bond",
+                  "elements",
+                  "journey"
+                ]
+              ],
+              true
+            ],
+            "world_claimed": [
+              "arr",
+              0,
+              128,
+              [
+                "s",
+                48,
+                "id"
+              ],
+              true
+            ]
+          },
+          {}
+        ]
+      ]
+    ],
+    "egg": [
+      "or",
+      [
+        [
+          "null"
+        ],
+        [
+          "obj",
+          {
+            "species": [
+              "n",
+              0,
+              5,
+              true
+            ],
+            "elapsed": [
+              "n",
+              0,
+              180,
+              false
+            ],
+            "legacy": [
+              "bool"
+            ]
+          },
+          {}
+        ]
+      ]
+    ]
+  },
+  {}
+]
