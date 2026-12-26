@@ -3,6 +3,7 @@ extends SceneTree
 # Optional visual smoke test for a graphical environment (not headless).
 # Output files are intended for review, not part of the APK.
 const Scene = preload("res://main.tscn")
+const CoopPractice=preload("res://scripts/coop_preview.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -233,6 +234,19 @@ func run() -> void:
 	await capture("48-visita-simulada")
 	ui.social_react("heart")
 	await capture("49-gesto-de-carinho")
+	ui.open_coop()
+	await capture("50-altar-das-runas")
+	ui.start_coop("expedition")
+	await capture("51-expedicao-offline")
+	for i in range(9):
+		if CoopPractice.correct(ui.coop_preview.data.puzzle,i):
+			ui.coop_choose(i)
+			break
+	await capture("52-parceiro-simulado")
+	ui.coop_finish_partner()
+	ui.coop_to_menu()
+	ui.start_coop("duel")
+	await capture("53-duelo-amigavel")
 	ui.home()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))

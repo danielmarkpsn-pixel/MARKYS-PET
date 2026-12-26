@@ -339,3 +339,62 @@ um vínculo removido pode deixar de existir entre consultar e visitar.
    público. Validar dispositivos Android/iOS e falhas de rede.
 5. Só habilitar as duas chaves após autorização expressa e ensaios.
    Não publicar o backup/ranking em decorrência desta funcionalidade.
+
+## Altar das Runas v0.17 — expedições e duelos (não publicado)
+
+Camada separada de perfil, ranking e cofre. Requer `COOP_ENABLED=true`,
+`SOCIAL_ENABLED=true`, contas ativas, ausência de manutenção, D1 e bindings
+`SOCIAL_RATE` e `COOP_RATE`. Ambos os clientes têm gate de lançamento
+desligado e o Worker do repositório tem `COOP_ENABLED=false`.
+Não executar migração em produção nesta etapa.
+
+| Rota /v1/coop/… | Método | Entrada |
+| --- | --- | --- |
+| status | GET | nenhuma (pública) |
+| event | GET | nenhuma; agregado público da temporada ativa |
+| state | GET | nenhuma; até 40 partidas do guardião |
+| start | POST | friend_id, mode (expedition ou duel), confirm:true |
+| accept | POST | match_id, confirm:true (somente convidado) |
+| act | POST | match_id, step, choice (0–8) |
+| cancel | POST | match_id, confirm:true |
+
+Exceto status e event, é necessário Bearer válido e vínculo de amizade
+ativo. Nenhuma entrada de pontuação, relógio do celular, identidade
+declarada, chat livre ou estado do pet. A escolha é validada segundo
+o enigma produzido pelo servidor: elemento único, símbolo sem par,
+ou símbolo presente três vezes. O tabuleiro é enviado somente ao
+participante da vez. Cada pessoa joga quatro dos oito turnos. No modo
+expedition, pelo menos seis acertos completam a missão; no duelo os
+placares individuais determinam vitória, derrota ou empate. Não há
+prêmio virtual, ranking, telemetria de visita ou mensagem livre.
+
+O convite expira em 24 horas e, se aceito, a disputa tem mais 24 horas.
+É possível reconectar com uma sessão renovada; cada escrita verifica
+autorização, vínculo, turno, prazo e status. Uma ação imediatamente
+anterior idêntica é idempotente. Convites concorrentes retornam a
+mesma partida. Cancelamento ou falha permitem nova tentativa após
+intervalo de cinco minutos desde a última gravação; uma expedição
+bem-sucedida permanece como contribuição única daquela amizade na
+temporada. Duelos podem ser repetidos após o intervalo. O agregado
+`lanternas-do-reino` conta somente missões bem-sucedidas existentes;
+não guarda eventos individuais anônimos em tabelas adicionais, nem
+IDs de jogador, e não é uma contagem acumulada irreversível. Remover
+amizade, bloquear, desativar vitrine ou excluir conta remove partidas
+por FK e pode reduzir o agregado. Não há contagem simulada publicada.
+
+### Antes de habilitar (não executar agora)
+
+- Aplicar accounts.sql, social.sql e coop.sql nesta ordem apenas em D1
+  de teste isolado. Ensaiar concorrência, expiração, perda de conexão,
+  cascatas e reconexão com nova sessão em dois dispositivos reais.
+- Configurar namespace dedicado COOP_RATE em homologação (inicialmente
+  120 requisições/60 s por chave), observar carga e abuso. A política
+  de turno e unicidade é persistida; ainda assim bots podem automatizar
+  enigmas e contas coordenadas podem inflar agregados. Não monetizar
+  esta competição nem atribuir prêmios valiosos.
+- Finalizar telas de autorização, convite, aceite, lista de desafios,
+  cancelamento e evento real. O aplicativo atual usa treino local com
+  parceiro simulado e nenhuma conexão. Revisar privacidade e segurança
+  do público jovem antes de qualquer piloto.
+- Autorizar expressamente a ativação e seguir as etapas do módulo social.
+  Não habilitar funcionalidades de cofre/ranking por consequência.

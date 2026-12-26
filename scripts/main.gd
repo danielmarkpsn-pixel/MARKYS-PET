@@ -10,6 +10,8 @@ const Voice = preload("res://scripts/draco_voice.gd")
 const Network=preload("res://scripts/network_status.gd")
 const WorldFeed=preload("res://scripts/world_feed.gd")
 const AccountClient=preload("res://scripts/account_client.gd")
+const CoopClient=preload("res://scripts/coop_client.gd")
+const CoopPreview=preload("res://scripts/coop_preview.gd")
 const SocialClient=preload("res://scripts/social_client.gd")
 const SocialPreview=preload("res://scripts/social_preview.gd")
 const RankingClient=preload("res://scripts/ranking_client.gd")
@@ -107,6 +109,11 @@ var account_copied:=false
 var cloud
 var ranking
 var social
+var coop
+var coop_preview=CoopPreview.new()
+var coop_partner_species:=2
+var coop_due:=-1
+var coop_notice:=""
 var social_preview=SocialPreview.new()
 var social_view:="menu"
 var social_art:Control
@@ -212,6 +219,9 @@ func _ready() -> void:
 	social=SocialClient.new()
 	social.account=account
 	add_child(social)
+	coop=CoopClient.new()
+	coop.account=account
+	add_child(coop)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -243,6 +253,12 @@ func _notification(what: int) -> void:
 		if is_instance_valid(cloud): cloud.suspend()
 		if is_instance_valid(ranking): ranking.suspend()
 		if is_instance_valid(social): social.suspend()
+		if is_instance_valid(coop): coop.suspend()
+		if screen=="coop":
+			coop_preview.clear()
+			coop_due=-1
+			coop_notice=""
+			redraw()
 		if screen=="social":
 			social_preview.reset()
 			social_view="menu"
@@ -273,6 +289,8 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	if app_active and show_loss(): return
 	tick_growth(delta)
+	if app_active and screen=="coop" and coop_due>=0 and Time.get_ticks_msec()>=coop_due:
+		coop_finish_partner()
 	if app_active and screen=="ranking" and is_instance_valid(rank_clock):
 		var snapshot:Dictionary=rank_practice.view(Time.get_ticks_msec())
 		if not snapshot.is_empty():
@@ -522,6 +540,11 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	if screen!="coop":
+		coop_preview.clear()
+		coop_due=-1
+		coop_notice=""
+		if is_instance_valid(coop): coop.suspend()
 	if screen!="social":
 		social_preview.reset()
 		if is_instance_valid(social): social.suspend()
@@ -605,6 +628,7 @@ func redraw() -> void:
 		"cloud": draw_cloud()
 		"ranking": draw_ranking()
 		"social": draw_social()
+		"coop": draw_coop()
 		"result": draw_result()
 		"collection": draw_collection()
 		"wardrobe": draw_wardrobe()
@@ -1827,7 +1851,7 @@ func draw_settings() -> void:
 	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
 	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
 	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
-	footer("Encantics • Versão 0.16")
+	footer("Encantics • Versão 0.17")
 
 func open_network(back: String="settings") -> void:
 	network_return=back
@@ -2682,9 +2706,9 @@ func draw_social_menu()->void:
 	label(Rect2(108,559,329,24),"Escolha um Draco e um cenário.",15,MUTED)
 	button(Rect2(108,593,327,36),"Montar prévia",func(): social_page("portrait"),PANEL,CREAM,16,10)
 	panel(Rect2(28,658,424,106),Color("#1b3740"),17,Color("#54696a"))
-	label(Rect2(38,666,404,29),"Convites privados em preparação",18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(38,701,404,22),"Amigos, gestos de carinho e bloqueio.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(38,728,404,22),"Nada será compartilhado neste teste.",14,CREAM,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(38,664,404,29),"Expedições e duelos",20,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(38,695,404,22),"Desafios de runas • sem conexão real",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(42,722,396,33),"Abrir altar das runas",open_coop,GOLD,BG,16,10)
 	button(Rect2(28,791,424,50),"Voltar à Rede Encantada",leave_social,GOLD,BG,18)
 	footer("Simulação • sem amigos reais ou dados enviados")
 
@@ -2732,3 +2756,139 @@ func draw_social_visit()->void:
 	social_feedback=label(Rect2(29,736,422,34),"Toque para ver a reação do Draco.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,791,424,50),"Voltar ao jardim",func(): social_page("menu"),TEAL,BG,18)
 	footer("Nenhuma visita, gesto ou recompensa é registrada")
+
+# Isolated cooperative/duel practice. No save, pet mutation or HTTP request.
+func open_coop()->void:
+	coop_preview.clear()
+	coop_due=-1
+	coop_notice=""
+	screen="coop"
+	redraw()
+
+func start_coop(mode:String)->void:
+	if screen!="coop" or not coop_preview.start(mode): return
+	coop_partner_species=(pet.species+2)%6
+	coop_due=-1
+	coop_notice=""
+	redraw()
+
+func coop_choose(choice:int)->void:
+	if screen!="coop": return
+	var result:Dictionary=coop_preview.play(choice)
+	if result.is_empty(): return
+	coop_notice="Runa encontrada!" if result.correct else "Essa não era a runa certa."
+	coop_due=Time.get_ticks_msec()+850
+	redraw()
+
+func coop_finish_partner()->void:
+	coop_due=-1
+	if screen!="coop": return
+	var result:Dictionary=coop_preview.partner()
+	if result.is_empty(): return
+	coop_notice="O parceiro encontrou uma runa!" if result.correct else "O parceiro não encontrou a runa."
+	redraw()
+
+func coop_to_menu()->void:
+	coop_preview.clear()
+	coop_due=-1
+	coop_notice=""
+	redraw()
+
+func rune_symbol(rect:Rect2,species:int)->void:
+	var emblem=ElementSymbol.new()
+	emblem.species=species
+	emblem.tint=Color(CoopPreview.COLORS[species])
+	emblem.position=rect.position
+	emblem.size=rect.size
+	content.add_child(emblem)
+
+func draw_coop()->void:
+	brand("EXPEDIÇÕES DO REINO")
+	var view:Dictionary=coop_preview.view()
+	if view.is_empty():
+		draw_coop_menu()
+		return
+	draw_coop_match(view)
+
+func draw_coop_menu()->void:
+	label(Rect2(28,150,424,39),"Altar das Runas",30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,190,424,26),"TREINO COM PARCEIRO SIMULADO",13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,225,424,169),PANEL,22,Color("#766c53"),true)
+	var one:=make_art(Rect2(54,237,134,122),0,"pet_icon")
+	var two:=make_art(Rect2(292,237,134,122),4,"pet_icon")
+	one.stage=1
+	two.stage=1
+	rune_symbol(Rect2(205,265,70,70),4)
+	label(Rect2(39,359,402,25),"8 turnos • 3 tipos de enigmas",17,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,410,424,115),PANEL_DARK,16,TEAL.darkened(.5))
+	glyph(Rect2(40,426,53,53),"hearts",TEAL)
+	label(Rect2(106,418,330,32),"Expedição em dupla",22,TEAL,DISPLAY_FONT)
+	label(Rect2(106,452,330,24),"Encontrem 6 das 8 runas em equipe.",15,MUTED)
+	button(Rect2(106,482,329,32),"Treinar expedição",func(): start_coop("expedition"),TEAL,BG,16,10)
+	panel(Rect2(28,540,424,115),PANEL_DARK,16,GOLD.darkened(.5))
+	glyph(Rect2(40,556,53,53),"magic",GOLD)
+	label(Rect2(106,548,330,32),"Duelo amigável",22,GOLD,DISPLAY_FONT)
+	label(Rect2(106,582,330,24),"Cada guardião resolve quatro enigmas.",15,MUTED)
+	button(Rect2(106,612,329,32),"Treinar duelo",func(): start_coop("duel"),GOLD,BG,16,10)
+	panel(Rect2(28,671,424,103),PANEL,16,Color("#5a7976"))
+	label(Rect2(39,679,402,29),"Festival das Lanternas",20,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(39,710,402,24),"Meta futura: 100 expedições em equipe.",15,CREAM,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(39,740,402,22),"Evento coletivo ainda desativado.",14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,797,424,47),"Voltar ao jardim",open_social,GOLD,BG,18)
+	footer("Nenhum dado, prêmio ou pontuação será enviado")
+
+func draw_coop_match(view:Dictionary)->void:
+	var expedition:bool=view.mode=="expedition"
+	var done:bool=view.outcome!=null
+	label(Rect2(28,148,424,43),"Expedição em dupla" if expedition else "Duelo amigável",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,188,424,24),"TREINO • PARCEIRO SIMULADO",12,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,222,206,111),PANEL,17,TEAL.darkened(.45))
+	panel(Rect2(246,222,206,111),PANEL,17,GOLD.darkened(.45))
+	var own:=make_art(Rect2(36,229,77,94),pet.species,"pet_icon")
+	var partner:=make_art(Rect2(254,229,77,94),coop_partner_species,"pet_icon")
+	own.stage=1
+	partner.stage=1
+	label(Rect2(114,230,111,29),"Você",17,TEAL,BOLD)
+	label(Rect2(114,265,111,47),"%d / 4" % int(view.your_score),29,CREAM,DISPLAY_FONT)
+	label(Rect2(329,230,116,29),"Parceiro",17,GOLD,BOLD)
+	label(Rect2(329,265,116,47),"%d / 4" % int(view.friend_score),29,CREAM,DISPLAY_FONT)
+	var progress:="Equipe: %d runas  ·  meta 6" % (int(view.your_score)+int(view.friend_score)) if expedition else "Turnos concluídos: %d / 8" % int(view.step)
+	label(Rect2(28,342,424,31),progress,18,TEAL if expedition else GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(8):
+		var fill:=TEAL if i<int(view.step) else PANEL
+		panel(Rect2(58+i*46,381,40,9),fill,4)
+	if done:
+		var results:Dictionary={"success":["Lanternas acesas!","Vocês concluíram a expedição."],"try_again":["Quase lá!","Tentem encontrar mais runas."],"win":["Você venceu!","Um belo duelo de runas."],"loss":["O parceiro venceu!","Que tal tentar outra vez?"],"tie":["Empate!","Os dois guardiões brilharam."]}
+		var result:Array=results[view.outcome]
+		panel(Rect2(28,408,424,295),PANEL,22,GOLD.darkened(.35),true)
+		rune_symbol(Rect2(189,429,102,102),4)
+		label(Rect2(40,552,400,50),result[0],29,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(40,609,400,32),result[1],18,CREAM,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(40,654,400,26),"Sem alteração no evento ou no pet.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		button(Rect2(28,729,424,49),"Treinar novamente",func(): start_coop(view.mode),TEAL,BG,18)
+	elif view.turn=="friend":
+		panel(Rect2(28,408,424,337),PANEL_DARK,20,GOLD.darkened(.5),true)
+		var art_partner:=make_art(Rect2(110,435,260,207),coop_partner_species,"pet_icon")
+		art_partner.stage=1
+		label(Rect2(38,652,404,36),"O parceiro está resolvendo…",21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(38,693,404,29),"Aguarde o próximo turno.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		var puzzle:Dictionary=view.puzzle
+		var clue:=""
+		match puzzle.kind:
+			"element": clue="Encontre a runa de "+CoopPreview.ELEMENTS[int(puzzle.element)]
+			"solo": clue="Encontre a única runa sem par"
+			"triple": clue="Toque na runa que aparece 3 vezes"
+		label(Rect2(28,402,424,31),clue,20,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		for i in range(9):
+			var x:=50+(i%3)*130
+			var y:=445+int(i/3)*102
+			var value:int=puzzle.board[i]
+			var col:=Color(CoopPreview.COLORS[value])
+			var tile:=button(Rect2(x,y,120,93),"",func(): coop_choose(i),PANEL,CREAM,15,13)
+			tile.tooltip_text=CoopPreview.ELEMENTS[value]
+			rune_symbol(Rect2(x+34,y+6,52,52),value)
+			label(Rect2(x+5,y+59,110,26),CoopPreview.ELEMENTS[value],15,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if not done: label(Rect2(28,754,424,29),coop_notice,14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,797,424,47),"Voltar ao altar",coop_to_menu,PANEL,TEAL,18)
+	footer("A prática não concede moedas, XP ou recordes")

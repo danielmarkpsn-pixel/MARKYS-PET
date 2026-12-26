@@ -483,3 +483,33 @@ independentes e bloqueados. Antes do piloto serão necessários fluxo
 real de consentimento/gerenciamento de amigos na interface, avaliação de
 privacidade e segurança, testes do D1 de homologação e Android/iOS.
 Veja `online/README.md`.
+
+### v0.17 — Altar das Runas e Festival das Lanternas
+
+No Jardim de Amizades, a opção **Altar das Runas** abre dois novos treinos
+offline, que não alteram a economia nem o progresso de nenhum pet:
+- **Expedição em dupla:** oito turnos alternados; encontre pelo menos seis
+  runas em conjunto para iluminar o santuário.
+- **Duelo amigável:** quatro enigmas por guardião; mais acertos vencem,
+  podendo haver empate. O parceiro nesta versão é explicitamente simulado.
+- Três enigmas: encontrar o elemento indicado, o único símbolo sem par
+  ou qualquer símbolo que apareça exatamente três vezes. As seis runas
+  utilizam os emblemas originais dos Dracos e nomes dos elementos.
+- **Festival das Lanternas:** meta futura de 100 expedições completas
+  com sucesso. A prévia não apresenta contagem fictícia ou prêmio.
+
+A futura API permite desafios assíncronos apenas entre amigos previamente
+confirmados no Jardim. É necessária aceitação do convidado; cada jogador
+resolve seus próprios turnos. Prazo de 24 horas para aceitar e mais 24 horas
+para jogar. O servidor cria os enigmas, valida o turno, contabiliza pontos,
+evita repetição e permite desistência. Uma expedição bem-sucedida por
+amizade contribui à contagem coletiva da temporada piloto; duelos, treinos,
+derrotas, cancelamentos ou expiração não contribuem. Remover vínculo
+elimina suas partidas e pode reduzir a contagem. Não há recompensas online
+ou exposição de identidades no evento.
+
+**Em preparação:** o cliente e a API permanecem desligados para produção.
+Não se criou base remota, não se enviaram dados dos jogadores nem se ativou
+backup/ranking/amizades. A interface atual é inteiramente de treino local;
+consentimento e lista de desafios reais ainda precisam ser integrados à
+interface depois dos testes de homologação. Consultar `online/README.md`.

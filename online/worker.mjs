@@ -1,5 +1,6 @@
 // Rede Encantada — public mural, optional identity and gated backup transport.
 import { cloudBackup } from "./cloud_backup.mjs";
+import { coop } from "./coop.mjs";
 import { social } from "./social.mjs";
 import { rankings } from "./rankings.mjs";
 const json = (data, status = 200, extraHeaders = {}) =>
@@ -146,6 +147,7 @@ export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
     if (["/v1/cloud/status","/v1/cloud/backup"].includes(url.pathname)) return cloudBackup(request,env,url);
+    if (url.pathname.startsWith("/v1/coop/")) return coop(request,env,url);
     if (url.pathname.startsWith("/v1/social/")) return social(request,env,url);
     if (url.pathname.startsWith("/v1/rank/")) return rankings(request,env,url);
     if (paths.has(url.pathname)) {
