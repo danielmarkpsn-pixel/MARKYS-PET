@@ -946,7 +946,8 @@ func draw_house() -> void:
 	art.world.exertion.connect(on_exertion)
 	art.world.set_sleeping(pet.sleeping)
 	var hints:=[str(Personality.profile(pet.species).walk)+" • toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Solte a bola para "+pet.pet_name+" perseguir.","Jogue com "+pet.pet_name+" ou grave sua voz."]
-	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else hints[room],14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var room_hint:String=Personality.text("sleep",pet.species) if pet.sleeping else hints[room]
+	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else room_hint,14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	warning_button=button(Rect2(26,680,428,34),"",go_to_care,Color("#6c3945"),CREAM,13,10)
 	warning_button.hide()
 	match room:

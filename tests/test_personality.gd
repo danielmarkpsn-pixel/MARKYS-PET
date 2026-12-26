@@ -129,6 +129,20 @@ func run()->void:
 		check(not w.foreground and w.gesture_kind=="" and not w.pressed and w.prop.freeze and w.actor.position.distance_to(paused_position)<.1,"element %d pause cancels gesturing and freezes actual room physics" % spec)
 		ui._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 		check(w.foreground and w.is_physics_processing(),"element %d room restores safely on resume" % spec)
+	ui.pet.start(3,"Ar",ui.now())
+	ui.pet.growth_seconds=Pet.GROWTH_THRESHOLDS[4]
+	ui.pet.sleeping=true
+	ui.room=0
+	ui.status=""
+	ui.redraw()
+	var bed=ui.art.world
+	bed.rest_progress=1.0
+	bed.resting=true
+	var wings:Dictionary=ui.art.sprite_selection()
+	var region:Rect2=wings.region
+	var half_width:float=float(wings.height)*region.size.x/region.size.y*ui.art.growth_scale()*bed.visual_scale()*.5*1.04
+	check(bed.visual_feet().x-half_width>8 and bed.visual_feet().x+half_width<432,"wide adult wings fit into bed scene without clipping")
+	check(ui.status_label.text==P.text("sleep",3),"sleeping visitor receives correct personalized room hint")
 	# Actual motion is not merely a visual label. At the same age and energy
 	# air/fire travel farther in 24 frames than reserved shadow/leaf.
 	check(distances[3]>distances[5]+10 and distances[0]>distances[2]+10,"species have measurably distinct physical movement")

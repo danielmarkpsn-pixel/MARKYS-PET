@@ -284,6 +284,7 @@ func run() -> void:
 		w.gesture_left=w.gesture_duration*.45
 		await capture("58-jeito-%d-%s" % [spec,Personality.profile(spec).motion])
 	ui.pet.start(3,"Sky",ui.now())
+	ui.status=""
 	ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[3]
 	ui.screen="house"
 	ui.room=0

@@ -240,11 +240,14 @@ func visual_feet() -> Vector2:
 	if not is_instance_valid(actor): return Vector2(220,FLOOR_Y)
 	if room==0 and rest_progress>0:
 		# Choreographed climb onto the illustrated bed after walking over.
-		return actor.position.lerp(Vector2(109,227),smoothstep(0.0,1.0,rest_progress))
+		return actor.position.lerp(Vector2(129 if temperament_stage>=2 else 109,227),smoothstep(0.0,1.0,rest_progress))
 	return actor.position
 
 func visual_scale() -> float:
-	return lerpf(1.0,.76,rest_progress) if room==0 else 1.0
+	# Keep broad adult elemental wings within the mattress and scene instead
+	# of cutting off a wing at the room boundary.
+	var bed_scale:=.64 if temperament_stage>=3 else .70 if temperament_stage==2 else .76
+	return lerpf(1.0,bed_scale,rest_progress) if room==0 else 1.0
 
 func is_airborne() -> bool:
 	return is_instance_valid(actor) and (actor.position.y<FLOOR_Y-7 or drag=="pet")
