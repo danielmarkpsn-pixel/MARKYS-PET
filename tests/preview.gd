@@ -4,6 +4,7 @@ extends SceneTree
 # Output files are intended for review, not part of the APK.
 const Scene = preload("res://main.tscn")
 const CoopPractice=preload("res://scripts/coop_preview.gd")
+const Personality=preload("res://scripts/draco_personality.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -265,6 +266,43 @@ func run() -> void:
 	ui.routine_action(3)
 	ui.refresh_routine()
 	await capture("57-rotina-adulto")
+	# Capture real elemental rituals with their correct stage silhouettes.
+	for spec in range(6):
+		ui.pet.start(spec,ui.pet.SPECIES[spec].name,ui.now())
+		ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[(spec+1)%5]
+		ui.pet.bond=65
+		ui.room=int(Personality.profile(spec).room)
+		ui.screen="house"
+		ui.status=""
+		ui.emotion_until=0
+		ui.attention_elapsed=10
+		ui.voice_next=0
+		ui.redraw()
+		var w=ui.art.world
+		w.idle_count=0
+		w.choose_idle()
+		w.gesture_left=w.gesture_duration*.45
+		await capture("58-jeito-%d-%s" % [spec,Personality.profile(spec).motion])
+	ui.pet.start(3,"Sky",ui.now())
+	ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[3]
+	ui.screen="house"
+	ui.room=0
+	ui.redraw()
+	ui.pet.needs[3]=12
+	ui.refresh_stats()
+	await capture("59-jovem-triste")
+	ui.pet.needs=[85.0,85.0,80.0,75.0,100.0,40.0]
+	ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[4]
+	ui.pet.sleeping=true
+	ui.redraw()
+	ui.art.world.actor.position=Vector2(98,ui.art.world.FLOOR_Y)
+	ui.art.world.target_x=98
+	ui.art.world.resting=true
+	ui.art.world.rest_progress=1.0
+	await capture("60-adulto-descanso")
+	ui.pet.sleeping=false
+	ui.open_growth()
+	await capture("61-historia-de-vida")
 	ui.home()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))

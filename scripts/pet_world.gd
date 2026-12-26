@@ -6,11 +6,24 @@ class_name PetWorld
 signal interaction(kind: String)
 signal instruction(message: String)
 signal exertion(amount: float)
+signal spontaneous(kind: String)
+
+const Personality=preload("res://scripts/draco_personality.gd")
 
 const FLOOR_Y := 338.0
 const ROOM_WIDTH := 440.0
 const GRAVITY := 940.0
 var room := 0
+var species:=0
+var bond:=0.0
+var idle_allowed:=true
+var gesture_kind:=""
+var gesture_left:=0.0
+var gesture_duration:=0.0
+var idle_count:=0
+var element_profile:Dictionary={}
+var foreground:=true
+var resume_prop_frozen:=true
 var actor: CharacterBody2D
 var prop: RigidBody2D
 var prop_shape: CollisionShape2D
@@ -51,6 +64,8 @@ var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	rng.randomize()
+	element_profile=Personality.profile(species)
+	walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,rng.randf())
 	# Bodies in layer 1 are scenery. Character and props collide with floor/walls.
 	make_wall(Vector2(220,FLOOR_Y+20),Vector2(480,40))
 	make_wall(Vector2(-12,190),Vector2(24,440))
@@ -135,6 +150,7 @@ func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
 	sleep_goal=value
 	if value:
+		interrupt_gesture()
 		stubborn_hold=0
 		target_x=98 if room==0 else actor.position.x
 		walk_timer=99
@@ -143,6 +159,82 @@ func set_sleeping(value: bool) -> void:
 	else:
 		resting=false
 		walk_timer=1.3
+
+func configure_life(stage:int, trust:float, allowed:bool) -> void:
+	temperament_stage=clampi(stage,0,4)
+	bond=clampf(trust,0,100)
+	idle_allowed=allowed
+	if not idle_allowed:
+		interrupt_gesture()
+		if not active_move and not sleep_goal and chase_left<=0 and is_instance_valid(actor):
+			target_x=actor.position.x
+
+func interrupt_gesture() -> void:
+	gesture_kind=""
+	gesture_left=0
+	gesture_duration=0
+
+func gesture_progress() -> float:
+	return clampf(1.0-gesture_left/maxf(.001,gesture_duration),0,1)
+
+func suspend_interaction() -> void:
+	if not foreground: return
+	foreground=false
+	interrupt_gesture()
+	pressed=false
+	held_tickled=false
+	hold_time=0
+	if drag=="prop" and is_instance_valid(prop):
+		var kind:=prop_kind
+		select_prop(kind)
+	drag=""
+	chase_left=0
+	active_move=false
+	if is_instance_valid(actor):
+		target_x=98 if sleep_goal and room==0 else actor.position.x
+		actor.velocity=Vector2.ZERO
+	if is_instance_valid(prop):
+		resume_prop_frozen=prop.freeze
+		prop.linear_velocity=Vector2.ZERO
+		prop.angular_velocity=0
+		prop.freeze=true
+	set_physics_process(false)
+
+func resume_interaction() -> void:
+	if foreground: return
+	foreground=true
+	if is_instance_valid(prop): prop.freeze=resume_prop_frozen
+	walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,.5)
+	set_physics_process(true)
+
+func choose_idle() -> void:
+	if not foreground or not idle_allowed or sleep_goal or drag!="" or pressed or chase_left>0 or not is_instance_valid(actor) or is_airborne(): return
+	if element_profile.is_empty(): element_profile=Personality.profile(species)
+	idle_count+=1
+	# Alternate walks and personal rituals; at the favorite habitat rituals
+	# happen sooner, while older or reserved Dracos move less frequently.
+	var favorite:=room==int(element_profile.room)
+	var ritual:=idle_count%2==0 or (favorite and idle_count%3==1)
+	if ritual:
+		gesture_kind=str(element_profile.motion)
+		gesture_duration=float(element_profile.gesture)*lerpf(1.12,.94,bond/100.0)
+		gesture_left=gesture_duration
+		target_x=actor.position.x
+		active_move=false
+		spontaneous.emit(gesture_kind)
+	else:
+		var travel:float=float(element_profile.range)*[.78,1.05,1.0,.91,.60][temperament_stage]
+		var direction:float=-1.0 if rng.randf()<.5 else 1.0
+		if actor.position.x<135: direction=1
+		elif actor.position.x>305: direction=-1
+		# A close bond makes a resting visit tend toward the center instead of
+		# constantly pacing to the edges; no forced touch or fabricated rewards.
+		if bond>=70 and rng.randf()<.42 and absf(actor.position.x-220)>28:
+			direction=signf(220-actor.position.x)
+			travel=minf(travel,absf(actor.position.x-220))
+		target_x=clampf(actor.position.x+direction*travel*rng.randf_range(.60,1.0),76,364)
+		active_move=false
+	walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,rng.randf())
 
 func visual_feet() -> Vector2:
 	if not is_instance_valid(actor): return Vector2(220,FLOOR_Y)
@@ -158,28 +250,33 @@ func is_airborne() -> bool:
 	return is_instance_valid(actor) and (actor.position.y<FLOOR_Y-7 or drag=="pet")
 
 func walk_to(x: float, manual := true) -> void:
-	if sleep_goal: return
+	if sleep_goal or not foreground: return
+	interrupt_gesture()
 	target_x=clampf(x,76,364)
 	if manual and temperament_stage==3 and order_cooldown<=0 and absf(target_x-actor.position.x)>24:
 		manual_orders+=1
 		order_cooldown=2.4
 		if manual_orders%3==0:
-			stubborn_hold=1.55
+			stubborn_hold=Personality.hesitation(species,bond)
 			interaction.emit("stubborn")
 	active_move=manual
 	walk_timer=3.4
 
 func jump() -> void:
-	if sleep_goal or not is_instance_valid(actor): return
+	if sleep_goal or not foreground or not is_instance_valid(actor): return
 	if energy<5 or unwell:
 		instruction.emit("Seu Draco está cansado. Hora de descansar!")
 		return
 	if actor.is_on_floor() or actor.position.y>FLOOR_Y-5:
-		actor.velocity.y=-360.0
+		interrupt_gesture()
+		var jump_strength:float=[1.04,.88,.84,1.17,1.03,.78][species]
+		actor.velocity.y=-360.0*jump_strength*(.76 if temperament_stage==4 else 1.0)
 		interaction.emit("jump")
 
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(actor): return
+	if not foreground or not is_instance_valid(actor): return
+	gesture_left=maxf(0,gesture_left-delta)
+	if gesture_left<=0 and gesture_kind!="": interrupt_gesture()
 	kick_cooldown=maxf(0,kick_cooldown-delta)
 	stubborn_hold=maxf(0,stubborn_hold-delta)
 	order_cooldown=maxf(0,order_cooldown-delta)
@@ -212,20 +309,20 @@ func _physics_process(delta: float) -> void:
 			prop.apply_torque_impulse(kick_dir*90)
 			kick_cooldown=1.1
 			interaction.emit("ball_hit")
-	if not sleep_goal and chase_left<=0 and drag=="":
-		walk_timer-=delta
-		if walk_timer<=0 and absf(actor.position.x-target_x)<8:
-			var next:=rng.randf_range(84,356)
-			if absf(next-actor.position.x)<75: next=clampf(actor.position.x+(-105 if actor.position.x>220 else 105),76,364)
-			target_x=next
-			walk_timer=rng.randf_range(6.0,10.0) if temperament_stage==4 else rng.randf_range(1.8,3.4) if temperament_stage==1 else rng.randf_range(2.7,4.3)
-			active_move=false
+	if not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="":
+		# Wait only after arrival. Old behavior immediately re-routed mid-step.
+		if absf(actor.position.x-target_x)<8 and absf(actor.velocity.x)<15:
+			walk_timer-=delta
+			if walk_timer<=0: choose_idle()
 	var dist:=target_x-actor.position.x
 	var desired:=0.0
-	if not resting and stubborn_hold<=0 and absf(dist)>4:
-		desired=signf(dist)*minf(154.0*speed_scale,absf(dist)*4.6)
+	if not resting and gesture_kind=="" and stubborn_hold<=0 and absf(dist)>4:
+		var locomotion:float=float(element_profile.get("speed",1.0))
+		var speed:=154.0*speed_scale*locomotion
+		if sleep_goal: speed=maxf(speed,106.0)
+		desired=signf(dist)*minf(speed,absf(dist)*4.6)
 		if chase_left>0 and prop_kind=="ball": desired*=1.24
-	actor.velocity.x=move_toward(actor.velocity.x,desired,delta*520.0)
+	actor.velocity.x=move_toward(actor.velocity.x,desired,delta*float(element_profile.get("accel",520.0)))
 	actor.velocity.y+=GRAVITY*delta
 	if actor.is_on_floor() and actor.velocity.y>0: actor.velocity.y=0
 	var old:=actor.position.x
@@ -234,7 +331,7 @@ func _physics_process(delta: float) -> void:
 	if absf(actor.velocity.x)>12:
 		facing=signf(actor.velocity.x)
 		moving=true
-		gait+=travelled/18.0
+		gait+=travelled/float(element_profile.get("stride",18.0))
 	else: moving=false
 	if active_move and travelled>0:
 		exertion_distance+=travelled
@@ -250,15 +347,19 @@ func prop_near(p: Vector2) -> bool:
 func body_near(p: Vector2) -> bool:
 	var foot:=visual_feet()
 	var k:=visual_scale()*age_scale
-	return Rect2(foot-Vector2(77*k,190.0*k),Vector2(154*k,194.0*k)).has_point(p)
+	var width:float=[158.0,188.0,170.0,198.0,175.0,181.0][species]
+	var height:float=[175.0,202.0,202.0,210.0,217.0][temperament_stage]
+	return Rect2(foot-Vector2(width*.5*k,height*k),Vector2(width*k,(height+7)*k)).has_point(p)
 
 func mouth_near(p: Vector2) -> bool:
 	var foot:=visual_feet()
 	var k:=visual_scale()*age_scale
-	return p.distance_to(foot+Vector2(0,-110.0*k))<71*maxf(.85,k)
+	var height:float=[175.0,202.0,202.0,210.0,217.0][temperament_stage]
+	return p.distance_to(foot+Vector2(0,-height*.61*k))<71*maxf(.85,k)
 
 func pointer_down(p: Vector2) -> void:
-	if pressed or not is_instance_valid(actor): return
+	if pressed or not foreground or not is_instance_valid(actor): return
+	interrupt_gesture()
 	pressed=true
 	hold_time=0.0
 	held_tickled=false
@@ -272,6 +373,12 @@ func pointer_down(p: Vector2) -> void:
 		return
 	if prop_near(p):
 		drag="prop"
+		# A presented fruit, soap or crystal captures attention instead of
+		# making the little creature wander away while being cared for.
+		target_x=actor.position.x
+		active_move=false
+		chase_left=0
+		walk_timer=2.8
 		prop.freeze=true
 		prop.linear_velocity=Vector2.ZERO
 		prop.angular_velocity=0
@@ -283,6 +390,8 @@ func pointer_down(p: Vector2) -> void:
 		else: instruction.emit("Toque o Draco com o cristal.")
 	elif body_near(p):
 		drag="pet_pending"
+		active_move=false
+		chase_left=0
 		target_x=actor.position.x
 		walk_timer=2.8
 	else:
@@ -356,8 +465,8 @@ func pointer_up(p: Vector2) -> void:
 			prop.linear_velocity=throw_velocity.limit_length(550)
 			prop.angular_velocity=throw_velocity.x/24
 			if kind=="ball":
-				chase_left=3.2 if temperament_stage==4 else 6.0 if temperament_stage==3 else 8.0
-				instruction.emit("Seu Draco adulto prefere brincar por menos tempo." if temperament_stage==4 else "Seu Draco vai perseguir e chutar a bola!")
+				chase_left=Personality.chase_seconds(species,temperament_stage)
+				instruction.emit("Só uma voltinha com a bola." if temperament_stage==4 else "Olha a bola! Vou atrás dela!")
 			else: instruction.emit("O objeto caiu. Pegue-o novamente.")
 	elif held=="walk":
 		walk_to(p.x)

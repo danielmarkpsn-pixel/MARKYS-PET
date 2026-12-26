@@ -3,6 +3,7 @@ class_name DracoVoice
 # Original synthesized character vocalizations. Each syllable has independent
 # pitch, formants, envelope and vibrato; no recorded voices or external assets.
 const RATE := 22050
+const Personality=preload("res://scripts/draco_personality.gd")
 const PHRASES := {
 	"happy":[[520,760,.14],[720,950,.16]],
 	"cuddle":[[430,550,.18],[540,420,.25]],
@@ -17,36 +18,69 @@ const PHRASES := {
 	"jump":[[420,890,.18]],
 	"win":[[500,700,.12],[700,900,.12],[880,1200,.18]],
 	"miss":[[470,240,.18]],
+	"curious":[[405,665,.17],[525,710,.12]],
+	"wake":[[280,420,.25],[465,620,.18]],
+	"purr":[[255,295,.35],[310,265,.27]],
+	"bath":[[460,720,.11],[600,490,.16],[560,670,.13]],
+	"relief":[[350,540,.27],[490,420,.25]],
+	"magic":[[430,705,.14],[630,845,.21]],
 	"note_0":[[440,440,.23]],"note_1":[[554,554,.23]],"note_2":[[659,659,.23]],"note_3":[[880,880,.23]],
 }
 static var cache: Dictionary = {}
 
-static func voice(kind: String, species: int, stage:int=1) -> AudioStreamWAV:
-	var key: String = kind+":"+str(species)+":"+str(stage)
+static func voice(kind:String,species:int,stage:int=1,variant:int=0)->AudioStreamWAV:
+	species=clampi(species,0,5)
+	stage=clampi(stage,0,4)
+	if not PHRASES.has(kind): kind="happy"
+	var is_note:=kind.begins_with("note_")
+	variant=0 if is_note else clampi(variant,0,2)
+	var key:=kind+":"+str(species)+":"+str(stage)+":"+str(variant)
 	if cache.has(key): return cache[key]
-	var notes: Array = PHRASES.get(kind,PHRASES["happy"])
-	var pitch: float = [1.00,1.12,1.20,1.32,1.16,.88][clampi(species,0,5)] * [1.20,1.0,.94,.84,.72][clampi(stage,0,4)]
-	var samples := PackedByteArray()
+	var notes:Array=PHRASES[kind]
+	# Keep the existing minigame note timing and pitch. Creature speech is
+	# non-musical PCM: element changes timbre, syllable spacing and flutter.
+	var character:Array=Personality.profile(species).voice
+	var pitch:float=float(character[0])*[1.20,1.0,.94,.84,.72][stage]
+	var pace:float=float(character[1])*[.90,1.0,1.04,1.11,1.24][stage]
+	if is_note:
+		pitch=[1.00,1.12,1.20,1.32,1.16,.88][species]*[1.20,1.0,.94,.84,.72][stage]
+		pace=1
+	var samples:=PackedByteArray()
 	for note in notes:
-		var duration:float=note[2]
-		var count:=int(duration*RATE)
-		var gap:=int(.035*RATE)
+		var duration:float=float(note[2])*pace*(1 if is_note else [.98,1.05,1.0][variant])
+		var count:=maxi(1,int(duration*RATE))
+		var gap:=int((.035 if is_note else .023+.018*pace+.008*variant)*RATE)
 		var start:=samples.size()
 		samples.resize(start+(count+gap)*2)
 		var phase:=0.0
 		for i in range(count):
 			var u:=float(i)/count
 			var tt:=float(i)/RATE
-			var freq:=lerpf(float(note[0]),float(note[1]),smoothstep(0,1,u))*pitch*(1+.053*sin(TAU*7*tt))
+			var flutter:=.053 if is_note else float(character[5])
+			var speed:=7.0 if is_note else float(character[4])
+			var shape:=smoothstep(0,1,u)
+			if not is_note:
+				shape=clampf(shape+sin(u*PI)*(.06 if variant==1 else -.04 if variant==2 else 0.0),0,1)
+			var freq:=lerpf(float(note[0]),float(note[1]),shape)*pitch*(1+flutter*sin(TAU*speed*tt))
 			phase+=TAU*freq/RATE
 			var env:=minf(1,u*15)*pow(1-u,.65)
-			var rough:=.22 if kind=="angry" else .055
-			var signal_value:=sin(phase)*.59+sin(phase*2)*.20+sin(phase*3)*.10+sin(phase*.49)*rough
-			var tremolo:=.80+.20*sin(TAU*17*tt) if kind in ["cry","sleep","laugh"] else 1.0
-			samples.encode_s16(start+i*2,int(clampf(signal_value*env*tremolo,-1,1)*14000))
+			if is_note:
+				var value:=sin(phase)*.59+sin(phase*2)*.20+sin(phase*3)*.10+sin(phase*.49)*.055
+				samples.encode_s16(start+i*2,int(clampf(value*env,-1,1)*14000))
+				continue
+			var second:float=float(character[2])
+			var third:float=float(character[3])
+			var rough:=.17 if kind=="angry" else .045 if species!=5 else .075
+			var tremolo:=.80+.20*sin(TAU*(11.0+speed*.6)*tt) if kind in ["cry","sleep","laugh","purr"] else 1.0
+			var breathiness:=.035*sin(phase*4.27+sin(tt*37.0)) if species in [1,3] else .012*sin(phase*5.13)
+			var signal_value:=sin(phase)*.57+sin(phase*2)*second+sin(phase*3)*third+sin(phase*.49)*rough+breathiness
+			var emphasis:=.72 if kind in ["sleep","purr","curious"] else .91 if kind in ["tired","sick"] else 1.0
+			samples.encode_s16(start+i*2,int(clampf(signal_value*env*tremolo,-1,1)*14000*emphasis))
 	var stream:=AudioStreamWAV.new()
 	stream.format=AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate=RATE
 	stream.data=samples
+	# Limit temporary audio cache on older phones; regenerating is deterministic.
+	if cache.size()>=96: cache.erase(cache.keys()[0])
 	cache[key]=stream
 	return stream

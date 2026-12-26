@@ -3,6 +3,7 @@ extends Control
 const Pet = preload("res://scripts/pet_state.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
 const Guide=preload("res://scripts/care_guide.gd")
+const Personality=preload("res://scripts/draco_personality.gd")
 const SupplyIcon=preload("res://scripts/supply_icon.gd")
 const Art = preload("res://scripts/art.gd")
 const Glyph = preload("res://scripts/glyph.gd")
@@ -31,7 +32,6 @@ const Games=preload("res://scripts/game_catalog.gd")
 const GAME_INFO=Games.INFO
 const GAME_ORDER=Games.ORDER
 const MOOD_LABELS := {"sick":"Doente","happy":"Contente","sleep":"Dormindo","tired":"Com sono","angry":"Emburrado","cry":"Tristinho","attention":"Quer atenção","laugh":"Dando risada","cuddle":"Carinhoso"}
-const MOOD_MESSAGES := {"sick":"Não me sinto bem. Preciso de cuidados!","tired":"Estou com soninho...","angry":"Quero cuidados!","cry":"Não estou me sentindo bem...","attention":"Ei! Brinca comigo!","sleep":"Zzz..."}
 const REG = preload("res://fonts/Nunito_400Regular.ttf")
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const DISPLAY_FONT = preload("res://fonts/Fraunces_700Bold.ttf")
@@ -95,6 +95,7 @@ var mood_current := ""
 var mood_elapsed := 0.0
 var attention_elapsed := 0.0
 var voice_next := 0.0
+var voice_variant:=0
 var emotion_override := ""
 var emotion_until := 0.0
 var tickle_ready := 0.0
@@ -286,12 +287,19 @@ func _notification(what: int) -> void:
 		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend()
 		if is_instance_valid(arcade): arcade.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
+		if is_instance_valid(sound_player): sound_player.stop()
+		if is_instance_valid(art):
+			art.set_process(false)
+			if is_instance_valid(art.world): art.world.suspend_interaction()
 		if incubation_species>=0: save_incubation()
 		if pet.born or not pet.pending_legacy.is_empty() or not pet.pending_loss.is_empty() or not pet.collection.is_empty():
 			pet.advance(now())
 			pet.save()
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		app_active=true
+		if is_instance_valid(art):
+			art.set_process(true)
+			if is_instance_valid(art.world): art.world.resume_interaction()
 		if is_instance_valid(arcade): arcade.set_process(true)
 		if pet.born or not pet.collection.is_empty() or not pet.pending_loss.is_empty():
 			pet.advance(now())
@@ -682,7 +690,7 @@ func footer(line: String) -> void:
 func draw_select() -> void:
 	brand("O DESPERTAR DOS DRACOS")
 	label(Rect2(25,158,430,44),"Escolha um novo ovo" if pet.born else "Escolha seu ovo",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(25,195,430,26),"Seis Dracos elementais. Escolha seu ovo.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,195,430,26),"Cada elemento tem seu próprio jeito de viver.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(6):
 		var x:=30+(i%2)*215
 		var y:=242+floori(float(i)/2.0)*169
@@ -693,7 +701,7 @@ func draw_select() -> void:
 		icon.small=true
 		label(Rect2(x+93,y+22,105,30),Pet.SPECIES[i].element,17,col,BOLD)
 		label(Rect2(x+93,y+53,105,25),Pet.SPECIES[i].name,16,CREAM,BOLD)
-		label(Rect2(x+8,y+115,189,24),"ESCOLHIDO" if is_selected else "Toque para escolher",12,GOLD if is_selected else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x+8,y+115,189,24),("✓ " if is_selected else "")+str(Pet.PROFILES[i].trait),13,GOLD if is_selected else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		var hit:=Button.new()
 		hit.position=Vector2(x,y)
 		hit.size=Vector2(205,155)
@@ -930,12 +938,14 @@ func draw_house() -> void:
 	art.cosmetic_style=pet.worn
 	art.room_decor=pet.room_decor
 	art.day_phase=local_day_phase()
+	art.trust=pet.bond
 	art.enable_world()
+	art.world.spontaneous.connect(on_world_spontaneous)
 	art.world.interaction.connect(on_world_interaction)
 	art.world.instruction.connect(func(message): feedback(message,false))
 	art.world.exertion.connect(on_exertion)
 	art.world.set_sleeping(pet.sleeping)
-	var hints:=["Toque no chão para andar. Segure seu Draco!","Arraste a fruta até a boca do Draco.","Arraste e esfregue o sabonete no Draco.","Arremesse a bola e veja seu Draco perseguir.","Jogue com a bola ou entre no minigame."]
+	var hints:=[str(Personality.profile(pet.species).walk)+" • toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Solte a bola para "+pet.pet_name+" perseguir.","Jogue com "+pet.pet_name+" ou grave sua voz."]
 	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else hints[room],14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	warning_button=button(Rect2(26,680,428,34),"",go_to_care,Color("#6c3945"),CREAM,13,10)
 	warning_button.hide()
@@ -945,7 +955,7 @@ func draw_house() -> void:
 			button(Rect2(244,720,210,66),"Pular",func(): art.world.jump(),PANEL,CREAM,19)
 		1:
 			fruit_button=button(Rect2(26,720,139,66),"Fruta • 5 M",func(): choose_object("fruit"),STAT_COLORS[0],BG,15)
-			button(Rect2(171,720,139,66),"Favorito • 12 M",func(): choose_object("banquet"),Color(Pet.SPECIES[pet.species].color).darkened(.50),CREAM,14)
+			button(Rect2(171,720,139,66),str(pet.profile().food)+"\n12 M",func(): choose_object("banquet"),Color(Pet.SPECIES[pet.species].color).darkened(.50),CREAM,13)
 			button(Rect2(316,720,138,66),"Despensa",func(): open_market("food"),GOLD,BG,15)
 		2:
 			button(Rect2(26,720,139,66),"Sabonete",func(): choose_object("soap"),STAT_COLORS[1],BG,16)
@@ -1060,7 +1070,7 @@ func routine_action(stat:int) -> void:
 		if elapsed<cuddle_ready: return
 		# Same 4s cooldown and care gain as petting in the rooms.
 		cuddle()
-		routine_notice=Guide.FAVORITE_GREETING[pet.species]
+		routine_notice=Personality.text("bond",pet.species) if pet.bond>=80 else Guide.FAVORITE_GREETING[pet.species]
 		routine_notice_until=elapsed+4.0
 	else:
 		basic_care(stat)
@@ -1118,11 +1128,11 @@ func refresh_routine() -> void:
 		if i==3 and elapsed<cuddle_ready: unavailable=true
 		if i==5 and not pet.can_play(): unavailable=true
 		routine_buttons[i].disabled=unavailable
-	var actual_mood:String=pet.current_mood(attention_elapsed)
 	art.stage=pet.growth_stage()
 	art.growth_fraction=pet.growth_progress()
 	art.sleeping=sleeping
-	art.mood=emotion_override if elapsed<emotion_until and not sleeping and pet.needs[4]>=60 else actual_mood
+	art.mood=display_mood()
+	art.trust=pet.bond
 	art.hunger=pet.needs[0]
 	art.hygiene=pet.needs[1]
 	art.energy=pet.needs[2]
@@ -1132,7 +1142,7 @@ func refresh_routine() -> void:
 	routine_stage.text="%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()]
 	routine_mood.text=MOOD_LABELS.get(art.mood,"Contente")
 	routine_mood.add_theme_color_override("font_color",Color("#ff958e") if priority>=0 else TEAL)
-	routine_hint.text=Guide.STAGE_HINTS[pet.growth_stage()]
+	routine_hint.text=Personality.stage_hint(pet.species,pet.growth_stage())
 	routine_wallet.text="%d moedas" % pet.coins
 	var guidance:String=pet.care_warning()
 	if guidance.is_empty():
@@ -1212,9 +1222,9 @@ func use_selected_stock() -> void:
 		return
 	pet.save()
 	var msg:="Usou "+str(used.name)+"!"
-	if used.taste==1: msg="Que delícia! Meu favorito!"
-	elif used.taste==-1: msg="Hmm... não é meu sabor favorito."
-	elif used.targeted: msg="O tratamento fez muito bem!"
+	if used.taste==1: msg=Personality.text("favorite",pet.species)
+	elif used.taste==-1: msg=Personality.text("disliked",pet.species)
+	elif used.targeted: msg=Personality.text("health",pet.species)
 	if used.remaining==0 and is_instance_valid(art.world):
 		stock_selected=""
 		art.stock_key=""
@@ -1308,22 +1318,33 @@ func on_exertion(distance: float) -> void:
 	if room==3: pet.needs[1]=maxf(0,float(pet.needs[1])-amount*.6)
 	refresh_stats()
 
+func on_world_spontaneous(kind:String)->void:
+	if screen!="house" or not app_active or not pet.born or not Personality.can_idle(pet.needs,pet.sleeping,pet.diagnosis()): return
+	var profile:Dictionary=Personality.profile(pet.species)
+	if kind!=str(profile.motion): return
+	# Rituals show character and never grant coins, XP, happiness or age.
+	if attention_elapsed>4 and elapsed>=voice_next:
+		feedback(str(profile.idle),false)
+		vocalize("curious")
+		voice_next=elapsed+maxf(18,Personality.attention_seconds(pet.species,pet.growth_stage(),pet.bond)*.7)
+
 func on_world_interaction(kind: String) -> void:
+	if not app_active or not pet.born: return
 	attention_elapsed=0
 	match kind:
 		"stock_food","stock_treatment","stock_wash": use_selected_stock()
 		"fruit": basic_care(0)
-		"banquet": care(0,55,12,"Meu favorito: "+str(pet.profile().food)+"!")
+		"banquet": care(0,55,12,Personality.text("favorite",pet.species))
 		"bath": basic_care(1)
 		"potion": basic_care(4)
 		"magic": basic_care(5)
 		"cuddle": cuddle()
 		"tickle": tickle()
 		"stubborn":
-			feedback("Hmm... "+pet.pet_name+" quer fazer do próprio jeito!",false)
+			feedback(Personality.text("stubborn",pet.species),false)
 			express("angry",1.8,"angry")
 		"wake": toggle_sleep()
-		"settled": feedback("Seu Draco se aninhou. Energia recuperando.",false); vocalize("sleep")
+		"settled": feedback(Personality.text("sleep",pet.species),false); vocalize("sleep"); voice_next=elapsed+32
 		"jump":
 			vocalize("jump")
 			pet.needs[2]=maxf(0,float(pet.needs[2])-1.2)
@@ -1337,7 +1358,7 @@ func on_world_interaction(kind: String) -> void:
 			pet.needs[1]=maxf(0,float(pet.needs[1])-(2.2 if room==3 else .8))
 			pet.save()
 			refresh_stats()
-			feedback("Seu Draco chutou a bola!",true,"play")
+			feedback(Personality.text("ball",pet.species),true,"play")
 
 func refresh_stats() -> void:
 	if screen=="routine":
@@ -1359,7 +1380,8 @@ func refresh_stats() -> void:
 	if is_instance_valid(art):
 		art.sleeping=pet.sleeping
 		art.sad=pet.current_mood(attention_elapsed)=="cry"
-		art.mood=emotion_override if elapsed<emotion_until and not pet.sleeping and pet.needs[4]>=60 else pet.current_mood(attention_elapsed)
+		art.mood=display_mood()
+		art.trust=pet.bond
 		art.stage=pet.growth_stage()
 		art.growth_fraction=pet.growth_progress()
 		art.cosmetic_style=pet.worn
@@ -1372,7 +1394,7 @@ func refresh_stats() -> void:
 		art.magic_power=pet.needs[5]
 		if is_instance_valid(art.world):
 			art.world.age_scale=art.growth_scale()
-			art.world.temperament_stage=pet.growth_stage()
+			art.world.configure_life(pet.growth_stage(),pet.bond,Personality.can_idle(pet.needs,pet.sleeping,pet.diagnosis()))
 			art.world.energy=pet.needs[2]
 			art.world.unwell=pet.needs[4]<25 or pet.needs[0]<10
 			art.world.speed_scale=lerpf(.46,1.0,clampf(float(pet.needs[2])/75.0,0,1))*(.73 if pet.growth_stage()==4 else 1.0)*(.6 if pet.needs[4]<60 else 1.0)
@@ -1401,15 +1423,15 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 		art.react(effect,message)
 	if celebrate:
 		attention_elapsed=0
-		var voice_kind: String = {"food":"eat","cuddle":"cuddle","play":"laugh","bath":"happy","health":"happy","magic":"happy","tickle":"laugh"}.get(effect,"happy")
+		var voice_kind: String = {"food":"eat","cuddle":"purr" if pet.bond>=50 else "cuddle","play":"laugh","bath":"bath","health":"relief","magic":"magic","tickle":"laugh"}.get(effect,"happy")
 		express("laugh" if effect in ["play","tickle"] else "cuddle" if effect=="cuddle" else "happy",2.0,voice_kind)
 
 func basic_care(stat:int) -> void:
 	match stat:
-		0: care(0,22 if pet.food_cost()>0 else 16,pet.food_cost(),"Mmm! Fruta deliciosa!" if pet.food_cost()>0 else "Ração básica gratuita.")
-		1: care(1,32,0,"Seu Draco está mais limpinho!")
-		4: care(4,25 if pet.potion_cost()>0 else 18,pet.potion_cost(),"Saúde renovada!" if pet.potion_cost()>0 else "Poção de emergência gratuita.")
-		5: care(5,24,0,"A magia do Draco ficou mais forte!")
+		0: care(0,22 if pet.food_cost()>0 else 16,pet.food_cost(),Personality.text("eat",pet.species) if pet.food_cost()>0 else "Ração básica gratuita.")
+		1: care(1,32,0,Personality.text("bath",pet.species))
+		4: care(4,25 if pet.potion_cost()>0 else 18,pet.potion_cost(),Personality.text("health",pet.species) if pet.potion_cost()>0 else "Poção de emergência gratuita.")
+		5: care(5,24,0,Personality.text("magic",pet.species))
 
 func care(stat: int, amount: float, cost: int, message: String) -> void:
 	pet.advance(now())
@@ -1433,7 +1455,8 @@ func care(stat: int, amount: float, cost: int, message: String) -> void:
 func vocalize(kind: String) -> void:
 	if screen=="echo" and is_instance_valid(echo_session) and echo_session.state in ["recording","playing"]: return
 	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(voice_player): return
-	voice_player.stream=Voice.voice(kind,pet.species,pet.growth_stage())
+	voice_variant=(voice_variant+1)%3
+	voice_player.stream=Voice.voice(kind,pet.species,pet.growth_stage(),voice_variant)
 	voice_player.play()
 
 func express(mood: String,duration:float,sound_kind:String) -> void:
@@ -1443,32 +1466,40 @@ func express(mood: String,duration:float,sound_kind:String) -> void:
 	voice_next=elapsed+3
 	refresh_stats()
 
+func display_mood()->String:
+	var actual:String=pet.current_mood(attention_elapsed)
+	# A celebration cannot hide an urgent need, sickness or sleep.
+	if pet.sleeping or pet.needs[4]<60 or pet.needs[0]<15 or pet.needs[1]<15 or pet.needs[2]<10 or pet.diagnosis()!="healthy": return actual
+	return emotion_override if elapsed<emotion_until and emotion_override!="" else actual
+
+func mood_phrase(mood:String)->String:
+	var request:=mood
+	if mood=="angry" or mood=="cry":
+		if pet.needs[0]<36: request="food"
+		elif pet.needs[1]<27: request="dirty"
+	if mood=="attention" and pet.growth_stage()==4: request="adult_attention"
+	return Personality.text(request,pet.species)
+
 func update_mood() -> void:
-	var next: String = emotion_override if elapsed<emotion_until and not pet.sleeping and pet.needs[4]>=60 else pet.current_mood(attention_elapsed)
+	var next:=display_mood()
+	var attention:float=Personality.attention_seconds(pet.species,pet.growth_stage(),pet.bond)
+	if next=="happy" and attention_elapsed>attention*1.7 and pet.needs[3]<95 and elapsed>=voice_next and Personality.can_idle(pet.needs,pet.sleeping,pet.diagnosis()):
+		next="attention"
+		emotion_override=next
+		emotion_until=elapsed+1.8
 	if is_instance_valid(art): art.mood=next
 	if is_instance_valid(mood_label): mood_label.text=MOOD_LABELS.get(next,"Contente")
-	if next!=mood_current:
-		mood_current=next
-		if elapsed>=voice_next and next in ["tired","angry","cry","attention","sick"]:
-			vocalize(next)
-			voice_next=elapsed+14
-			if is_instance_valid(status_label): status_label.text=MOOD_MESSAGES.get(next,"")
-	elif next in ["tired","angry","cry","attention","sick"] and elapsed>=voice_next:
+	var changed:=next!=mood_current
+	mood_current=next
+	if elapsed<voice_next: return
+	if next in ["tired","angry","cry","attention","sick"]:
 		vocalize(next)
-		voice_next=elapsed+22
-		if is_instance_valid(status_label): status_label.text=MOOD_MESSAGES.get(next,"")
-	elif next=="sleep" and elapsed>=voice_next:
-		if is_instance_valid(art.world) and art.world.resting:
-			vocalize("sleep")
-			voice_next=elapsed+28
-	elif next=="happy" and elapsed>=voice_next:
-		if attention_elapsed>(70 if pet.growth_stage()==4 else 22 if pet.growth_stage()==1 else 32):
-			vocalize("attention")
-			emotion_override="attention"
-			emotion_until=elapsed+2.3
-			voice_next=elapsed+28
-			if is_instance_valid(status_label): status_label.text="Ei! Brinca comigo!"
-		else: voice_next=elapsed+10
+		var message:=mood_phrase(next)
+		if not message.is_empty() and is_instance_valid(status_label): status_label.text=message
+		voice_next=elapsed+maxf(14.0,attention*(.58 if changed else .95))
+	elif next=="sleep" and is_instance_valid(art.world) and art.world.resting:
+		vocalize("sleep")
+		voice_next=elapsed+maxf(32,attention)
 
 func tickle() -> void:
 	if not pet.can_play() or elapsed<tickle_ready: return
@@ -1476,20 +1507,19 @@ func tickle() -> void:
 	pet.care(3,4,0,2)
 	pet.needs[2]=maxf(0,float(pet.needs[2])-.4)
 	pet.save()
-	feedback("Hihihi! Faz cócegas!",true,"tickle")
+	feedback(Personality.text("tickle",pet.species),true,"tickle")
 
 func cuddle() -> void:
 	if pet.sleeping:
-		feedback("Shhh... seu Draco está dormindo.",false)
+		feedback("Shhh... deixe "+pet.pet_name+" descansar.",false)
 		return
 	attention_elapsed=0
-	if elapsed<cuddle_ready:
-		feedback("Eu adoro seu carinho!",false)
-		return
+	if elapsed<cuddle_ready: return
 	cuddle_ready=elapsed+4
 	if pet.care(3,3,0,1): pet.save()
 	refresh_stats()
-	feedback("Eu adoro seu carinho!",true,"cuddle")
+	var phrase:String=Personality.text("bond",pet.species) if pet.bond>=80 else Personality.text("shy",pet.species) if pet.bond<20 and pet.species in [2,5] else Guide.FAVORITE_GREETING[pet.species]
+	feedback(phrase,true,"cuddle")
 
 func toggle_sleep() -> void:
 	pet.advance(now())
@@ -1497,8 +1527,10 @@ func toggle_sleep() -> void:
 	pet.sleeping=not pet.sleeping
 	attention_elapsed=0
 	emotion_until=0
-	vocalize("tired" if pet.sleeping else "happy")
-	status="Indo descansar..." if pet.sleeping else "Bom dia, %s!" % pet.pet_name
+	vocalize("tired" if pet.sleeping else "wake")
+	voice_next=elapsed+5
+	status=Personality.text("sleep" if pet.sleeping else "wake",pet.species)
+	if not pet.sleeping and is_instance_valid(art): art.react("wake",status)
 	pet.save()
 	refresh_stats()
 	feedback(status,false)
@@ -2019,7 +2051,7 @@ func draw_settings() -> void:
 	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
 	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
 	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
-	footer("Encantics • Versão 0.18")
+	footer("Encantics • Versão 0.19")
 
 func open_network(back: String="settings") -> void:
 	network_return=back
@@ -2349,10 +2381,11 @@ func draw_growth() -> void:
 		mini.stage=i
 		label(Rect2(130,y+7,307,29),Pet.GROWTH_STAGES[i],20,CREAM if unlocked else MUTED,BOLD)
 		var line:String="Fase atual • "+Pet.GROWTH_MILESTONES[i] if highlight else "Concluída • "+Pet.GROWTH_MILESTONES[i] if unlocked else "A partir de "+Pet.GROWTH_MILESTONES[i]
-		label(Rect2(130,y+38,304,24),line,14,col,BOLD)
-		panel(Rect2(130,y+72,294,7),Color("#34535b"),4)
+		label(Rect2(130,y+34,304,21),line,13,col,BOLD)
+		label(Rect2(130,y+55,304,18),Personality.stage_hint(pet.species,i),12,MUTED)
+		panel(Rect2(130,y+78,294,7),Color("#34535b"),4)
 		var amount:float=1.0 if i<current else pet.growth_progress() if highlight else 0.0
-		if amount>0: panel(Rect2(130,y+72,maxf(1,294*amount),7),col,4)
+		if amount>0: panel(Rect2(130,y+78,maxf(1,294*amount),7),col,4)
 	label(Rect2(25,752,430,28),"Às 200h, parte e deixa um ovo de outro elemento.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,792,424,57),"Voltar para casa",home,TEAL,BG,19)
 	footer("O tempo pausa fora do jogo. XP não acelera a idade.")

@@ -5,6 +5,7 @@ const Garden=preload("res://scripts/garden_catalog.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
 const Guide=preload("res://scripts/care_guide.gd")
+const Personality=preload("res://scripts/draco_personality.gd")
 const WorldFeed=preload("res://scripts/world_feed.gd")
 const SAVE_PATH := "user://encantics_prototype_09.json"
 # Elapsed foreground play/care time per creature, never XP or calendar time.
@@ -40,12 +41,12 @@ const STAT_NAMES := ["Comida","Higiene","Energia","Alegria","Saúde","Magia"]
 const RATES := [4.0, 2.8, 3.0, 3.0, 0.0, 1.5]
 const CRITICAL_GRACE_HOURS := 2.0
 const PROFILES := [
-	{"trait":"Energético","food":"Pimenta solar","food_color":"#f28c49","relic":"Chama","glyph":"fire","food_rate":1.17,"dirt_rate":1.05,"play":1.08,"favorite":"runner"},
-	{"trait":"Afetuoso","food":"Baga das fontes","food_color":"#51cde5","relic":"Gota","glyph":"water","food_rate":.93,"dirt_rate":.78,"play":1.03,"favorite":"catch"},
-	{"trait":"Dócil","food":"Fruta da floresta","food_color":"#8fc766","relic":"Folha","glyph":"leaf","food_rate":.88,"dirt_rate":1.08,"play":.96,"favorite":"memory"},
-	{"trait":"Agitado","food":"Pêssego das nuvens","food_color":"#9ac9ee","relic":"Pluma","glyph":"wind","food_rate":1.07,"dirt_rate":.86,"play":1.12,"favorite":"runner"},
-	{"trait":"Alegre","food":"Mel dourado","food_color":"#f4d36b","relic":"Estrela","glyph":"sun","food_rate":1.02,"dirt_rate":.95,"play":1.05,"favorite":"rhythm"},
-	{"trait":"Reservado","food":"Amora lunar","food_color":"#ac89d7","relic":"Lua","glyph":"shadow","food_rate":.94,"dirt_rate":.93,"play":.90,"favorite":"stars"}
+	{"trait":"Faísca inquieta","food":"Pimenta solar","food_color":"#f28c49","relic":"Chama","glyph":"fire","food_rate":1.17,"dirt_rate":1.05,"play":1.08,"favorite":"runner"},
+	{"trait":"Maré carinhosa","food":"Baga das fontes","food_color":"#51cde5","relic":"Gota","glyph":"water","food_rate":.93,"dirt_rate":.78,"play":1.03,"favorite":"catch"},
+	{"trait":"Raiz curiosa","food":"Fruta da floresta","food_color":"#8fc766","relic":"Folha","glyph":"leaf","food_rate":.88,"dirt_rate":1.08,"play":.96,"favorite":"memory"},
+	{"trait":"Asa livre","food":"Pêssego das nuvens","food_color":"#9ac9ee","relic":"Pluma","glyph":"wind","food_rate":1.07,"dirt_rate":.86,"play":1.12,"favorite":"runner"},
+	{"trait":"Luz brincalhona","food":"Mel dourado","food_color":"#f4d36b","relic":"Estrela","glyph":"sun","food_rate":1.02,"dirt_rate":.95,"play":1.05,"favorite":"rhythm"},
+	{"trait":"Luar reservado","food":"Amora lunar","food_color":"#ac89d7","relic":"Lua","glyph":"shadow","food_rate":.94,"dirt_rate":.93,"play":.90,"favorite":"stars"}
 ]
 var species := 0
 var pet_name := ""
@@ -575,7 +576,7 @@ func current_mood(ignored: float=0.0) -> String:
 	if needs[0]<18 or needs[4]<30 or needs[3]<15: return "cry"
 	if needs[2]<30: return "tired"
 	if needs[1]<27 or needs[0]<36: return "angry"
-	if ignored>(100 if growth_stage()==4 else 45) and needs[3]<70: return "attention"
+	if ignored>Personality.attention_seconds(species,growth_stage(),bond) and needs[3]<78: return "attention"
 	if needs[3]<40: return "cry"
 	return "happy"
 

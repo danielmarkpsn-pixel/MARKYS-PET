@@ -39,6 +39,8 @@ var styles := {}
 const INK := Color("#354152")
 const GOLD := Color("#ffdcad")
 const DATA = preload("res://scripts/pet_state.gd")
+const Personality=preload("res://scripts/draco_personality.gd")
+var trust:=0.0
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const ATLAS_PATH := "res://assets/rooms.webp"
 const PET_ATLAS_PATH := "res://assets/pets.webp"
@@ -136,6 +138,9 @@ func enable_world() -> void:
 	if is_instance_valid(world): return
 	world=WorldScript.new()
 	world.room=room
+	world.species=species
+	world.temperament_stage=stage
+	world.bond=trust
 	world.scale=size/Vector2(440,400)
 	add_child(world)
 	mouse_filter=Control.MOUSE_FILTER_STOP
@@ -153,7 +158,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
-	breath = sin(t*2.8)*0.025
+	breath = sin(t*float(Personality.profile(species).breath))*(.012 if stage==4 else .020)
 	redraw_time += delta
 	if redraw_time >= (1.0/60.0 if is_instance_valid(world) else 1.0/30.0):
 		redraw_time=0.0
@@ -230,35 +235,62 @@ func sigil(p: Vector2, radius: float, color: Color) -> void:
 			oval(p,Vector2(radius,radius),color)
 			oval(p+Vector2(radius*.43,-radius*.35),Vector2(radius*.84,radius*.84),Color(DATA.SPECIES[species].color))
 
+func elemental_trace(center:Vector2, progress:float, intensity:float=1.0)->void:
+	var u:=clampf(progress,0,1)
+	var a:=sin(PI*u)*intensity
+	var light:=Color(DATA.SPECIES[species].light)
+	light.a=a
+	for i in range(5):
+		var phase:=u*TAU+i*1.25
+		var p:=center+Vector2(cos(phase)*44,sin(phase)*28-u*36)
+		match species:
+			0:
+				p=center+Vector2((i-2)*14+sin(phase)*7,-u*64-i*7)
+				star(p,3.0+i%2,Color(1,.66,.24,a),4)
+			1:
+				oval(p,Vector2(5+i,5+i),Color(.4,.83,1,a*.25),Color(.68,.94,1,a),1.5)
+				oval(p-Vector2(2,2),Vector2(1.8,1.8),Color(1,1,1,a))
+			2:
+				var q:=p+Vector2(i*3,u*20)
+				oval(q,Vector2(4,8),Color(.65,.89,.38,a))
+				line(q-Vector2(2,-3),q+Vector2(2,-4),Color(.91,1,.58,a),1)
+			3:
+				p=center+Vector2(-55+u*105,i*10-30+sin(phase)*8)
+				draw_arc(p,9+i*2,PI*.1,PI*.9,15,Color(.78,.94,1,a*.8),1.7,true)
+			4:
+				star(p,4+2*sin(phase),Color(1,.92,.53,a),4)
+			5:
+				if i==0:
+					var moon:=center+Vector2(35,-24-u*33)
+					draw_arc(moon,13,PI*.22,PI*1.78,24,Color(.83,.74,1,a),3,true)
+				else: star(p,2.5,Color(.73,.64,1,a*.7),4)
+
 func effects() -> void:
 	var progress:=clampf((t-reaction_start)/2.1,0,1)
-	var fade:=1.0-progress
-	var color:=Color(DATA.SPECIES[species].light)
-	color.a=fade
+	var fade:=sin(PI*progress)
 	var center:=Vector2(220,232)
-	if is_instance_valid(world): center=world.visual_feet()-Vector2(0,95)
-	for i in range(12):
-		var a:=i*TAU/12+t*.9
-		var p:=center+Vector2(cos(a)*(66+progress*105),sin(a)*(58+progress*68)-progress*34)
-		var r:=maxf(2,7+sin(i+t*7)*3)
+	if is_instance_valid(world): center=world.visual_feet()-Vector2(0,95*growth_scale())
+	if effect=="magic":
+		elemental_trace(center,progress)
+		return
+	for i in range(5):
+		var phase:=progress*TAU+i*1.26
+		var p:=center+Vector2((i-2)*19+sin(phase)*7,-progress*48-i*5)
 		match effect:
 			"bath":
-				oval(p,Vector2(r+4,r+4),Color(.82,.97,1,fade*.38),Color(.95,1,1,fade),1.5)
-				oval(p+Vector2(-3,-3),Vector2(2,2),Color(1,1,1,fade))
-			"cuddle","play","tickle": heart(p,r+3,Color(1,.56,.69,fade))
+				p=center+Vector2(cos(phase)*(35+i*4),sin(phase)*35-progress*28)
+				oval(p,Vector2(6+i,6+i),Color(.82,.97,1,fade*.30),Color(.95,1,1,fade),1.3)
+			"cuddle","play","tickle":
+				heart(p,5+i%2,Color(1,.56,.69,fade))
 			"health":
-				line(p-Vector2(r,0),p+Vector2(r,0),Color(.65,1,.8,fade),3)
-				line(p-Vector2(0,r),p+Vector2(0,r),Color(.65,1,.8,fade),3)
+				var r:=4.0
+				line(p-Vector2(r,0),p+Vector2(r,0),Color(.65,1,.8,fade),2)
+				line(p-Vector2(0,r),p+Vector2(0,r),Color(.65,1,.8,fade),2)
 			"food":
-				oval(p,Vector2(r,r),Color(1,.65,.36,fade))
-				line(p-Vector2(0,r),p-Vector2(3,r+4),Color(.54,.86,.52,fade),2)
-			"magic": sigil(p,r+3,color)
-			_: star(p,r,color)
-	if effect=="food" and progress<.52:
-		var p:=center-Vector2(2,30*(1-progress))
-		oval(p,Vector2(18,15),Color("#e98a66"),Color("#80494a"),2)
-		oval(p+Vector2(-5,-6),Vector2(5,4),Color("#ffd49f"))
-		line(p-Vector2(0,15),p-Vector2(-5,22),Color("#4c815b"),3)
+				if progress<.75:
+					p=center+Vector2((i-2)*8+sin(phase)*8,progress*20-i*2)
+					oval(p,Vector2(2.5,2.2),Color(1,.71,.44,fade))
+			_: pass
 
 func ambient() -> void:
 	var color:=Color(DATA.SPECIES[species].light)
@@ -296,7 +328,10 @@ func _draw() -> void:
 		# Live face, growth silhouette, grime, sleep and cosmetics in a compact
 		# portrait; no simulated physics bodies are needed for quick care.
 		var portrait_scale:=minf(size.x/240.0,size.y/250.0)
-		draw_set_transform(size/2.0+Vector2(0,10)*portrait_scale,0,Vector2.ONE*portrait_scale)
+		var pose:=performance_pose()
+		var shape:Vector2=pose.scale
+		if sleeping and stage!=1: shape*=Vector2(1.04,.82)
+		draw_set_transform(size/2.0+Vector2(0,10+float(pose.bob))*portrait_scale,float(pose.tilt),Vector2.ONE*portrait_scale*shape)
 		sprite_pet()
 		return
 	if mode in ["pet_icon","care_portrait"] and pet_atlas!=null and pet_regions.size()==6:
@@ -337,57 +372,43 @@ func _draw() -> void:
 				star(p,maxf(3,8*(warm_until-t)/1.2),Color("#fff0bc"),5)
 		draw_set_transform(Vector2.ZERO,0,sc)
 	else:
-		var bob := sin(t*2.6)*3.0
-		var spin:=0.0
-		var squash:=Vector2(1.0-breath*.4,1.0+breath)
-		if mood=="angry": spin=sin(t*13)*.025
-		if mood=="cry": bob+=sin(t*10)*2
-		if reaction_until > t:
-			bob -= abs(sin((t-reaction_start)*9))*18
-			spin=sin((t-reaction_start)*10)*.045
-			squash=Vector2(1.0+sin(t*13)*.025,1.0-sin(t*13)*.035)
-		if sleeping:
-			bob=sin(t*1.4)*2.0+13
-			spin=.09
-			squash=Vector2(1.05,.91+breath)
+		var pose:=performance_pose()
+		var bob:float=pose.bob
+		var spin:float=pose.tilt
+		var squash:Vector2=pose.scale
 		var scale_factor := growth_scale()
 		var anchor:=Vector2(220,237+bob)
 		var direction:=1.0
 		if is_instance_valid(world):
 			var feet:Vector2=world.visual_feet()
-			# The shadow belongs to the ground, not the jumping or held sprite.
+			# The shadow stays on the floor (or the bed), not the lifted sprite.
 			var altitude:=maxf(0,WorldScript.FLOOR_Y-world.actor.position.y)
 			var shadow_y:=feet.y if world.resting and room==0 else WorldScript.FLOOR_Y
-			var shadow_alpha:=clampf(1-altitude/250,.17,1)
+			var shadow_alpha:=clampf(1-(altitude+maxf(0,-bob))/250,.17,1)
 			for i in range(5):
 				oval(Vector2(feet.x,shadow_y),Vector2((60-i*8)*shadow_alpha,13-i*1.5),Color(.04,.10,.13,.073*shadow_alpha))
 			scale_factor*=world.visual_scale()
 			direction=world.facing
-			if world.moving:
-				bob=sin(world.gait*PI)*2.8
-				spin=sin(world.gait*PI)*.018
-				squash=Vector2(1.0,1.0+sin(world.gait*PI)*.018)
-			elif world.is_airborne():
+			if world.is_airborne():
 				bob=0
 				spin=clampf(world.actor.velocity.x/1500,-.13,.13)
 				squash=Vector2(.97,1.04)
 			elif world.resting:
 				bob=0
 				spin=0
-				squash=Vector2(1.0,1.0+breath*.8)
-			if not world.moving and not world.resting and mood=="laugh": bob-=absf(sin(t*10))*13
+				squash=Vector2(1.0,1.0+breath*.8) if stage==1 else Vector2(1.04,.80+breath*.6)
 			squash.x*=lerpf(.87,1.08,clampf(hunger/100.0,0,1))
-			anchor=feet-Vector2(0,91*scale_factor*squash.y)+Vector2(0,bob*.3)
+			anchor=feet-Vector2(0,91*scale_factor*squash.y)+Vector2(0,bob)
 		draw_set_transform(anchor*sc,spin,sc*scale_factor*squash*Vector2(direction,1))
 		if pet_atlas!=null and pet_regions.size()==6: sprite_pet()
 		else: creature()
 		draw_set_transform(Vector2.ZERO,0,sc)
 	if mode=="pet" and is_instance_valid(world):
 		draw_prop(sc)
+	if mode=="pet" and is_instance_valid(world) and world.gesture_kind!="":
+		elemental_trace(world.visual_feet()-Vector2(0,83*growth_scale()),world.gesture_progress(),.75)
 	if mode == "pet" and reaction_until > t:
 		effects()
-		rounded(Rect2(61,11,318,40),Color("#162c369e"),Color("#ffe4b6a0"),16)
-		draw_string(BOLD,Vector2(69,37),reaction,HORIZONTAL_ALIGNMENT_CENTER,302,14,Color("#fff1d7"))
 	if reveal_until>t:
 		var u:=clampf(1.0-(reveal_until-t)/1.4,0,1)
 		for i in range(20):
@@ -396,32 +417,57 @@ func _draw() -> void:
 			star(p,maxf(2,14*(1-u)),Color(1,.91,.63,1-u),5)
 		draw_rect(Rect2(0,0,440,400),Color(1,.94,.75,pow(1-u,4)*.83))
 
-func sprite_pet() -> void:
+func performance_pose()->Dictionary:
+	var pulse:=sin(t*float(Personality.profile(species).breath))
+	var pose:Dictionary={"bob":0.0,"tilt":0.0,"scale":Vector2(1.0-breath*.35,1.0+breath)}
+	if sleeping: return {"bob":0.0,"tilt":0.0,"scale":Vector2(1.0,1.0+breath*.65)}
+	if is_instance_valid(world) and world.moving and not world.is_airborne():
+		return Personality.gait_pose(species,stage,world.gait)
+	if is_instance_valid(world) and world.gesture_kind!="":
+		return Personality.reaction_pose(species,stage,world.gesture_kind,world.gesture_progress(),trust)
+	if reaction_until>t:
+		return Personality.reaction_pose(species,stage,effect,clampf((t-reaction_start)/2.1,0,1),trust)
+	match mood:
+		"angry": pose.tilt=sin(t*9)*.027
+		"cry": pose.scale=Vector2(1.0+.013*sin(t*8),1.0-.026*sin(t*8))
+		"tired","sick": pose.scale=Vector2(1.015,.975+breath*.5)
+		"laugh": pose.bob=-absf(pulse)*float(Personality.profile(species).bounce)*.55
+		"attention": pose.tilt=sin(t*3)*.03
+	return pose
+
+func sprite_selection()->Dictionary:
 	var form:=form_sprite()
 	var tex:Texture2D=form.tex
 	var region:Rect2=form.region
 	var h:=175.0 if stage==0 else 202.0 if stage<=2 else 210.0 if stage==3 else 217.0
-	var is_resting:=sleeping
-	if is_instance_valid(world):
-		is_resting=world.resting
-		if world.resting and sleep_atlas!=null and sleep_regions.size()==6:
+	var is_resting:bool=world.resting if is_instance_valid(world) else sleeping
+	var source:="growth"
+	# Existing alternate atlas poses belong to the filhote only. Using them
+	# for other ages made the creature shrink/evolve backwards when reacting.
+	if stage==1:
+		if is_resting and sleep_atlas!=null and sleep_regions.size()==6:
 			tex=sleep_atlas
 			region=sleep_regions[species]
 			h=126.0
-		elif stage<=1 and (world.moving or world.is_airborne()) and walk_atlas!=null and walk_regions.size()==12:
+			source="sleep"
+		elif is_instance_valid(world) and (world.moving or world.is_airborne()) and walk_atlas!=null and walk_regions.size()==12:
 			tex=walk_atlas
-			var frame:=int(floor(world.gait))%2
-			region=walk_regions[species+frame*6]
-			h=156.0 if stage==0 else 171.0
-	elif sleeping and sleep_atlas!=null and sleep_regions.size()==6:
-		tex=sleep_atlas
-		region=sleep_regions[species]
-		h=126.0
-	if stage<=1 and not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","angry","cry","attention","sick"] and (not is_instance_valid(world) or not world.moving):
-		tex=emotion_atlas
-		var expression:int=0 if mood in ["laugh","attention"] else 1 if mood=="angry" else 2
-		region=emotion_regions[species*3+expression]
-		h=175.0 if stage==0 else 202.0
+			region=walk_regions[species+(int(floor(world.gait))%2)*6]
+			h=182.0
+			source="walk"
+		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","angry","cry","attention","sick"]:
+			tex=emotion_atlas
+			var expression:int=0 if mood in ["laugh","attention"] else 1 if mood=="angry" else 2
+			region=emotion_regions[species*3+expression]
+			source="emotion"
+	return {"tex":tex,"region":region,"height":h,"resting":is_resting,"source":source}
+
+func sprite_pet() -> void:
+	var selected:=sprite_selection()
+	var tex:Texture2D=selected.tex
+	var region:Rect2=selected.region
+	var h:float=selected.height
+	var is_resting:bool=selected.resting
 	var w:=h*region.size.x/region.size.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
 	if not is_instance_valid(world):
@@ -433,12 +479,12 @@ func sprite_pet() -> void:
 	if mood in ["sad","cry","sick"] or health<45: modulate_color=Color("#c3c7bd") if mood=="sick" else Color("#d5d3de")
 	elif mood=="tired": modulate_color=Color("#e0dcdf")
 	# Growth and magical power physically alter the aura.
-	var sparks:=stage*4+floori(magic_power/30)
+	var sparks:=stage+floori(magic_power/30)
 	if sparks>0 and not is_resting:
 		var light:=Color(DATA.SPECIES[species].light)
 		for i in range(sparks):
 			var a:=TAU*i/sparks+t*.6
-			light.a=.4+.32*sin(t*3+i)
+			light.a=.20+.14*sin(t*3+i)
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
 	draw_texture_rect_region(tex,rect,region,modulate_color)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)

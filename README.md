@@ -79,7 +79,7 @@ visual e testes de toque em Android/iOS.
 No GitHub, abra **Actions → Encantics - Validação e Android manual**.
 A branch `main` executa apenas testes e capturas de tela. Quando for necessário
 gerar um APK, use **Run workflow**; após a conclusão, baixe o artefato
-`ENCANTICS-v0.18-ANDROID`. Extraia o ZIP para encontrar o APK.
+`ENCANTICS-v0.19-ANDROID`. Extraia o ZIP para encontrar o APK.
 Durante a fase de estruturação não é necessário executar a exportação manual.
 
 A compilação utiliza Godot 4.8, JDK 17 e Android SDK. A cada execução é
@@ -546,3 +546,47 @@ Sem migração de save, sem alteração de balanceamento dos relógios de vida,
 sem envio de progresso ao servidor e sem ativação de funcionalidades online.
 A v0.18 é uma atualização de código e testes; a geração de APK continua
 manual e não foi solicitada para esta etapa.
+
+
+### v0.19 — O jeito de ser de cada Draco
+
+A casa passou a usar um perfil de personalidade por elemento, que influencia
+a velocidade, aceleração, distância de passeio, cadência de passos,
+intervalo de descanso, brincadeira com bola e um gesto espontâneo próprio:
+
+| Elemento | Movimento | Ritual espontâneo |
+| --- | --- | --- |
+| Fogo | Passos rápidos e firmes | Brasinha que sobe em pequenos saltos |
+| Água | Movimento suave e ondulante | Ondinha e bolhas |
+| Natureza | Caminhada curta e delicada | Folhinhas ao se espreguiçar |
+| Ar | Saltinhos leves e deslocamento longo | Plumas e rajada suave |
+| Luz | Passo cintilante e animado | Estrelinhas douradas |
+| Sombra | Passo calmo e reservado | Lua discreta |
+
+O recinto preferido, a fase da vida e o vínculo modificam frequência e
+duração dos gestos, passeios, chamados de atenção e hesitação adolescente.
+O jogador sempre pode interromper gestos com um toque. A criatura não
+inicia rituais se estiver com fome, muito suja, cansada, doente ou dormindo.
+Ao apresentar um alimento ou sabonete, ela para de passear. A suspensão
+do aplicativo interrompe arrastos, animação e movimento físico; ao voltar,
+o jogo reaplica os cuidados e retoma o estado normalmente.
+
+As reações de comida, banho, cócegas, magia, carinho, doença e sono possuem
+mensagens e movimentos próprios, com efeitos visuais mais contidos.
+A voz sintetizada tem timbre, ritmo, pausas e variação de sílabas por
+elemento e idade; os sons do minijogo musical permanecem como antes.
+As poses existentes do filhote não são mais usadas para substituir a
+silhueta de outras fases. Nas idades sem quadros dedicados, a animação é
+feita por inclinação, cadência, respiração, compressão, efeitos e
+movimento sobre as ilustrações originais; não há rig 3D ou novas artes
+de expressão para todas as fases.
+
+A escolha de ovos, a história de vida, a Rotina e os recados do lar agora
+revelam os traços e hábitos específicos do elemento. Não há moedas,
+experiência, necessidades ou evolução extras por rituais espontâneos.
+Foram testados ciclos representativos de 200 horas por elemento com
+cuidados e partidas regulares, bem como a manutenção da saúde, partida
+do adulto e ovo de outro elemento. Os limites de crescimento, a economia,
+o salvamento local e as regras de negligência não foram alterados.
+A API online permanece no estágio anterior e não foi publicada nesta
+etapa. Nenhum APK foi exportado.
