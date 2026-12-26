@@ -69,6 +69,7 @@ jobs:
           godot --headless --path . --script res://tests/test_neglect.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_arcade_all.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_care_system.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_routine.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_expanded_arcade.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_garden.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_echo.gd --fixed-fps 60 | tee -a build/test-results.txt
@@ -152,18 +153,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.17-debug.apk"
-          test -s build/Encantics-v0.17-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.17-debug.apk
-          (cd build && sha256sum Encantics-v0.17-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.18-debug.apk"
+          test -s build/Encantics-v0.18-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.18-debug.apk
+          (cd build && sha256sum Encantics-v0.18-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.17-ANDROID
+          name: ENCANTICS-v0.18-ANDROID
           path: |
-            build/Encantics-v0.17-debug.apk
+            build/Encantics-v0.18-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png

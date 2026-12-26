@@ -79,7 +79,7 @@ visual e testes de toque em Android/iOS.
 No GitHub, abra **Actions → Encantics - Validação e Android manual**.
 A branch `main` executa apenas testes e capturas de tela. Quando for necessário
 gerar um APK, use **Run workflow**; após a conclusão, baixe o artefato
-`ENCANTICS-v0.11-ANDROID`. Extraia o ZIP para encontrar o APK.
+`ENCANTICS-v0.18-ANDROID`. Extraia o ZIP para encontrar o APK.
 Durante a fase de estruturação não é necessário executar a exportação manual.
 
 A compilação utiliza Godot 4.8, JDK 17 e Android SDK. A cada execução é
@@ -513,3 +513,36 @@ Não se criou base remota, não se enviaram dados dos jogadores nem se ativou
 backup/ranking/amizades. A interface atual é inteiramente de treino local;
 consentimento e lista de desafios reais ainda precisam ser integrados à
 interface depois dos testes de homologação. Consultar `online/README.md`.
+
+
+### v0.18 — Rotina do Draco e cuidados por toque
+
+A casa ganhou o atalho **Cuidados**, e os indicadores de necessidades também
+são tocáveis (Saúde continua levando à ficha clínica). A nova Rotina oferece
+seis ações sem arrastar objetos: fruta, banho, dormir/acordar, carinho, poção
+e cristal. O retrato usa a forma da idade real, o elemento, os acessórios,
+o sono, as emoções e a sujeira do Draco; o cartão exibe uma sugestão própria
+de cada fase de vida e uma reação de carinho por elemento.
+
+- A mesma lógica de cuidado atende os cômodos e a Rotina. Não há duplicação
+  de inventário, moedas, experiência ou bônus exclusivos por tocar no botão.
+  Alimento e poção emergenciais continuam gratuitos se o saldo não paga o
+  item básico. Necessidades cheias não gastam moedas. Magia exige condições
+  para brincar, e carinho mantém o intervalo de quatro segundos.
+- Dormir na Rotina recupera energia ativa na mesma taxa do sono no quarto;
+  o relógio de crescimento conta apenas a convivência em primeiro plano, sem
+  acelerar fases ou mudar os limites de 3/20/55/120/200 horas.
+- O alerta prioriza fome, sujeira e cansaço extremos, seguido da saúde e
+  cuidados cotidianos. O jogo direciona tentativas bloqueadas de minijogo ao
+  cômodo necessário. Quando dormindo e precisando de cuidados, o Draco pode
+  ser acordado diretamente na Rotina.
+- Cada cartão do santuário mostra a necessidade mais urgente do residente,
+  ou seu sono/fase, e a coleção informa quantos precisam de cuidados.
+- Doença e morte por negligência continuam possíveis. A ficha clínica e
+  tratamentos específicos, a despensa, os dez minijogos e os modos de treino
+  continuam preservados.
+
+Sem migração de save, sem alteração de balanceamento dos relógios de vida,
+sem envio de progresso ao servidor e sem ativação de funcionalidades online.
+A v0.18 é uma atualização de código e testes; a geração de APK continua
+manual e não foi solicitada para esta etapa.

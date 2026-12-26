@@ -2,6 +2,7 @@ extends Control
 
 const Pet = preload("res://scripts/pet_state.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
+const Guide=preload("res://scripts/care_guide.gd")
 const SupplyIcon=preload("res://scripts/supply_icon.gd")
 const Art = preload("res://scripts/art.gd")
 const Glyph = preload("res://scripts/glyph.gd")
@@ -158,6 +159,18 @@ var stock_selected:=""
 var achievement_notice:=""
 var decor_notice:=""
 var clinic_back_room:=0
+var clinic_return:="house"
+var routine_buttons:Array[Button]=[]
+var routine_values:Array[Label]=[]
+var routine_bars:Array[Panel]=[]
+var routine_cards:Array[Panel]=[]
+var routine_hint:Label
+var routine_mood:Label
+var routine_wallet:Label
+var routine_stage:Label
+var routine_notice:=""
+var routine_notice_until:=0.0
+var routine_back_room:=0
 var game_timer_label: Label
 var game_score_label: Label
 var last_game_target := -1
@@ -310,16 +323,16 @@ func _process(delta: float) -> void:
 			garden_refresh=0
 			refresh_garden()
 	if app_active and screen=="hatch": advance_incubation(delta)
-	if app_active and pet.born and screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
+	if app_active and pet.born and screen in ["house","routine"] and is_instance_valid(art):
 		if not pet.sleeping: attention_elapsed+=delta
 		mood_elapsed+=delta
 		if mood_elapsed>=.5:
 			mood_elapsed=0
-			update_mood()
+			if screen=="house" and is_instance_valid(art.world): update_mood()
 		active_tick+=delta
 		if active_tick>=1.0:
 			active_tick-=1.0
-			if pet.sleeping and art.world.resting:
+			if pet.sleeping and (screen=="routine" or (is_instance_valid(art.world) and art.world.resting)):
 				pet.needs[2]=minf(100.0,float(pet.needs[2])+.75)
 			elif not pet.sleeping:
 				pet.needs[0]=maxf(0,float(pet.needs[0])-.018)
@@ -335,7 +348,8 @@ func _process(delta: float) -> void:
 			if pet.legacy.size()>old_memories: inactive_loss_notice=true
 			pet.save()
 			if show_loss(): return
-			refresh_stats()
+			if screen=="collection": redraw()
+			else: refresh_stats()
 	if screen == "game" and app_active:
 		game_play_seconds+=minf(maxf(delta,0),1.0)
 		var duration:float=float(GAME_INFO[game_kind][4])
@@ -355,7 +369,7 @@ func _process(delta: float) -> void:
 func tick_growth(delta:float) -> void:
 	# Only foreground time spent with the active Draco or in a minigame.
 	# OS suspension/large resume deltas cannot jump developmental stages.
-	if not app_active or not pet.born or not screen in ["house","game","garden","echo"]: return
+	if not app_active or not pet.born or not screen in ["house","game","garden","echo","routine"]: return
 	if delta<=0 or not is_finite(delta): return
 	if pet.grow_active(minf(delta,1.0)):
 		growth_announcement=pet.pet_name+" cresceu! Nova fase: "+pet.stage()+"."
@@ -363,6 +377,9 @@ func tick_growth(delta:float) -> void:
 		if screen=="house":
 			refresh_stats()
 			if is_instance_valid(art): art.reveal_until=art.t+1.4
+			feedback(growth_announcement,not pet.sleeping,"magic")
+			growth_announcement=""
+		elif screen=="routine":
 			feedback(growth_announcement,not pet.sleeping,"magic")
 			growth_announcement=""
 	if pet.ready_to_depart():
@@ -573,6 +590,14 @@ func redraw() -> void:
 	bars.clear()
 	values.clear()
 	action_buttons.clear()
+	routine_buttons.clear()
+	routine_values.clear()
+	routine_bars.clear()
+	routine_cards.clear()
+	routine_hint=null
+	routine_mood=null
+	routine_wallet=null
+	routine_stage=null
 	game_cells.clear()
 	game_symbols.clear()
 	stock_selected=""
@@ -641,6 +666,7 @@ func redraw() -> void:
 		"egg_shop": draw_select()
 		"market": draw_market()
 		"clinic": draw_clinic()
+		"routine": draw_routine()
 		"achievements": draw_achievements()
 		"decor": draw_decor()
 
@@ -882,17 +908,18 @@ func draw_house() -> void:
 		panel(Rect2(x+8,y+28,124,7),Color("#36535b"),4)
 		var bar:=panel(Rect2(x+8,y+28,124*float(pet.needs[i])/100.0,7),STAT_COLORS[i],4)
 		bars.append(bar)
-		if i==4:
-			var hit:=Button.new()
-			hit.position=Vector2(x,y)
-			hit.size=Vector2(140,46)
-			hit.flat=true
-			hit.focus_mode=Control.FOCUS_NONE
-			for style in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
-			hit.pressed.connect(open_clinic)
-			content.add_child(hit)
-	label(Rect2(25,242,170,27),ROOM_NAMES[room].to_upper(),14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_LEFT)
-	mood_label=label(Rect2(191,242,264,27),"",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+		# All six indicators are touch targets. Health retains the detailed clinic.
+		var hit:=Button.new()
+		hit.position=Vector2(x,y)
+		hit.size=Vector2(140,46)
+		hit.flat=true
+		hit.focus_mode=Control.FOCUS_NONE
+		for style in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
+		hit.pressed.connect(open_clinic if i==4 else open_routine)
+		content.add_child(hit)
+	label(Rect2(25,242,103,27),ROOM_NAMES[room].to_upper(),14,GOLD,BOLD)
+	button(Rect2(130,240,116,30),"Cuidados ›",open_routine,PANEL,TEAL,13,9)
+	mood_label=label(Rect2(251,242,204,27),"",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(20,275,440,400),PANEL,10,Color("#557277"))
 	art=make_art(Rect2(20,275,440,400),pet.species,"pet",room)
 	art.sleeping=pet.sleeping
@@ -947,11 +974,12 @@ func local_day_phase() -> String:
 	if h>=17: return "sunset"
 	return "day"
 
-func open_clinic() -> void:
+func open_clinic(return_to:String="house") -> void:
 	pet.advance(now())
 	if show_loss(): return
 	if not pet.born: return
 	clinic_back_room=room
+	clinic_return=return_to
 	screen="clinic"
 	redraw()
 
@@ -998,7 +1026,123 @@ func draw_clinic() -> void:
 	button(Rect2(246,669,206,57),"Banho",func(): clinic_room(2),STAT_COLORS[1],BG,18)
 	button(Rect2(28,737,205,57),"Descansar",func(): clinic_room(0),STAT_COLORS[2],BG,18)
 	button(Rect2(246,737,206,57),"Farmácia",func(): open_market("care","clinic"),GOLD,BG,18)
-	button(Rect2(28,813,424,45),"Voltar",func(): clinic_room(clinic_back_room),PANEL,CREAM,16)
+	button(Rect2(28,813,424,45),"Voltar",clinic_back,PANEL,CREAM,16)
+
+func clinic_back() -> void:
+	if clinic_return=="routine" and pet.born:
+		screen="routine"
+		redraw()
+	else: clinic_room(clinic_back_room)
+
+func open_routine() -> void:
+	pet.advance(now())
+	if show_loss() or not pet.born: return
+	routine_back_room=room
+	routine_notice=""
+	routine_notice_until=0
+	screen="routine"
+	redraw()
+
+func routine_back() -> void:
+	room=routine_back_room
+	home()
+
+func routine_action(stat:int) -> void:
+	if screen!="routine" or not app_active or stat<0 or stat>=6: return
+	if show_loss() or not pet.born: return
+	pet.advance(now())
+	if show_loss(): return
+	if stat==2:
+		toggle_sleep()
+	elif pet.sleeping:
+		feedback("Acorde seu Draco antes de cuidar dele.",false)
+	elif stat==3:
+		if elapsed<cuddle_ready: return
+		# Same 4s cooldown and care gain as petting in the rooms.
+		cuddle()
+		routine_notice=Guide.FAVORITE_GREETING[pet.species]
+		routine_notice_until=elapsed+4.0
+	else:
+		basic_care(stat)
+	refresh_routine()
+
+func draw_routine() -> void:
+	label(Rect2(28,29,424,42),"Rotina do Draco",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,73,424,24),"CUIDADOS POR TOQUE",13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var accent:=Color(Pet.SPECIES[pet.species].color)
+	panel(Rect2(28,108,424,147),PANEL,19,accent,true)
+	panel(Rect2(36,118,135,127),PANEL_DARK,15)
+	art=make_art(Rect2(39,119,130,124),pet.species,"care_portrait")
+	label(Rect2(182,118,256,32),pet.pet_name,25,CREAM,DISPLAY_FONT)
+	routine_stage=label(Rect2(182,152,256,22),"",13,accent,BOLD)
+	routine_mood=label(Rect2(182,176,256,27),"",19,TEAL,BOLD)
+	routine_hint=world_wrap(Rect2(182,207,255,38),"",13,CREAM,BOLD)
+	label(Rect2(30,260,278,24),"Necessidades",16,GOLD,BOLD)
+	routine_wallet=label(Rect2(305,260,146,24),"",14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in range(6):
+		var y:=291+i*73
+		var col:Color=STAT_COLORS[i]
+		routine_cards.append(panel(Rect2(28,y,424,66),PANEL_DARK,13,Color("#426069")))
+		glyph(Rect2(39,y+14,31,31),STAT_GLYPHS[i],col)
+		label(Rect2(79,y+4,119,26),Pet.STAT_NAMES[i],17,CREAM,BOLD)
+		routine_values.append(label(Rect2(197,y+4,70,26),"",16,col,BOLD,HORIZONTAL_ALIGNMENT_RIGHT))
+		panel(Rect2(79,y+36,188,9),PANEL,5)
+		routine_bars.append(panel(Rect2(79,y+36,188,9),col,5))
+		routine_buttons.append(button(Rect2(287,y+8,151,49),"",func(): routine_action(i),col,BG,15,12))
+	status_label=world_wrap(Rect2(30,737,420,43),"",14,TEAL,BOLD)
+	status_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	button(Rect2(28,792,206,55),"Ficha de saúde",func(): open_clinic("routine"),PANEL,CREAM,17)
+	button(Rect2(244,792,208,55),"Voltar ao lar",routine_back,TEAL,BG,17)
+	footer("Mesmos custos e ganhos dos cuidados no lar.")
+	refresh_routine()
+
+func refresh_routine() -> void:
+	if screen!="routine" or not pet.born or routine_buttons.size()!=6: return
+	var priority:int=pet.care_priority()
+	var sleeping:bool=pet.sleeping
+	var titles:=["Fruta • 5 M" if pet.food_cost()>0 else "Ração grátis","Dar banho","Acordar" if sleeping else "Dormir","Dar carinho","Poção • 8 M" if pet.potion_cost()>0 else "Poção grátis","Cristal mágico"]
+	for i in range(6):
+		var amount:float=pet.needs[i]
+		var severity:=Guide.severity(i,amount)
+		var col:Color=Color("#ff958e") if severity==2 else STAT_COLORS[i]
+		routine_values[i].text="%d%%" % roundi(amount)
+		routine_values[i].add_theme_color_override("font_color",col)
+		routine_bars[i].size.x=maxf(1,188*amount/100.0)
+		routine_bars[i].get_theme_stylebox("panel").bg_color=col
+		var card_style:StyleBoxFlat=routine_cards[i].get_theme_stylebox("panel")
+		card_style.border_color=GOLD if i==priority else Color("#426069")
+		card_style.set_border_width_all(2 if i==priority else 1)
+		routine_buttons[i].text=titles[i]
+		# No paid or inventory action wastes resources at a full need.
+		var unavailable:=i!=2 and (sleeping or amount>=99.5)
+		if i==3 and elapsed<cuddle_ready: unavailable=true
+		if i==5 and not pet.can_play(): unavailable=true
+		routine_buttons[i].disabled=unavailable
+	var actual_mood:String=pet.current_mood(attention_elapsed)
+	art.stage=pet.growth_stage()
+	art.growth_fraction=pet.growth_progress()
+	art.sleeping=sleeping
+	art.mood=emotion_override if elapsed<emotion_until and not sleeping and pet.needs[4]>=60 else actual_mood
+	art.hunger=pet.needs[0]
+	art.hygiene=pet.needs[1]
+	art.energy=pet.needs[2]
+	art.health=pet.needs[4]
+	art.magic_power=pet.needs[5]
+	art.cosmetic_style=pet.worn
+	routine_stage.text="%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()]
+	routine_mood.text=MOOD_LABELS.get(art.mood,"Contente")
+	routine_mood.add_theme_color_override("font_color",Color("#ff958e") if priority>=0 else TEAL)
+	routine_hint.text=Guide.STAGE_HINTS[pet.growth_stage()]
+	routine_wallet.text="%d moedas" % pet.coins
+	var guidance:String=pet.care_warning()
+	if guidance.is_empty():
+		if sleeping: guidance="Descansando e recuperando energia."
+		elif pet.needs[3]<40: guidance="Que tal um carinho ou o jogo favorito?"
+		elif pet.needs[5]<25 and pet.can_play(): guidance="O cristal pode renovar a magia."
+		else: guidance="Ótimo! Seu Draco está bem cuidado."
+	var message:String=routine_notice if elapsed<routine_notice_until else guidance
+	if pet.save_error: message="Não foi possível salvar. Tente novamente."
+	status_label.text=message
 
 func open_market(group:String="food",return_to:String="house") -> void:
 	pet.advance(now())
@@ -1129,7 +1273,14 @@ func draw_market() -> void:
 	button(Rect2(28,830,424,42),"Voltar",market_back,PANEL,CREAM,16)
 
 func go_to_care() -> void:
-	if pet.needs[4]>=60 and pet.diagnosis()!="healthy": open_clinic(); return
+	pet.advance(now())
+	if show_loss() or not pet.born: return
+	if pet.sleeping:
+		open_routine()
+		return
+	if pet.care_priority()==4 and pet.needs[4]>25:
+		open_clinic()
+		return
 	room=pet.care_room()
 	status=""
 	redraw()
@@ -1161,11 +1312,11 @@ func on_world_interaction(kind: String) -> void:
 	attention_elapsed=0
 	match kind:
 		"stock_food","stock_treatment","stock_wash": use_selected_stock()
-		"fruit": care(0,22 if pet.food_cost()>0 else 16,pet.food_cost(),"Mmm! Fruta deliciosa!" if pet.food_cost()>0 else "Ração básica gratuita.")
+		"fruit": basic_care(0)
 		"banquet": care(0,55,12,"Meu favorito: "+str(pet.profile().food)+"!")
-		"bath": care(1,32,0,"O pelo e as escamas estão limpos!")
-		"potion": care(4,25 if pet.potion_cost()>0 else 18,pet.potion_cost(),"Saúde renovada!" if pet.potion_cost()>0 else "Poção de emergência gratuita.")
-		"magic": care(5,24,0,"A magia do Draco ficou mais forte!")
+		"bath": basic_care(1)
+		"potion": basic_care(4)
+		"magic": basic_care(5)
 		"cuddle": cuddle()
 		"tickle": tickle()
 		"stubborn":
@@ -1189,12 +1340,15 @@ func on_world_interaction(kind: String) -> void:
 			feedback("Seu Draco chutou a bola!",true,"play")
 
 func refresh_stats() -> void:
+	if screen=="routine":
+		refresh_routine()
+		return
 	if screen!="house" or not pet.born: return
 	for i in range(bars.size()):
 		if is_instance_valid(bars[i]):
 			bars[i].size.x=124*float(pet.needs[i])/100.0
 			values[i].text="%d%%" % roundi(pet.needs[i])
-			var col:Color=Color("#ff958e") if pet.needs[i]<20 and i in [0,1,2,4] else STAT_COLORS[i]
+			var col:Color=Color("#ff958e") if Guide.severity(i,pet.needs[i])==2 else STAT_COLORS[i]
 			values[i].add_theme_color_override("font_color",col)
 			bars[i].get_theme_stylebox("panel").bg_color=col
 	if is_instance_valid(coin_label): coin_label.text=str(pet.coins)
@@ -1238,6 +1392,10 @@ func refresh_stats() -> void:
 
 func feedback(message: String, celebrate := true, effect: String="magic") -> void:
 	status=message
+	if screen=="routine":
+		routine_notice=message
+		routine_notice_until=elapsed+4.0
+		refresh_routine()
 	if is_instance_valid(status_label): status_label.text=message
 	if is_instance_valid(art) and celebrate:
 		art.react(effect,message)
@@ -1246,11 +1404,21 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 		var voice_kind: String = {"food":"eat","cuddle":"cuddle","play":"laugh","bath":"happy","health":"happy","magic":"happy","tickle":"laugh"}.get(effect,"happy")
 		express("laugh" if effect in ["play","tickle"] else "cuddle" if effect=="cuddle" else "happy",2.0,voice_kind)
 
+func basic_care(stat:int) -> void:
+	match stat:
+		0: care(0,22 if pet.food_cost()>0 else 16,pet.food_cost(),"Mmm! Fruta deliciosa!" if pet.food_cost()>0 else "Ração básica gratuita.")
+		1: care(1,32,0,"Seu Draco está mais limpinho!")
+		4: care(4,25 if pet.potion_cost()>0 else 18,pet.potion_cost(),"Saúde renovada!" if pet.potion_cost()>0 else "Poção de emergência gratuita.")
+		5: care(5,24,0,"A magia do Draco ficou mais forte!")
+
 func care(stat: int, amount: float, cost: int, message: String) -> void:
 	pet.advance(now())
 	if show_loss(): return
 	if pet.sleeping and stat!=2:
 		feedback("Acorde seu Draco antes de cuidar dele.",false)
+		return
+	if stat==5 and not pet.can_play():
+		feedback("Cuide da comida, saúde e energia antes da magia.",false)
 		return
 	if pet.coins<cost:
 		feedback("Jogue para conseguir mais moedas.",false)
@@ -1680,7 +1848,7 @@ func start_game(kind: String="stars") -> void:
 	if show_loss(): return
 	if not pet.can_play():
 		screen="house"
-		room=4
+		room=0 if pet.sleeping else pet.care_room()
 		redraw()
 		feedback("Acorde seu Draco para jogar." if pet.sleeping else "Cuide da saúde antes de jogar." if pet.needs[4]<25 else "Alimente seu Draco antes de jogar." if pet.needs[0]<10 else "Seu Draco precisa descansar.",false)
 		return
@@ -1851,7 +2019,7 @@ func draw_settings() -> void:
 	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
 	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
 	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
-	footer("Encantics • Versão 0.17")
+	footer("Encantics • Versão 0.18")
 
 func open_network(back: String="settings") -> void:
 	network_return=back
@@ -2287,6 +2455,7 @@ func draw_collection() -> void:
 	brand("SANTUÁRIO DOS DRACOS")
 	label(Rect2(25,153,430,38),"Minha coleção",30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,195,430,26),"%d/6 elementos • %d no lar • %d moedas" % [pet.discovered_count(),pet.owned_count(),pet.coins],15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var needs_attention:=0
 	for i in range(Pet.COLLECTION_LIMIT):
 		var x:=29+(i%2)*213
 		var y:=238+floori(float(i)/2)*156
@@ -2301,10 +2470,16 @@ func draw_collection() -> void:
 		label(Rect2(x+91,y+16,109,28),Pet.SPECIES[spec].element if owned else "Novo ovo",16,col,BOLD)
 		label(Rect2(x+91,y+46,109,24),str(c.get("name","Draco")) if owned else "Vaga livre",14,CREAM,BOLD)
 		if owned:
-			var unwell:bool=c.needs[4]<60 or c.needs[0]<25 or c.needs[1]<25
-			label(Rect2(x+91,y+72,109,22),"Precisa cuidar!" if unwell else Pet.GROWTH_STAGES[pet.growth_stage_for(float(c.get("growth_seconds",0.0)))],12,Color("#ff9696") if unwell else MUTED,BOLD)
+			var diagnosis:String=Catalog.diagnosis(c.needs,str(c.get("condition","healthy")))
+			var priority:int=Guide.priority(c.needs,diagnosis,bool(c.sleeping))
+			if priority>=0: needs_attention+=1
+			var resident_status:String=Guide.SHORT_NEEDS[priority]+"!" if priority>=0 else "Dormindo" if c.sleeping else Pet.GROWTH_STAGES[pet.growth_stage_for(float(c.get("growth_seconds",0.0)))]
+			label(Rect2(x+91,y+72,109,22),resident_status,12,Color("#ff9696") if priority>=0 else MUTED,BOLD)
 		label(Rect2(x+8,y+106,191,28),"EM CASA" if is_active else "Visitar Draco" if owned else "Retomar ovo" if incubation_species>=0 else "Incubar • %d M" % Pet.EGG_PRICE,14,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(25,712,430,35),collection_notice if not collection_notice.is_empty() else "Cada Draco vive sua própria jornada.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var sanctuary_status:="Cada Draco vive sua própria jornada."
+	if needs_attention>0:
+		sanctuary_status="1 Draco precisa de cuidados." if needs_attention==1 else "%d Dracos precisam de cuidados." % needs_attention
+	label(Rect2(25,712,430,35),collection_notice if not collection_notice.is_empty() else sanctuary_status,13,GOLD if needs_attention>0 else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,760,135,59),"Ateliê",open_wardrobe,GOLD,BG,17)
 	button(Rect2(171,760,135,59),"Memórias",open_memorial,PANEL,CREAM,17)
 	button(Rect2(314,760,138,59),"Casa",home,TEAL,BG,17)

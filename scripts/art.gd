@@ -292,7 +292,14 @@ func _draw() -> void:
 	if size.x < 1.0 or size.y < 1.0: return
 	var sc := size/Vector2(440,400)
 	draw_set_transform(Vector2.ZERO,0,sc)
-	if mode == "pet_icon" and pet_atlas!=null and pet_regions.size()==6:
+	if mode=="care_portrait" and pet_atlas!=null and pet_regions.size()==6:
+		# Live face, growth silhouette, grime, sleep and cosmetics in a compact
+		# portrait; no simulated physics bodies are needed for quick care.
+		var portrait_scale:=minf(size.x/240.0,size.y/250.0)
+		draw_set_transform(size/2.0+Vector2(0,10)*portrait_scale,0,Vector2.ONE*portrait_scale)
+		sprite_pet()
+		return
+	if mode in ["pet_icon","care_portrait"] and pet_atlas!=null and pet_regions.size()==6:
 		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 		var form:=form_sprite()
 		var region:Rect2=form.region
@@ -300,7 +307,7 @@ func _draw() -> void:
 		var target:=region.size*scl
 		draw_texture_rect_region(form.tex,Rect2((size-target)/2+Vector2(0,sin(t*2.5)*1.5),target),region)
 		return
-	if mode in ["egg_icon","pet_icon"]:
+	if mode in ["egg_icon","pet_icon","care_portrait"]:
 		draw_set_transform(size/2.0,0,Vector2.ONE*minf(size.x/170.0,size.y/220.0))
 		egg(Vector2.ZERO,0.8,false)
 		return

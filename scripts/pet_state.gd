@@ -4,6 +4,7 @@ class_name PetState
 const Garden=preload("res://scripts/garden_catalog.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
+const Guide=preload("res://scripts/care_guide.gd")
 const WorldFeed=preload("res://scripts/world_feed.gd")
 const SAVE_PATH := "user://encantics_prototype_09.json"
 # Elapsed foreground play/care time per creature, never XP or calendar time.
@@ -238,27 +239,14 @@ func claim_achievement(key:String) -> bool:
 			return true
 	return false
 
+func care_priority() -> int:
+	return Guide.priority(needs,diagnosis(),sleeping)
+
 func care_warning() -> String:
-	if needs[4]<=25:
-		if needs[0]<15: return "URGENTE: saúde crítica! Alimente primeiro."
-		if needs[1]<15: return "URGENTE: saúde crítica! Dê um banho."
-		if needs[2]<15: return "URGENTE: saúde crítica! Hora de dormir."
-		return "URGENTE: saúde crítica! Procure a poção."
-	if needs[4]<60: return "Seu Draco está doente. Precisa de cuidados."
-	if diagnosis()!="healthy": return "Em recuperação. Abra a ficha de saúde."
-	if needs[0]<15: return "Muita fome! Alimente seu Draco."
-	if needs[1]<15: return "Muito sujo! Leve seu Draco ao banho."
-	if needs[2]<15: return "Exausto! Seu Draco precisa dormir."
-	if needs[0]<35: return "Está com fome. Hora de comer!"
-	if needs[1]<35: return "Está sujo. Hora do banho!"
-	return ""
+	return Guide.warning(needs,diagnosis(),sleeping)
 
 func care_room() -> int:
-	if needs[0]<15: return 1
-	if needs[1]<15: return 2
-	if needs[2]<15: return 0
-	if needs[4]<60: return 2
-	return 1 if needs[0]<35 else 2
+	return Guide.room_for(care_priority())
 
 func food_cost() -> int:
 	return 5 if coins>=5 else 0
