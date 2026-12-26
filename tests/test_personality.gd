@@ -98,7 +98,7 @@ func run()->void:
 			w.resting=true
 			selection=ui.art.sprite_selection()
 			if stage==1: check(selection.source=="sleep","element %d filhote uses its actual sleep frame" % spec)
-			else: check(selection.tex==form.tex and selection.region==form.region,"element %d stage %d sleep never reverts to filhote art" % [spec,stage])
+			else: check(selection.source=="sleep" and selection.tex!=ui.art.sleep_atlas,"element %d stage %d uses its own sleep frame" % [spec,stage])
 			w.resting=false
 		ui.pet.needs[2]=7
 		ui.refresh_stats()

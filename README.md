@@ -79,7 +79,7 @@ visual e testes de toque em Android/iOS.
 No GitHub, abra **Actions → Encantics - Validação e Android manual**.
 A branch `main` executa apenas testes e capturas de tela. Quando for necessário
 gerar um APK, use **Run workflow**; após a conclusão, baixe o artefato
-`ENCANTICS-v0.19-ANDROID`. Extraia o ZIP para encontrar o APK.
+`ENCANTICS-v0.20-ANDROID`. Extraia o ZIP para encontrar o APK.
 Durante a fase de estruturação não é necessário executar a exportação manual.
 
 A compilação utiliza Godot 4.8, JDK 17 e Android SDK. A cada execução é
@@ -590,3 +590,21 @@ do adulto e ovo de outro elemento. Os limites de crescimento, a economia,
 o salvamento local e as regras de negligência não foram alterados.
 A API online permanece no estágio anterior e não foi publicada nesta
 etapa. Nenhum APK foi exportado.
+
+### v0.20 — Equilíbrio, tombinho e personalidade
+
+- Inclinação suave do celular faz o Draco se equilibrar; movimentos alternados
+  repetidos, filtrados pelo acelerômetro e giroscópio, iniciam a reação completa.
+  Uma batida isolada ou inclinação lenta não deve iniciar o tombinho.
+- Sequência animada de desequilíbrio, queda cômica, tontura, recuperação e
+  irritação, com voz e frases de cada elemento. Não causa dano, não dá moedas,
+  XP ou recompensas e não altera as regras de crescimento.
+- Preferências: movimento opt-in, configuração exclusivamente local. Teste
+  completo sem sensor, e gesto de arrastar o Draco alternadamente para os lados.
+  Não é necessário agitar o aparelho com força. Toques normais continuam
+  funcionando; a animação cancela ao suspender o aplicativo ou ao dormir.
+- Novas poses ilustradas de sono, tontura e irritação preservam as seis espécies
+  e as etapas de vida. As estrelas sinalizam tontura sem confundir com doença.
+- Testes automatizados de sinais sintéticos, transições, toque, acessibilidade,
+  economia, interrupção e seleção de poses. Sensibilidade em Android/iOS físico
+  ainda requer validação no dispositivo. Nenhum APK novo é gerado no push.

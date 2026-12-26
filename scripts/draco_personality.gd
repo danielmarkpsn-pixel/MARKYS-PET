@@ -16,6 +16,11 @@ const ELEMENTS := [
 	 "idle":"Observa uma lua pequenina.","walk":"Passo silencioso","stages":["Espia antes de se aproximar.","Brinca nos cantos mais calmos.","Gosta de investigar a penumbra.","Precisa de espaço às vezes.","Aprecia a quietude do luar."]}
 ]
 const REQUESTS := {
+	"sway":["Opa! Minha chama está balançando!","Que ondulação é essa?","Minhas folhas estão bambas!","Nem minhas asas seguram!","Minha luz está oscilando!","O chão está se mexendo?"],
+	"fall":["Ai, minhas patinhas!","Ops, escorreguei!","Tombinho entre as folhas!","Ui! Pousei de bumbum!","Opa! Caí!","Que susto!"],
+	"dizzy":["Estou vendo faíscas girando...","Até as ondas estão girando...","As flores estão rodando...","O céu deu uma volta...","Quantas estrelinhas!","Duas luas? Três?"],
+	"rise":["Deixe-me firmar as patas.","Pronto, voltando à superfície.","Vou me levantar devagar.","Asas no lugar... pronto!","Recuperando meu brilho.","Só mais um instantinho."],
+	"balance_angry":["Hmpf! Não me sacuda assim!","Hmpf! Quero uma maré tranquila!","Minhas folhas não gostaram!","Ei! Minhas asas, por favor!","Minha luz não é brinquedo de sacudir!","Hmpf! Prefiro a calmaria."],
 	"food":["Minha chama está fraquinha. Comida?","Minha barriguinha fez uma onda!","Preciso de uma frutinha.","As asas pesam quando tenho fome.","Um lanchinho faria meu brilho voltar!","Queria uma frutinha da lua."],
 	"dirty":["Minha brasa está coberta de poeira.","Quero um banho de água fresquinha.","Tem terra demais nas minhas folhas.","Minhas plumas precisam de banho.","A poeira escondeu meu brilho!","Minhas escamas estão empoeiradas."],
 	"tired":["Vou deixar a chama descansar.","Quero me encolher e cochilar.","Hora de repousar entre folhas.","Minhas asas pedem descanso.","Minha luz está piscando de sono.","Que soninho... quero o meu canto."],

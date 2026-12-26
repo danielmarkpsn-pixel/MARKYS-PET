@@ -7,6 +7,15 @@ signal interaction(kind: String)
 signal instruction(message: String)
 signal exertion(amount: float)
 signal spontaneous(kind: String)
+signal balance_changed(state:String)
+const Balance=preload("res://scripts/balance_reaction.gd")
+var balance=Balance.new()
+var swing_x:=0.0
+var swing_direction:=0
+var swing_count:=0
+var swing_at:=-10.0
+var swing_start:=0.0
+var pending_tumble:=false
 
 const Personality=preload("res://scripts/draco_personality.gd")
 
@@ -64,6 +73,7 @@ var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	rng.randomize()
+	balance.changed.connect(on_balance_changed)
 	element_profile=Personality.profile(species)
 	walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,rng.randf())
 	# Bodies in layer 1 are scenery. Character and props collide with floor/walls.
@@ -150,6 +160,7 @@ func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
 	sleep_goal=value
 	if value:
+		cancel_balance()
 		interrupt_gesture()
 		stubborn_hold=0
 		target_x=98 if room==0 else actor.position.x
@@ -165,6 +176,7 @@ func configure_life(stage:int, trust:float, allowed:bool) -> void:
 	bond=clampf(trust,0,100)
 	idle_allowed=allowed
 	if not idle_allowed:
+		cancel_balance()
 		interrupt_gesture()
 		if not active_move and not sleep_goal and chase_left<=0 and is_instance_valid(actor):
 			target_x=actor.position.x
@@ -180,6 +192,7 @@ func gesture_progress() -> float:
 func suspend_interaction() -> void:
 	if not foreground: return
 	foreground=false
+	cancel_balance()
 	interrupt_gesture()
 	pressed=false
 	held_tickled=false
@@ -208,7 +221,7 @@ func resume_interaction() -> void:
 	set_physics_process(true)
 
 func choose_idle() -> void:
-	if not foreground or not idle_allowed or sleep_goal or drag!="" or pressed or chase_left>0 or not is_instance_valid(actor) or is_airborne(): return
+	if balance.holds_body() or not foreground or not idle_allowed or sleep_goal or drag!="" or pressed or chase_left>0 or not is_instance_valid(actor) or is_airborne(): return
 	if element_profile.is_empty(): element_profile=Personality.profile(species)
 	idle_count+=1
 	# Alternate walks and personal rituals; at the favorite habitat rituals
@@ -253,7 +266,8 @@ func is_airborne() -> bool:
 	return is_instance_valid(actor) and (actor.position.y<FLOOR_Y-7 or drag=="pet")
 
 func walk_to(x: float, manual := true) -> void:
-	if sleep_goal or not foreground: return
+	if sleep_goal or not foreground or balance.blocked(): return
+	if balance.holds_body(): cancel_balance()
 	interrupt_gesture()
 	target_x=clampf(x,76,364)
 	if manual and temperament_stage==3 and order_cooldown<=0 and absf(target_x-actor.position.x)>24:
@@ -266,7 +280,8 @@ func walk_to(x: float, manual := true) -> void:
 	walk_timer=3.4
 
 func jump() -> void:
-	if sleep_goal or not foreground or not is_instance_valid(actor): return
+	if sleep_goal or not foreground or balance.blocked() or not is_instance_valid(actor): return
+	if balance.holds_body(): cancel_balance()
 	if energy<5 or unwell:
 		instruction.emit("Seu Draco está cansado. Hora de descansar!")
 		return
@@ -278,6 +293,18 @@ func jump() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not foreground or not is_instance_valid(actor): return
+	if pending_tumble and not is_airborne() and not pressed:
+		pending_tumble=false
+		request_balance_demo()
+	balance.step(delta)
+	if balance.holds_body():
+		moving=false
+		actor.velocity.x=move_toward(actor.velocity.x,0,delta*850)
+		actor.velocity.y+=GRAVITY*delta
+		if actor.is_on_floor() and actor.velocity.y>0: actor.velocity.y=0
+		actor.move_and_slide()
+		target_x=actor.position.x
+		return
 	gesture_left=maxf(0,gesture_left-delta)
 	if gesture_left<=0 and gesture_kind!="": interrupt_gesture()
 	kick_cooldown=maxf(0,kick_cooldown-delta)
@@ -361,7 +388,10 @@ func mouth_near(p: Vector2) -> bool:
 	return p.distance_to(foot+Vector2(0,-height*.61*k))<71*maxf(.85,k)
 
 func pointer_down(p: Vector2) -> void:
-	if pressed or not foreground or not is_instance_valid(actor): return
+	if pressed or not foreground or not is_instance_valid(actor) or balance.blocked(): return
+	if balance.holds_body(): cancel_balance()
+	swing_x=p.x; swing_direction=0; swing_count=0; swing_at=-10; swing_start=0
+	pending_tumble=false
 	interrupt_gesture()
 	pressed=true
 	hold_time=0.0
@@ -412,8 +442,9 @@ func pointer_move(p: Vector2) -> void:
 	last_motion_time=clock
 	if drag=="pet_pending" and p.distance_to(origin_pointer)>16:
 		drag="pet"
-		instruction.emit("Solte para o Draco cair e aterrissar com suavidade.")
+		instruction.emit("Arraste para mover; solte para aterrissar.")
 	if drag=="pet":
+		track_touch_swing(p.x,clock)
 		actor.position=Vector2(clampf(p.x,75,365),clampf(p.y+70,105,FLOOR_Y-1))
 		actor.velocity=Vector2.ZERO
 		target_x=actor.position.x
@@ -442,6 +473,11 @@ func pointer_up(p: Vector2) -> void:
 	elif held=="pet_pending":
 		if not held_tickled: interaction.emit("cuddle")
 	elif held=="pet":
+		if swing_count>=4 and Time.get_ticks_msec()/1000.0-swing_at<.65 and balance.cooldown<=0 and idle_allowed and not unwell and energy>=10:
+			pending_tumble=true
+			actor.velocity=Vector2.ZERO
+			target_x=actor.position.x
+			return
 		actor.velocity=Vector2(throw_velocity.x*.45,clampf(throw_velocity.y*.3,-155,190))
 		target_x=clampf(actor.position.x+actor.velocity.x*.26,76,364)
 		walk_timer=2.6
@@ -473,3 +509,38 @@ func pointer_up(p: Vector2) -> void:
 			else: instruction.emit("O objeto caiu. Pegue-o novamente.")
 	elif held=="walk":
 		walk_to(p.x)
+
+# Repeated side-to-side drag reversals, rather than a single ordinary lift.
+func track_touch_swing(x:float,clock:float)->void:
+	if absf(x-swing_x)<30: return
+	var side:=1 if x>swing_x else -1
+	if clock-swing_at>.60 or clock-swing_start>1.4:
+		swing_count=1; swing_start=clock; swing_direction=side; swing_at=clock
+	elif side!=swing_direction and clock-swing_at>=.085:
+		swing_direction=side; swing_count+=1; swing_at=clock
+		if swing_count==3: instruction.emit("O Draco está perdendo o equilíbrio...")
+	swing_x=x
+
+func balance_allowed()->bool:
+	return foreground and idle_allowed and not sleep_goal and not unwell and energy>=10 and is_instance_valid(actor) and not pressed and drag=="" and not is_airborne()
+
+func motion_sample(sample:Dictionary)->void:
+	if balance_allowed(): balance.feed(sample)
+	elif balance.state=="sway": cancel_balance()
+
+func request_balance_demo()->bool:
+	if not balance_allowed(): return false
+	return balance.request_demo()
+
+func cancel_balance()->void:
+	pending_tumble=false
+	balance.cancel()
+
+func on_balance_changed(state:String)->void:
+	if state=="sway" or state=="fall":
+		interrupt_gesture()
+		chase_left=0; active_move=false; stubborn_hold=0; moving=false
+		if is_instance_valid(actor): target_x=actor.position.x
+	if state=="idle":
+		walk_timer=2.5
+	balance_changed.emit(state)

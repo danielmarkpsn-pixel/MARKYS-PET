@@ -59,6 +59,16 @@ static var guardian_regions: Array[Rect2]=[]
 static var realm_atlas: Texture2D
 static var growth_atlas: Texture2D
 static var growth_regions: Array[Rect2]=[]
+static var balance_adult:Texture2D
+static var balance_adult_regions:Array[Rect2]=[]
+static var growth_rest:Texture2D
+static var growth_rest_regions:Array[Rect2]=[]
+static var growth_angry:Texture2D
+static var growth_angry_regions:Array[Rect2]=[]
+static var growth_dizzy:Texture2D
+static var growth_dizzy_regions:Array[Rect2]=[]
+static var baby_dizzy:Texture2D
+static var baby_dizzy_regions:Array[Rect2]=[]
 var world
 var hunger := 80.0
 var hygiene := 85.0
@@ -108,6 +118,21 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://assets/growth.webp") and growth_atlas==null:
 		growth_atlas=load("res://assets/growth.webp")
 		growth_regions=split_atlas(growth_atlas,3,6)
+	if balance_adult==null:
+		balance_adult=load("res://assets/balance_adult.webp")
+		balance_adult_regions=split_atlas(balance_adult,3,6)
+	if growth_rest==null:
+		growth_rest=load("res://assets/balance_growth_rest.webp")
+		growth_rest_regions=split_atlas(growth_rest,3,6)
+	if growth_angry==null:
+		growth_angry=load("res://assets/balance_growth_angry.webp")
+		growth_angry_regions=split_atlas(growth_angry,3,6)
+	if growth_dizzy==null:
+		growth_dizzy=load("res://assets/balance_growth_dizzy.webp")
+		growth_dizzy_regions=split_atlas(growth_dizzy,3,6)
+	if baby_dizzy==null:
+		baby_dizzy=load("res://assets/balance_baby_dizzy.webp")
+		baby_dizzy_regions=split_atlas(baby_dizzy,3,2)
 	for i in range(48):
 		var angle:=TAU*i/48.0
 		circle_points.append(Vector2(cos(angle),sin(angle)))
@@ -393,12 +418,15 @@ func _draw() -> void:
 				bob=0
 				spin=clampf(world.actor.velocity.x/1500,-.13,.13)
 				squash=Vector2(.97,1.04)
+				if world.drag=="pet":
+					spin=clampf(world.throw_velocity.x/1900,-.30,.30)
+					if world.swing_count>=3: spin+=sin(t*16)*.045
 			elif world.resting:
 				bob=0
 				spin=0
-				squash=Vector2(1.0,1.0+breath*.8) if stage==1 else Vector2(1.04,.80+breath*.6)
+				squash=Vector2(1.0,1.0+breath*.8)
 			squash.x*=lerpf(.87,1.08,clampf(hunger/100.0,0,1))
-			anchor=feet-Vector2(0,91*scale_factor*squash.y)+Vector2(0,bob)
+			anchor=feet-Vector2(0,91*scale_factor*squash.y).rotated(spin)+Vector2(0,bob)
 		draw_set_transform(anchor*sc,spin,sc*scale_factor*squash*Vector2(direction,1))
 		if pet_atlas!=null and pet_regions.size()==6: sprite_pet()
 		else: creature()
@@ -421,6 +449,8 @@ func performance_pose()->Dictionary:
 	var pulse:=sin(t*float(Personality.profile(species).breath))
 	var pose:Dictionary={"bob":0.0,"tilt":0.0,"scale":Vector2(1.0-breath*.35,1.0+breath)}
 	if sleeping: return {"bob":0.0,"tilt":0.0,"scale":Vector2(1.0,1.0+breath*.65)}
+	if is_instance_valid(world) and world.balance.holds_body():
+		return world.balance.pose(species,stage)
 	if is_instance_valid(world) and world.moving and not world.is_airborne():
 		return Personality.gait_pose(species,stage,world.gait)
 	if is_instance_valid(world) and world.gesture_kind!="":
@@ -442,24 +472,60 @@ func sprite_selection()->Dictionary:
 	var h:=175.0 if stage==0 else 202.0 if stage<=2 else 210.0 if stage==3 else 217.0
 	var is_resting:bool=world.resting if is_instance_valid(world) else sleeping
 	var source:="growth"
-	# Existing alternate atlas poses belong to the filhote only. Using them
-	# for other ages made the creature shrink/evolve backwards when reacting.
-	if stage==1:
+	# True alternatives always belong to the same species and life stage.
+	var prone:bool=is_instance_valid(world) and world.balance.ground_frame()
+	var irritated:bool=mood in ["angry","balance_angry"] or (is_instance_valid(world) and world.balance.angry_frame())
+	var offset:=0 if stage==0 else 6 if stage==2 else 12
+	if stage==4 and balance_adult!=null and (is_resting or prone or irritated):
+		tex=balance_adult
+		region=balance_adult_regions[species*3+(0 if is_resting else 1 if prone else 2)]
+		source="sleep" if is_resting else "dizzy" if prone else "angry"
+		if is_resting: h=135.0
+		elif prone: h=170.0
+	elif stage in [0,2,3] and (is_resting or prone or irritated):
+		if is_resting:
+			tex=growth_rest
+			region=growth_rest_regions[species+offset]
+			h=112.0 if stage==0 else 128.0 if stage==2 else 135.0
+			source="sleep"
+		elif prone:
+			tex=growth_dizzy
+			region=growth_dizzy_regions[species+offset]
+			h=141.0 if stage==0 else 155.0 if stage==2 else 166.0
+			source="dizzy"
+		else:
+			tex=growth_angry
+			region=growth_angry_regions[species+offset]
+			source="angry"
+	elif stage==1:
 		if is_resting and sleep_atlas!=null and sleep_regions.size()==6:
 			tex=sleep_atlas
 			region=sleep_regions[species]
 			h=126.0
 			source="sleep"
-		elif is_instance_valid(world) and (world.moving or world.is_airborne()) and walk_atlas!=null and walk_regions.size()==12:
+		elif prone:
+			tex=baby_dizzy
+			region=baby_dizzy_regions[species]
+			h=155.0
+			source="dizzy"
+		elif irritated and emotion_atlas!=null and emotion_regions.size()==18:
+			tex=emotion_atlas
+			region=emotion_regions[species*3+1]
+			source="angry"
+		elif is_instance_valid(world) and not world.balance.holds_body() and (world.moving or world.is_airborne()) and walk_atlas!=null and walk_regions.size()==12:
 			tex=walk_atlas
 			region=walk_regions[species+(int(floor(world.gait))%2)*6]
 			h=182.0
 			source="walk"
-		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","angry","cry","attention","sick"]:
+		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"]:
 			tex=emotion_atlas
-			var expression:int=0 if mood in ["laugh","attention"] else 1 if mood=="angry" else 2
-			region=emotion_regions[species*3+expression]
+			region=emotion_regions[species*3+(0 if mood in ["laugh","attention"] else 2)]
 			source="emotion"
+	if is_resting or prone:
+		# Broad wings remain within the mattress / floor and never change age.
+		var max_width:=200.0 if stage<=1 else 215.0 if stage==2 else 224.0
+		if stage==4 and prone: max_width=215.0
+		h=minf(h,max_width*region.size.y/maxf(1,region.size.x))
 	return {"tex":tex,"region":region,"height":h,"resting":is_resting,"source":source}
 
 func sprite_pet() -> void:
@@ -474,7 +540,7 @@ func sprite_pet() -> void:
 		for i in range(6):
 			oval(Vector2(0,84),Vector2(w*(.42-i*.038),17-i*1.6),Color(.05,.12,.16,.065))
 	var modulate_color:=Color.WHITE
-	if mood=="angry": modulate_color=Color("#f5c8ca")
+	if mood in ["angry","balance_angry"]: modulate_color=Color("#f9e1e0")
 	if is_resting: modulate_color=Color("#cfdefa")
 	if mood in ["sad","cry","sick"] or health<45: modulate_color=Color("#c3c7bd") if mood=="sick" else Color("#d5d3de")
 	elif mood=="tired": modulate_color=Color("#e0dcdf")
@@ -516,7 +582,12 @@ func sprite_pet() -> void:
 			var u:=fposmod(t*1.6+i*.25,1)
 			var p:=Vector2(w*.20*(1 if i%2==0 else -1),81-h*.64+u*49)
 			oval(p,Vector2(4,8),Color(.56,.89,1,1-u*.6),Color(1,1,1,.5),1)
-	elif mood=="angry":
+	elif selected.source=="dizzy":
+		# Orbiting elemental stars communicate dizziness without injury.
+		for i in range(3):
+			var angle:=t*5.0+i*TAU/3
+			star(Vector2(cos(angle)*w*.31,65-h+sin(angle)*10),7,Color("#ffe5a2"),5)
+	elif mood in ["angry","balance_angry"]:
 		var p:=Vector2(w*.4,95-h+sin(t*8)*3)
 		for i in range(4):
 			var a:=i*PI/2

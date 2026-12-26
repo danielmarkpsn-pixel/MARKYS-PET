@@ -304,6 +304,41 @@ func run() -> void:
 	ui.pet.sleeping=false
 	ui.open_growth()
 	await capture("61-historia-de-vida")
+	# Motion reaction: use the real state machine, not a static mock.
+	ui.pet.start(0,"Flamy",ui.now())
+	ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[4]
+	ui.pet.needs=[85.0,85.0,85.0,75.0,100.0,60.0]
+	ui.room=3
+	ui.screen="settings"
+	ui.redraw()
+	await capture("62-movimento-config")
+	ui.demo_balance()
+	var balance=ui.art.world.balance
+	balance.elapsed=.35
+	await capture("63-equilibrio")
+	balance.step(.66)
+	balance.elapsed=.22
+	await capture("64-tropeço")
+	balance.step(.49)
+	await capture("65-tonto")
+	balance.step(1.37)
+	balance.elapsed=.47
+	await capture("66-levantando")
+	balance.step(.73)
+	await capture("67-irritado")
+	# Every element at different ages demonstrates independent pose selection.
+	for spec in range(6):
+		ui.pet.start(spec,ui.pet.SPECIES[spec].name,ui.now())
+		ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[spec%5]
+		ui.pet.needs=[85.0,85.0,85.0,75.0,100.0,60.0]
+		ui.room=0
+		ui.screen="house"
+		ui.redraw()
+		balance=ui.art.world.balance
+		balance.transition("dizzy")
+		await capture("68-tonto-%d" % spec)
+		balance.transition("angry")
+		await capture("69-irritado-%d" % spec)
 	ui.home()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))

@@ -1,5 +1,11 @@
 extends Control
 
+const MotionTracker=preload("res://scripts/motion_tracker.gd")
+var motion=MotionTracker.new()
+var motion_enabled:=false
+var motion_path:="user://encantics_motion.cfg"
+var motion_available:=false
+var motion_focused:=true
 const Pet = preload("res://scripts/pet_state.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
 const Guide=preload("res://scripts/care_guide.gd")
@@ -31,7 +37,7 @@ const GardenPlot=preload("res://scripts/garden_plot_icon.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 const GAME_INFO=Games.INFO
 const GAME_ORDER=Games.ORDER
-const MOOD_LABELS := {"sick":"Doente","happy":"Contente","sleep":"Dormindo","tired":"Com sono","angry":"Emburrado","cry":"Tristinho","attention":"Quer atenção","laugh":"Dando risada","cuddle":"Carinhoso"}
+const MOOD_LABELS := {"sick":"Doente","happy":"Contente","sleep":"Dormindo","tired":"Com sono","angry":"Emburrado","cry":"Tristinho","attention":"Quer atenção","laugh":"Dando risada","cuddle":"Carinhoso","sway":"Desequilibrado","fall":"Tropeçando","dizzy":"Tontinho","rise":"Levantando","balance_angry":"Emburrado"}
 const REG = preload("res://fonts/Nunito_400Regular.ttf")
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const DISPLAY_FONT = preload("res://fonts/Fraunces_700Bold.ttf")
@@ -203,6 +209,7 @@ func now() -> float:
 	return Time.get_unix_time_from_system()
 
 func _ready() -> void:
+	load_motion_preference()
 	# A previously activated restore is always local, even if cloud access is later disabled.
 	if pet.save_path==Pet.SAVE_PATH: pet.save_path=CloudArchive.active_profile()
 	rng.randomize()
@@ -258,6 +265,13 @@ func _ready() -> void:
 		redraw()
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST]:
+		motion_focused=false
+		motion.reset()
+		if is_instance_valid(art) and is_instance_valid(art.world): art.world.cancel_balance()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]:
+		motion_focused=true
+		motion.reset()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(echo_session) and echo_session.enabled:
 		echo_session.suspend()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -310,6 +324,7 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	if app_active and show_loss(): return
 	tick_growth(delta)
+	update_motion(delta)
 	if app_active and screen=="coop" and coop_due>=0 and Time.get_ticks_msec()>=coop_due:
 		coop_finish_partner()
 	if app_active and screen=="ranking" and is_instance_valid(rank_clock):
@@ -565,6 +580,7 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	motion.reset()
 	if screen!="coop":
 		coop_preview.clear()
 		coop_due=-1
@@ -941,6 +957,7 @@ func draw_house() -> void:
 	art.trust=pet.bond
 	art.enable_world()
 	art.world.spontaneous.connect(on_world_spontaneous)
+	art.world.balance_changed.connect(on_world_balance)
 	art.world.interaction.connect(on_world_interaction)
 	art.world.instruction.connect(func(message): feedback(message,false))
 	art.world.exertion.connect(on_exertion)
@@ -1471,6 +1488,9 @@ func display_mood()->String:
 	var actual:String=pet.current_mood(attention_elapsed)
 	# A celebration cannot hide an urgent need, sickness or sleep.
 	if pet.sleeping or pet.needs[4]<60 or pet.needs[0]<15 or pet.needs[1]<15 or pet.needs[2]<10 or pet.diagnosis()!="healthy": return actual
+	if screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
+		var phase:String=art.world.balance.state
+		if phase!="idle": return "balance_angry" if phase=="angry" else phase
 	return emotion_override if elapsed<emotion_until and emotion_override!="" else actual
 
 func mood_phrase(mood:String)->String:
@@ -2039,20 +2059,71 @@ func copy_score()->void:
 
 func draw_settings() -> void:
 	brand("PREFERÊNCIAS")
-	panel(Rect2(26,196,428,92),PANEL,18)
-	label(Rect2(42,209,220,34),"Efeitos sonoros",21,CREAM,BOLD)
-	label(Rect2(42,246,220,26),"Vozes, emoções e jogos",15,MUTED)
-	button(Rect2(303,216,135,54),"Ligado" if pet.sound else "Desligado",func(): pet.sound=not pet.sound; pet.save(); redraw(); ping(),TEAL if pet.sound else PANEL_DARK,BG if pet.sound else CREAM,16)
-	panel(Rect2(26,304,428,112),PANEL,18)
-	label(Rect2(42,321,396,32),"Progresso",21,CREAM,BOLD)
-	label(Rect2(42,361,396,28),"Protótipo: o progresso pode ser reiniciado.",15,MUTED)
-	button(Rect2(26,454,428,61),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,20)
+	panel(Rect2(26,178,428,84),PANEL,18)
+	label(Rect2(42,190,236,30),"Efeitos sonoros",21,CREAM,BOLD)
+	label(Rect2(42,224,245,24),"Vozes, emoções e jogos",15,MUTED)
+	button(Rect2(303,194,135,52),"Ligado" if pet.sound else "Desligado",func(): pet.sound=not pet.sound; pet.save(); redraw(); ping(),TEAL if pet.sound else PANEL_DARK,BG if pet.sound else CREAM,16)
+	panel(Rect2(26,275,428,194),PANEL,18)
+	label(Rect2(42,287,246,32),"Movimento do celular",20,CREAM,BOLD)
+	button(Rect2(303,287,135,44),"Ligado" if motion_enabled else "Desligado",toggle_motion,TEAL if motion_enabled else PANEL_DARK,BG if motion_enabled else CREAM,15)
+	label(Rect2(42,337,396,24),"Incline suavemente o celular." if mobile_motion() else "Sem sensor: experimente pelo toque.",14,MUTED)
+	label(Rect2(42,363,396,24),"Ou arraste o Draco de um lado para o outro.",14,MUTED)
+	button(Rect2(42,399,396,51),"Testar reação do Draco",demo_balance,GOLD,BG,17)
+	panel(Rect2(26,482,428,121),PANEL,18)
+	label(Rect2(42,492,396,30),"Progresso",19,CREAM,BOLD)
+	label(Rect2(42,523,396,25),"Protótipo: o progresso pode ser reiniciado.",15,MUTED)
+	button(Rect2(42,551,396,44),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,15)
+	panel(Rect2(26,615,428,123),PANEL,18)
+	label(Rect2(42,622,396,31),"Rede Encantada",20,CREAM,BOLD)
+	label(Rect2(42,653,396,22),"Conexão opcional com o mundo dos Dracos",14,MUTED)
+	button(Rect2(42,684,396,44),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	panel(Rect2(26,543,428,142),PANEL,18)
-	label(Rect2(42,555,396,34),"Rede Encantada",21,CREAM,BOLD)
-	label(Rect2(42,591,396,25),"Conexão opcional com o mundo dos Dracos",15,MUTED)
-	button(Rect2(42,625,396,45),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,17)
-	footer("Encantics • Versão 0.19")
+	footer("Encantics • Versão 0.20")
+
+func mobile_motion()->bool:
+	return OS.get_name() in ["Android","iOS"]
+
+func load_motion_preference()->void:
+	var cfg:=ConfigFile.new()
+	if cfg.load(motion_path)==OK: motion_enabled=bool(cfg.get_value("device","motion",false))
+
+func toggle_motion()->void:
+	motion_enabled=not motion_enabled
+	motion.reset()
+	var cfg:=ConfigFile.new()
+	cfg.set_value("device","motion",motion_enabled)
+	cfg.save(motion_path)
+	redraw()
+
+func update_motion(delta:float)->void:
+	if not (app_active and motion_focused and motion_enabled and mobile_motion() and screen=="house" and is_instance_valid(art) and is_instance_valid(art.world)): return
+	if not art.world.balance_allowed() and art.world.balance.state=="idle":
+		motion.reset()
+		return
+	var sample:Dictionary=motion.sample(Input.get_accelerometer(),Input.get_gyroscope(),Input.get_gravity(),delta)
+	motion_available=sample.available
+	art.world.motion_sample(sample)
+
+func demo_balance()->void:
+	if not pet.born: return
+	screen="house"
+	redraw()
+	if not is_instance_valid(art) or not is_instance_valid(art.world) or not art.world.request_balance_demo():
+		feedback("O Draco precisa estar acordado, saudável e descansado para brincar.",false)
+
+func on_world_balance(phase:String)->void:
+	if screen!="house" or not is_instance_valid(art): return
+	if phase=="idle":
+		art.mood=display_mood()
+		if is_instance_valid(mood_label): mood_label.text=MOOD_LABELS.get(art.mood,"Contente")
+		if is_instance_valid(status_label): status_label.text="Pronto! De volta ao equilíbrio."
+		return
+	var mood_key:="balance_angry" if phase=="angry" else phase
+	art.mood=mood_key
+	if is_instance_valid(mood_label): mood_label.text=MOOD_LABELS.get(mood_key,"Contente")
+	feedback(Personality.text(mood_key,pet.species),false)
+	vocalize({"sway":"wobble","fall":"fall","dizzy":"dizzy","rise":"rise","angry":"angry"}.get(phase,"happy"))
+	voice_next=elapsed+5
 
 func open_network(back: String="settings") -> void:
 	network_return=back

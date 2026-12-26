@@ -5,6 +5,10 @@ class_name DracoVoice
 const RATE := 22050
 const Personality=preload("res://scripts/draco_personality.gd")
 const PHRASES := {
+	"wobble":[[620,450,.12],[480,710,.16]],
+	"fall":[[810,270,.20]],
+	"dizzy":[[360,510,.17],[515,335,.22]],
+	"rise":[[250,420,.23],[420,490,.12]],
 	"happy":[[520,760,.14],[720,950,.16]],
 	"cuddle":[[430,550,.18],[540,420,.25]],
 	"laugh":[[680,470,.12],[760,510,.12],[810,560,.13],[690,440,.16]],
