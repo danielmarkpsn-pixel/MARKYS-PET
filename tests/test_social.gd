@@ -187,6 +187,7 @@ func run()->void:
 	var records:Dictionary=app.pet.records.duplicate(true)
 	var needs:Array=app.pet.needs.duplicate()
 	var growth:float=app.pet.growth_seconds
+	app.parent_unlocked=true
 	app.open_network()
 	check(press(app.content,"Amizades  ›") and app.screen=="social" and app.social_view=="menu","network opens actual social garden button")
 	check(app.social.operation=="" and app.social.state=="development","no request on screen opening")

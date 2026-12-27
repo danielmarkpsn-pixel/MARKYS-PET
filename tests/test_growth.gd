@@ -12,8 +12,10 @@ func _initialize()->void:
 	call_deferred("run")
 func run()->void:
 	var p=Pet.new()
+	p.child_mode=false
 	p.save_path="user://encantics_growth_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	p.start(0,"Brasa",1000)
 	p.xp=999999
 	p.advance(1000+3600*8)
@@ -36,6 +38,7 @@ func run()->void:
 	var next_species:int=p.pending_legacy.species
 	check(not p.depart_active() and p.save(),"pending legacy persists without duplicate departure")
 	var q=Pet.new()
+	q.child_mode=false
 	q.save_path=p.save_path
 	check(q.load_save(9999999) and not q.born and int(q.pending_legacy.species)==next_species and q.legacy.size()==1,"restart recovers the same inherited egg")
 	check(q.adopt_legacy("Faísca",9999999) and q.generation==2 and q.species==next_species and q.growth_seconds==0 and q.xp==0 and q.coins==balance and q.slot_id==0,"next generation starts at zero age without spending coins")
@@ -51,11 +54,14 @@ func run()->void:
 	check(q.adopt_legacy("Nova geração",101) and q.owned_count()==6 and q.slot_id==5 and q.generation==2,"successor uses vacated slot even with duplicate element")
 	check(q.switch_slot(0,102) and q.pet_name=="Primeiro" and q.growth_seconds==0 and q.switch_slot(5,103) and q.pet_name=="Nova geração","individual slots preserve independent ages even with duplicate species")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_growth_ui_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
+	ui.pet.child_mode=false
 	ui.pet.start(0,"Flamy",ui.now())
 	ui.screen="house"
 	ui.redraw()
@@ -112,6 +118,7 @@ func run()->void:
 	ui.open_memorial()
 	check(ui.screen=="memorial","memory album available")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.remove_child(ui)
 	ui.queue_free()

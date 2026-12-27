@@ -18,6 +18,7 @@ func run()->void:
 	var motions:Dictionary={}
 	var voice_hashes:Dictionary={}
 	var p=Pet.new()
+	p.child_mode=false
 	for spec in range(6):
 		var profile:=P.profile(spec)
 		motions[profile.motion]=true
@@ -59,8 +60,10 @@ func run()->void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_personality_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
+	ui.pet.child_mode=false
 	var distances:Array[float]=[]
 	for spec in range(6):
 		ui.pet.start(spec,"Draco",ui.now())
@@ -150,5 +153,6 @@ func run()->void:
 	root.remove_child(ui); ui.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
 	print("PERSONALITY TESTS: %d failures" % failures)
 	quit(1 if failures else 0)

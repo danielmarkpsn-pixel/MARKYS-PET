@@ -15,8 +15,10 @@ func _initialize() -> void:
 
 func run() -> void:
 	var p=Pet.new()
+	p.child_mode=false
 	p.save_path="user://markys_test_state.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	p.start(3,"Lua",1000.0)
 	verify(p.born and p.pet_name=="Lua" and p.species==3,"adoption and name")
 	verify(p.care(0,25,10) and p.coins==90 and p.needs[0]==100,"food updates coins and cap")
@@ -33,17 +35,21 @@ func run() -> void:
 	verify(p.level()==8 and p.stage()=="Recém-nascido","XP levels do not accelerate growth")
 	verify(p.save(),"save can replace prior file")
 	var q=Pet.new()
+	q.child_mode=false
 	q.save_path=p.save_path
 	verify(q.load_save(4600.0) and q.pet_name=="Lua" and q.xp==700 and q.coins==114,"load saved data")
 	q.needs[0]=0
 	q.advance(4600.0+3600*300)
 	verify(q.needs[4]==0 and not q.born and q.pending_loss.get("outcome")=="neglect","prolonged neglect can cause permanent death")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://markys_test_ui.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
+	ui.pet.child_mode=false
 	await process_frame
 	verify(ui.screen=="select","fresh launch opens egg selection")
 	for idx in range(6):
@@ -117,5 +123,6 @@ func run() -> void:
 	restored.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_ui))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_ui+".bak"))
 	print("TESTS: %d failures" % failures)
 	quit(1 if failures else 0)

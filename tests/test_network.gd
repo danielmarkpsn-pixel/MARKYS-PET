@@ -66,7 +66,9 @@ func run() -> void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics-network-test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	root.add_child(ui)
+	ui.parent_unlocked=true
 	ui.pet.start(1,"Teste Rede",ui.now())
 	ui.screen="settings"
 	ui.redraw()
@@ -84,5 +86,6 @@ func run() -> void:
 	check(ui.screen=="house" and ui.pet.born,"offline return to care")
 	ui.queue_free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	print("Network failures: ",failures)
 	quit(1 if failures else 0)
