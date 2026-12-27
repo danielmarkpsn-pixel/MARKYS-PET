@@ -22,6 +22,7 @@ const SupplyIcon=preload("res://scripts/supply_icon.gd")
 const Art = preload("res://scripts/art.gd")
 const EnchantedTheme = preload("res://scripts/enchanted_theme.gd")
 const Glyph = preload("res://scripts/glyph.gd")
+const MenuIcon = preload("res://scripts/menu_icon.gd")
 const Arcade = preload("res://scripts/arcade.gd")
 const Voice = preload("res://scripts/draco_voice.gd")
 const Network=preload("res://scripts/network_status.gd")
@@ -60,6 +61,7 @@ const TEAL := Color("#8fe3c0")
 const ROOM_NAMES := ["Quarto","Cozinha","Banho","Jardim","Jogos"]
 const ROOM_GLYPHS := ["bed","food","bath","garden","game"]
 const STAT_GLYPHS := ["food","bath","moon","hearts","health","magic"]
+const STAT_ICONS := ["food","bath","bed","heart","clinic","echo"]
 const CARE_EFFECTS := ["food","bath","sleep","play","health","magic"]
 const STAT_COLORS := [Color("#e7aa6d"),Color("#87c8dc"),Color("#b8a7de"),Color("#e6a3b7"),Color("#8ed1ae"),Color("#c6a8df")]
 var pet = Pet.new()
@@ -575,6 +577,15 @@ func button(rect: Rect2, title: String, callback: Callable, fill := TEAL, font_c
 	b.add_theme_constant_override("shadow_offset_x",1)
 	b.add_theme_constant_override("shadow_offset_y",2)
 	b.pressed.connect(callback)
+	b.pivot_offset=rect.size/2.0
+	b.button_down.connect(func():
+		if is_instance_valid(b):
+			var tw:=create_tween()
+			tw.tween_property(b,"scale",Vector2(0.965,0.94),0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT))
+	b.button_up.connect(func():
+		if is_instance_valid(b):
+			var tw:=create_tween()
+			tw.tween_property(b,"scale",Vector2.ONE,0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
 	content.add_child(b)
 	if rect.size.x>=44.0 and rect.size.y>=30.0 and radius>0:
 		var frame=EnchantedTheme.new()
@@ -593,6 +604,30 @@ func glyph(rect: Rect2, kind: String, tint: Color=GOLD, fill: Color=Color.TRANSP
 	g.fill=fill
 	content.add_child(g)
 	return g
+
+func menu_icon(rect: Rect2, kind: String, dim := false) -> Control:
+	var m:=MenuIcon.new()
+	m.position=rect.position
+	m.size=rect.size
+	m.kind=kind
+	if dim: m.modulate=Color(1,1,1,0.72)
+	content.add_child(m)
+	return m
+
+func icon_button(rect: Rect2, title: String, kind: String, callback: Callable, fill := TEAL, font_color := BG, fs := 19, radius := 16) -> Button:
+	var b:=button(rect,title,callback,fill,font_color,fs,radius)
+	var side:=minf(rect.size.y-14.0,44.0)
+	var m:=MenuIcon.new()
+	m.position=Vector2(7,(rect.size.y-side)/2.0)
+	m.size=Vector2(side,side)
+	m.kind=kind
+	b.add_child(m)
+	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	for state in ["normal","hover","pressed","disabled"]:
+		var sb:StyleBoxFlat=b.get_theme_stylebox(state)
+		sb.content_margin_left=side+16.0
+		sb.content_margin_right=8.0
+	return b
 
 func room_hotspot(rect: Rect2, kind: String, callback: Callable) -> void:
 	button(rect,"",callback,Color("#163540c9"),CREAM,14,24)
@@ -729,6 +764,22 @@ func redraw() -> void:
 		"routine": draw_routine()
 		"achievements": draw_achievements()
 		"decor": draw_decor()
+	animate_screen_in()
+
+func animate_screen_in() -> void:
+	# Every screen arrives with a short rise and fade instead of a hard cut.
+	# The backdrop stays put; only the foreground content moves.
+	if DisplayServer.get_name()=="headless" or not is_instance_valid(content): return
+	var fg:=content.get_children()
+	for child in fg:
+		if child is EnchantedTheme and child.mode=="backdrop": continue
+		if child is Control:
+			var base_y:float=child.position.y
+			child.position.y=base_y+14.0
+			child.modulate.a=0.0
+			var tw:=create_tween().set_parallel(true)
+			tw.tween_property(child,"position:y",base_y,0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(child,"modulate:a",1.0,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func brand(subtitle: String) -> void:
 	label(Rect2(26,34,428,72),"Encantics",52,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
@@ -943,14 +994,14 @@ func draw_house() -> void:
 	if not pet.born: return
 	label(Rect2(25,26,304,39),pet.pet_name,28,CREAM,DISPLAY_FONT)
 	stage_label=label(Rect2(26,64,179,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15 if pet.child_mode else 13,MUTED,BOLD)
-	panel(Rect2(334,27,89,35),Color("#3e4b46"),14,Color("#9e936b"))
-	glyph(Rect2(340,35,19,19),"coin",GOLD)
-	coin_label=label(Rect2(363,27,53,35),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(422,27,37,35),"",func(): screen="settings"; redraw(),PANEL,CREAM,18,12)
-	glyph(Rect2(429,32,24,24),"gear",GOLD)
-	button(Rect2(208,65,83,25),"Coleção",open_collection,PANEL,CREAM,12,8)
-	button(Rect2(296,65,77,25),"Diário",open_daily,PANEL,CREAM,12,8)
-	button(Rect2(378,65,80,25),"Foto",open_photo,PANEL,CREAM,12,8)
+	panel(Rect2(330,25,90,38),PANEL,14,Color("#9a7434"))
+	menu_icon(Rect2(334,28,32,32),"coin")
+	coin_label=label(Rect2(366,26,50,36),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(424,25,38,38),"",func(): screen="settings"; redraw(),PANEL,CREAM,18,12)
+	menu_icon(Rect2(427,28,32,32),"gear")
+	icon_button(Rect2(204,63,86,29),"Coleção","egg",open_collection,PANEL,CREAM,12,9)
+	icon_button(Rect2(294,63,80,29),"Diário","book",open_daily,PANEL,CREAM,12,9)
+	icon_button(Rect2(378,63,80,29),"Foto","camera",open_photo,PANEL,CREAM,12,9)
 	level_label=label(Rect2(26,91,220,20),"Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)],15 if pet.child_mode else 13,TEAL,BOLD)
 	growth_label=label(Rect2(240,91,214,20),growth_hint(),13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(26,114,428,7),Color("#35525b"),4)
@@ -967,8 +1018,8 @@ func draw_house() -> void:
 		var x:=25+(i%3)*145
 		var y:=137+floori(float(i)/3.0)*50
 		panel(Rect2(x,y,140,46),PANEL,12)
-		glyph(Rect2(x+6,y+4,17,17),STAT_GLYPHS[i],STAT_COLORS[i])
-		label(Rect2(x+27,y+4,67,20),Pet.STAT_NAMES[i],14 if pet.child_mode else 12,CREAM,BOLD)
+		menu_icon(Rect2(x+4,y+2,22,22),STAT_ICONS[i])
+		label(Rect2(x+28,y+4,66,20),Pet.STAT_NAMES[i],14 if pet.child_mode else 12,CREAM,BOLD)
 		var value:=label(Rect2(x+91,y+4,43,20),"%d%%" % roundi(pet.needs[i]),14 if pet.child_mode else 12,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 		values.append(value)
 		panel(Rect2(x+8,y+28,124,7),Color("#36535b"),4)
@@ -1011,32 +1062,33 @@ func draw_house() -> void:
 	warning_button.hide()
 	match room:
 		0:
-			sleep_button=button(Rect2(26,720,211,66),"Acordar" if pet.sleeping else "Dormir",toggle_sleep,STAT_COLORS[2],BG,19)
-			button(Rect2(244,720,210,66),"Pular",func(): art.world.jump(),PANEL,CREAM,19)
+			sleep_button=icon_button(Rect2(26,720,211,66),"Acordar" if pet.sleeping else "Dormir","bed",toggle_sleep,STAT_COLORS[2],BG,19)
+			icon_button(Rect2(244,720,210,66),"Pular","game",func(): art.world.jump(),PANEL,CREAM,19)
 		1:
-			fruit_button=button(Rect2(26,720,139,66),"Fruta • 5 M",func(): choose_object("fruit"),STAT_COLORS[0],BG,15)
+			fruit_button=icon_button(Rect2(26,720,139,66),"Fruta • 5 M","food",func(): choose_object("fruit"),STAT_COLORS[0],BG,15)
 			button(Rect2(171,720,139,66),str(pet.profile().food)+"\n12 M",func(): choose_object("banquet"),Color(Pet.SPECIES[pet.species].color).darkened(.50),CREAM,13)
-			button(Rect2(316,720,138,66),"Despensa",func(): open_market("food"),GOLD,BG,15)
+			icon_button(Rect2(316,720,138,66),"Despensa","market",func(): open_market("food"),GOLD,BG,15)
 		2:
-			button(Rect2(26,720,139,66),"Sabonete",func(): choose_object("soap"),STAT_COLORS[1],BG,16)
-			potion_button=button(Rect2(171,720,139,66),"Poção • 8 M",func(): choose_object("potion"),PANEL,CREAM,15)
-			button(Rect2(316,720,138,66),"Farmácia",func(): open_market("care"),GOLD,BG,15)
+			icon_button(Rect2(26,720,139,66),"Sabonete","bath",func(): choose_object("soap"),STAT_COLORS[1],BG,16)
+			potion_button=icon_button(Rect2(171,720,139,66),"Poção • 8 M","market",func(): choose_object("potion"),PANEL,CREAM,15)
+			icon_button(Rect2(316,720,138,66),"Farmácia","clinic",func(): open_market("care"),GOLD,BG,15)
 		3:
-			button(Rect2(26,720,139,66),"Bola",func(): choose_object("ball"),STAT_COLORS[3],BG,17)
-			button(Rect2(171,720,139,66),"Cócegas",func(): choose_object("feather"),PANEL,CREAM,16)
-			button(Rect2(316,720,138,66),"Cultivar",open_garden,GOLD,BG,16)
+			icon_button(Rect2(26,720,139,66),"Bola","game",func(): choose_object("ball"),STAT_COLORS[3],BG,17)
+			icon_button(Rect2(171,720,139,66),"Cócegas","heart",func(): choose_object("feather"),PANEL,CREAM,16)
+			icon_button(Rect2(316,720,138,66),"Cultivar","garden",open_garden,GOLD,BG,16)
 		4:
-			button(Rect2(26,720,139,66),"Cristal mágico",func(): choose_object("magic"),STAT_COLORS[3],BG,14)
-			button(Rect2(171,720,139,66),"Eco da voz",open_echo,TEAL,BG,16)
-			button(Rect2(316,720,138,66),"Minijogos (10)",open_arcade,GOLD,BG,15)
+			icon_button(Rect2(26,720,139,66),"Cristal mágico","echo",func(): choose_object("magic"),STAT_COLORS[3],BG,14)
+			icon_button(Rect2(171,720,139,66),"Eco da voz","echo",open_echo,TEAL,BG,16)
+			icon_button(Rect2(316,720,138,66),"Minijogos (10)","game",open_arcade,GOLD,BG,15)
 	# Feed the visual simulation with the saved creature's actual needs.
 	refresh_stats()
 	for i in range(5):
 		var x:=23+87*i
 		var fore:=BG if room==i else CREAM
-		button(Rect2(x,805,84,67),"",func(): room=i; status=""; redraw(); ping(),TEAL if room==i else PANEL,fore,14,13)
-		glyph(Rect2(x+28,812,28,28),ROOM_GLYPHS[i],fore)
-		label(Rect2(x+2,842,80,22),ROOM_NAMES[i],15 if pet.child_mode else 13,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var lift:=5 if room==i else 0
+		button(Rect2(x,805-lift,84,67+lift),"",func(): room=i; status=""; redraw(); ping(),TEAL if room==i else PANEL,fore,14,13)
+		menu_icon(Rect2(x+22,808-lift,40,40),ROOM_GLYPHS[i],room!=i)
+		label(Rect2(x+2,846-lift,80,22),ROOM_NAMES[i],15 if pet.child_mode else 13,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func local_day_phase() -> String:
 	var h:int=Time.get_time_dict_from_system().hour
@@ -1153,7 +1205,7 @@ func draw_routine() -> void:
 		var y:=291+i*73
 		var col:Color=STAT_COLORS[i]
 		routine_cards.append(panel(Rect2(28,y,424,66),PANEL_DARK,13,Color("#426069")))
-		glyph(Rect2(39,y+14,31,31),STAT_GLYPHS[i],col)
+		menu_icon(Rect2(36,y+11,38,38),STAT_ICONS[i])
 		label(Rect2(79,y+4,119,26),Pet.STAT_NAMES[i],17,CREAM,BOLD)
 		routine_values.append(label(Rect2(197,y+4,70,26),"",16,col,BOLD,HORIZONTAL_ALIGNMENT_RIGHT))
 		panel(Rect2(79,y+36,188,9),PANEL,5)
@@ -1161,7 +1213,7 @@ func draw_routine() -> void:
 		routine_buttons.append(button(Rect2(287,y+8,151,49),"",func(): routine_action(i),col,BG,15,12))
 	status_label=world_wrap(Rect2(30,737,420,43),"",14,TEAL,BOLD)
 	status_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	button(Rect2(28,792,206,55),"Ficha de saúde",func(): open_clinic("routine"),PANEL,CREAM,17)
+	icon_button(Rect2(28,792,206,55),"Ficha de saúde","clinic",func(): open_clinic("routine"),PANEL,CREAM,17)
 	button(Rect2(244,792,208,55),"Voltar ao lar",routine_back,TEAL,BG,17)
 	footer("Mesmos custos e ganhos dos cuidados no lar.")
 	refresh_routine()
@@ -1427,7 +1479,12 @@ func refresh_stats() -> void:
 	if screen!="house" or not pet.born: return
 	for i in range(bars.size()):
 		if is_instance_valid(bars[i]):
-			bars[i].size.x=124*float(pet.needs[i])/100.0
+			var target_w:=124*float(pet.needs[i])/100.0
+			if absf(bars[i].size.x-target_w)>0.5 and DisplayServer.get_name()!="headless":
+				var tw:=create_tween()
+				tw.tween_property(bars[i],"size:x",target_w,0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			else:
+				bars[i].size.x=target_w
 			values[i].text="%d%%" % roundi(pet.needs[i])
 			var col:Color=Color("#ff958e") if Guide.severity(i,pet.needs[i])==2 else STAT_COLORS[i]
 			values[i].add_theme_color_override("font_color",col)
@@ -1435,7 +1492,13 @@ func refresh_stats() -> void:
 	if is_instance_valid(coin_label): coin_label.text=str(pet.coins)
 	if is_instance_valid(level_label): level_label.text="Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)]
 	if is_instance_valid(growth_label): growth_label.text=growth_hint()
-	if is_instance_valid(xp_fill): xp_fill.size.x=maxf(1,428*pet.growth_progress())
+	if is_instance_valid(xp_fill):
+		var xp_w:=maxf(1,428*pet.growth_progress())
+		if absf(xp_fill.size.x-xp_w)>0.5 and DisplayServer.get_name()!="headless":
+			var tw:=create_tween()
+			tw.tween_property(xp_fill,"size:x",xp_w,0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		else:
+			xp_fill.size.x=xp_w
 	if is_instance_valid(stage_label): stage_label.text="%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()]
 	if is_instance_valid(art):
 		art.sleeping=pet.sleeping
@@ -1840,7 +1903,7 @@ func choose_arcade_page(which:int)->void:
 
 func draw_arcade_menu() -> void:
 	brand("SALÃO DE JOGOS")
-	button(Rect2(25,31,99,30),"Troféus",open_medals,PANEL,CREAM,13,9)
+	icon_button(Rect2(25,29,112,34),"Troféus","trophy",open_medals,PANEL,CREAM,13,10)
 	if not (pet.child_mode and not parent_unlocked):
 		button(Rect2(355,31,99,30),"Eco da voz",open_echo,PANEL,CREAM,13,9)
 	var mini=make_art(Rect2(28,149,80,85),pet.species,"pet_icon")
@@ -2107,25 +2170,29 @@ func copy_score()->void:
 func draw_settings() -> void:
 	brand("PREFERÊNCIAS")
 	panel(Rect2(26,178,428,84),PANEL,18)
-	label(Rect2(42,190,236,30),"Efeitos sonoros",21,CREAM,BOLD)
-	label(Rect2(42,224,245,24),"Vozes, emoções e jogos",15,MUTED)
+	menu_icon(Rect2(38,196,48,48),"echo")
+	label(Rect2(94,190,196,30),"Efeitos sonoros",21,CREAM,BOLD)
+	label(Rect2(94,224,200,24),"Vozes, emoções e jogos",15,MUTED)
 	button(Rect2(303,194,135,52),"Ligado" if pet.sound else "Desligado",func(): pet.sound=not pet.sound; pet.save(); redraw(); ping(),TEAL if pet.sound else PANEL_DARK,BG if pet.sound else CREAM,16)
 	panel(Rect2(26,275,428,194),PANEL,18)
-	label(Rect2(42,287,246,32),"Movimento do celular",20,CREAM,BOLD)
+	menu_icon(Rect2(38,283,44,44),"game")
+	label(Rect2(90,287,210,32),"Movimento do celular",20,CREAM,BOLD)
 	button(Rect2(303,287,135,44),"Ligado" if motion_enabled else "Desligado",toggle_motion,TEAL if motion_enabled else PANEL_DARK,BG if motion_enabled else CREAM,15)
 	label(Rect2(42,337,396,24),"Incline suavemente o celular." if mobile_motion() else "Sem sensor: experimente pelo toque.",14,MUTED)
 	label(Rect2(42,363,396,24),"Ou arraste o Draco de um lado para o outro.",14,MUTED)
 	button(Rect2(42,399,396,51),"Testar reação do Draco",demo_balance,GOLD,BG,17)
 	panel(Rect2(26,482,428,121),PANEL,18)
-	label(Rect2(42,492,396,30),"Progresso",19,CREAM,BOLD)
-	label(Rect2(42,523,396,25),"Cópia automática guardada no aparelho.",15,MUTED)
+	menu_icon(Rect2(38,488,42,42),"egg")
+	label(Rect2(88,492,348,30),"Progresso",19,CREAM,BOLD)
+	label(Rect2(88,523,350,25),"Cópia automática guardada no aparelho.",15,MUTED)
 	button(Rect2(42,551,396,44),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,15)
 	panel(Rect2(26,615,428,123),PANEL,18)
-	label(Rect2(42,622,396,31),"Área dos pais",20,CREAM,BOLD)
-	label(Rect2(42,653,396,22),"Modo criança, cópia de segurança e rede",14,MUTED)
+	menu_icon(Rect2(38,620,44,44),"heart")
+	label(Rect2(90,622,348,31),"Área dos pais",20,CREAM,BOLD)
+	label(Rect2(90,653,348,22),"Modo criança, cópia de segurança e rede",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir área dos pais  ›",func(): open_parents_gate("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.23")
+	footer("Encantics • Versão 0.24")
 
 func load_child_mode_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -2209,7 +2276,7 @@ func draw_parents()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional, só com um adulto",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar para casa",func(): screen="house" if pet.born else "settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.23")
+	footer("Encantics • Versão 0.24")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -2721,7 +2788,7 @@ func draw_collection() -> void:
 	if needs_attention>0:
 		sanctuary_status="1 Draco precisa de cuidados." if needs_attention==1 else "%d Dracos precisam de cuidados." % needs_attention
 	label(Rect2(25,712,430,35),collection_notice if not collection_notice.is_empty() else sanctuary_status,13,GOLD if needs_attention>0 else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(28,760,135,59),"Ateliê",open_wardrobe,GOLD,BG,17)
+	icon_button(Rect2(28,760,135,59),"Ateliê","brush",open_wardrobe,GOLD,BG,17)
 	button(Rect2(171,760,135,59),"Memórias",open_memorial,PANEL,CREAM,17)
 	button(Rect2(314,760,138,59),"Casa",home,TEAL,BG,17)
 	footer("Descubra elementos e continue as gerações.")
