@@ -1,610 +1,83 @@
 # Encantics — O mundo dos Dracos
 
-Protótipo original de jogo de pet virtual para celular, em Godot 4.x / GDScript.
-Idioma: português brasileiro. Orientação retrato. Cuidado offline, sem publicidade, conta
-ou dependências externas obrigatórias. Não contém artes ou código de Pou/Tamagotchi.
+Jogo infantil de pet virtual para celular, em Godot 4.8 / GDScript, em português
+brasileiro e orientação retrato. A criança escolhe um ovo, o Draco nasce e ela
+cuida dele: alimenta, dá banho, faz carinho, coloca para dormir, brinca e vê a
+criatura crescer. Arte e código originais, sem publicidade e sem compras.
+
+Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
+Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
+
+## Estado atual (v0.22)
+
+- Seis Dracos elementais ilustrados, até seis residentes no santuário.
+- Casa com cinco ambientes e física 2D: o Draco anda, pula, segue o toque,
+  persegue a bola e reage a carinho, cócegas, comida, banho e sono.
+- Dez minijogos, jardim, despensa/farmácia, clínica, acessórios, decoração,
+  missões diárias sem punição, medalhas e álbum de memórias.
+- Personalidade por elemento, voz sintetizada e reação ao inclinar o celular
+  (opcional, desligada por padrão).
+- Salvamento local automático com cópia de segurança e recuperação.
+- Rede Encantada opcional (mural e conta piloto). Backup na nuvem, ranking,
+  social e coop estão preparados no servidor, mas **desligados**.
+
+## Modo criança (padrão) e modo clássico
+
+O jogo abre em **modo criança**, pensado para crianças pequenas:
+
+- O Draco **nunca morre nem parte**. Enquanto a criança está fora, um guardião
+  cuida dele: as necessidades param num piso gentil e a saúde se recupera.
+- Ovo em **60 segundos**; fases em 15 min, 4 h, 12 h e 30 h de convivência,
+  com um pouco de crescimento também durante a ausência.
+- Microfone (Eco da voz) e rede só abrem com um adulto, pela Área dos pais.
+
+Na **Área dos pais** (Preferências → Área dos pais, atrás de uma continha) um
+adulto pode desligar o modo criança e voltar ao **modo clássico**: ovo de
+3 minutos, fases em 3/20/55/120 h, doença, morte por negligência prolongada e
+partida às 200 h deixando um ovo da próxima geração. Lá também ficam exportar
+e importar a cópia do progresso.
 
 ## Rodar no computador
 
-1. Instale o Godot 4 (versão usada nos testes: 4.8).
-2. Importe `project.godot` no Gerenciador de Projetos do Godot.
-3. Abra o projeto e pressione F6 na cena principal ou F5 para iniciar.
-4. Escolha um dos seis ovos, aguarde três minutos no aplicativo aberto, dê um nome e cuide do Draco.
+1. Instale o Godot 4.8.
+2. Importe `project.godot` no Gerenciador de Projetos.
+3. Pressione F5, escolha um ovo e cuide do Draco.
 
-## O que já existe
-
-- Seis criaturas elementais originais, ilustradas e animadas.
-- Seleção, incubação interativa, nome e nascimento.
-- Cinco ambientes: quarto, cozinha, banheiro, jardim, sala de jogos.
-- Alimentação, banho, energia, alegria, saúde e magia.
-- Ações, moedas, experiência, níveis, etapas com alteração de tamanho.
-- Carinho ao tocar no personagem, sono, olhos piscando e reações.
-- Minigame Caça às Estrelas, com recompensa em moedas e XP.
-- Salvamento local automático e necessidades variando com o horário real.
-- Saúde pode chegar a zero por negligência prolongada; consulte as regras da v0.7.
-- Efeitos sonoros sintetizados, opção de desativar.
-
-## Exportação Android e iPhone
-
-O projeto possui preset Android para APK de desenvolvimento, sem credenciais
-de publicação ou contas das lojas. Para Android, instale os templates de
-exportação correspondentes à versão do Godot e configure o ambiente Android
-SDK/JDK nas preferências do editor. Crie um preset Android e use um identificador
-de aplicativo próprio (ex.: com.markys.pet); exporte APK para testes ou AAB
-para publicação. Para iOS, trabalhe em macOS com Xcode, templates de exportação
-e credenciais/perfil da sua conta Apple Developer; crie um preset iOS e exporte.
-Verifique a documentação oficial de exportação da sua versão antes de publicar.
-Os dois sistemas precisam de teste em aparelho real e, para distribuição,
-assinatura e revisão da loja.
-
-## Próximas fases
-
-Animações e ambientação mais elaboradas, modelos/cenários exclusivos, evolução
-visual própria para cada criatura, coleção de vários pets, loja cosmética,
-inventário, aventuras, eventos, sincronização e publicação nas lojas.
-O jogo atual mantém até seis Dracos no santuário. A conta online opcional da v0.13
-está em piloto e não sincroniza progresso; as moedas são exclusivamente virtuais.
-
-## Fontes
-
-Nunito e Fraunces, distribuídas sob SIL Open Font License. Licenças inclusas
-na pasta fonts. As criaturas e cenários possuem arte original gerada para este projeto; o código
-contém também desenho procedural de apoio, ícones, ovos de reserva e efeitos animados.
-
-## Testes automatizados
-
-Após a importação pelo editor, execute na pasta do projeto:
+## Testes
 
 ```sh
-godot --headless --path . --script res://tests/test_pet.gd
+godot --headless --editor --import --path .
+for t in tests/test_*.gd; do
+  godot --headless --path . --script "res://$t" --fixed-fps 60
+done
+node --test online/*.test.mjs
 ```
 
-A suíte verifica adoção, economia, cuidados, sono, evolução, ausência por longos
-períodos, navegação entre ambientes, minigame e persistência. Este protótipo foi
-verificado em execução sem interface gráfica; ainda é necessária uma revisão
-visual e testes de toque em Android/iOS.
-
-## Versão 0.2 — identidade mágica e Android
-
-- Seis artes originais de criaturas, seis ovos e seis cenários ilustrados exclusivos.
-- Os atlases WebP têm tamanho reduzido e são recortados pelo próprio motor.
-- Novas animações de respiração, saltos, transformação de escala, magia,
-  efeitos de banho, alimentação, carinho e revelação ao nascer.
-- Ícones próprios, atalhos tocáveis nos objetos e efeitos de luz no quarto.
-- Ícone de aplicativo, pacote Android `com.markys.pet` e versão 0.2.0.
-- O salvamento da versão 0.1 permanece compatível.
-
-### APK de desenvolvimento
-
-No GitHub, abra **Actions → Encantics - Validação e Android manual**.
-A branch `main` executa apenas testes e capturas de tela. Quando for necessário
-gerar um APK, use **Run workflow**; após a conclusão, baixe o artefato
-`ENCANTICS-v0.20-ANDROID`. Extraia o ZIP para encontrar o APK.
-Durante a fase de estruturação não é necessário executar a exportação manual.
-
-A compilação utiliza Godot 4.8, JDK 17 e Android SDK. A cada execução é
-criada uma chave de teste temporária, não destinada a publicação. Se uma
-atualização falhar por assinatura diferente, evite desinstalar sem antes
-preservar o progresso — a versão atual salva dados somente no dispositivo.
-Para publicação estável, configure uma chave de lançamento própria e um
-AAB. O build iOS continua dependendo de macOS, Xcode e assinatura Apple.
-
-
-## Versão 0.3 — Encantics
-
-O nome público do jogo mudou para **Encantics**; o repositório continua
-MARKYS-PET e o pacote Android continua `com.markys.pet`. As criaturas são
-**Dracos**, e cada jogador escolhe o nome individual.
-
-A casa agora contém uma simulação com Godot Physics 2D: o Draco usa
-CharacterBody2D para andar e saltar, e objetos usam RigidBody2D com gravidade,
-colisões, impulso, rotação e rebote. O pet passeia autonomamente, segue toques
-no chão, pode ser erguido e solto, perseguir a bola e se aninhar ao dormir.
-
-Alimente arrastando a fruta até a boca; lave esfregando o sabonete até completar
-a barra; lance a bola no jardim e toque o cristal mágico no Draco. O movimento
-consome energia, o jardim e as brincadeiras sujam o corpo, e o sono ativo
-recupera energia. Os Dracos têm quadros de caminhada e uma pose de sono própria.
-As artes continuam 2.5D, não modelos 3D rigados; a simulação física é real.
-
-O APK de desenvolvimento está em Actions → Encantics Android. A chave
-temporária difere entre builds; não desinstale uma versão anterior sem antes
-proteger o progresso local.
-
-
-A incubação dura 180 segundos de aplicativo em primeiro plano. Aquecer o ovo
-não pula o cronômetro. Ao sair ou fechar, o tempo pausa e o progresso
-parcial é salvo; ao retornar, continua de onde parou.
-
-
-Testes de física e interação:
-
-```sh
-godot --headless --path . --script res://tests/test_world.gd --fixed-fps 60
-```
-
-O workflow também tenta gravar uma demonstração real da jogabilidade, incluída
-como MP4 no artefato quando a renderização gráfica está disponível.
-
-## Versão 0.4 — personalidade e diversão
-
-- Cada Draco ganhou três poses ilustradas específicas (risada, raiva e choro), além de expressão de sono, carinho, chamados de atenção e reações animadas.
-- Sons sintetizados originais: risada, chorinho, resmungo, chamado, bocejo/ronco, carinho, alimentação e saltos. A altura da voz varia por espécie. Os sons podem ser desativados nas preferências.
-- Cócegas ao manter o dedo no Draco ou passar a pluma pelo corpo; bola, cristal, comida, banho e física continuam disponíveis.
-- Salão de jogos com cinco minijogos: Caça às Estrelas, Chuva de Estrelas (arrastar e capturar), Bosque Saltitante (pular obstáculos), Pares Encantados (memória) e Melodia dos Dracos (sequência sonora).
-- Recordes, partidas e estado do Draco persistem no arquivo de save existente (compatibilidade de dados com 0.3). Partidas concedem moedas e XP e consomem energia, comida e um pouco de higiene.
-- O build Android de desenvolvimento é disponibilizado em `ENCANTICS-v0.4-ANDROID`. A assinatura temporária pode impedir a instalação sobre APKs de builds anteriores; não desinstale se precisar manter seu save.
-
-## Versão 0.5 — Santuário Encantics
-
-- Coleção de seis Dracos elementais, cada um com nome, nível, necessidades, sono e aparência independentes. Moedas, recordes e acessórios são compartilhados. Novos ovos custam 60 moedas obtidas jogando; cada incubação exige três minutos no aplicativo aberto.
-- Forma Guardião do nível 8 com seis novas ilustrações originais. As poses de sono ainda usam os sprites anteriores; a forma Guardião usa a nova silhueta com movimento e efeitos.
-- Ateliê mágico com cinco cosméticos animados adquiridos exclusivamente com moedas do jogo e opção natural. Equipamento por Draco.
-- Diário com três missões opcionais e desafio de minijogo rotativo conforme o dia local, resgate único de moedas por missão e renovação diária sem penalidades.
-- Cartão de perfil com cinco poses, nome, elemento, nível e coleção; a legenda pode ser copiada ou aberta no WhatsApp. A imagem é compartilhada manualmente por captura de tela; integração nativa de imagem e link público de loja são futuras.
-- Save local de protótipo 0.5 separado das versões anteriores. Durante o desenvolvimento o progresso pode ser reiniciado; não há conta online, sincronização, ranking público ou promessa de preservação.
-- APK de desenvolvimento: `ENCANTICS-v0.5-ANDROID`.
-
-
-## Versão 0.6 — Uma vida inteira, novas gerações
-
-- Crescimento pelo tempo de convivência acumulado com o Draco ativo na casa ou
-  em minijogos. A idade não avança com XP, tempo offline ou em menus.
-- Recém-nascido (0 h), filhote (3 h), jovem (20 h), adolescente (55 h),
-  adulto (120 h) e viagem ao Mundo Encantado (200 h). São valores iniciais
-  de balanceamento; as etapas podem ser ajustadas antes do lançamento.
-- Cinco silhuetas por elemento: 18 novas ilustrações para recém-nascido,
-  jovem e adolescente, além das formas de filhote e adulto. Algumas poses
-  de animação e sono ainda são reaproveitadas durante o protótipo.
-- Adolescência: o Draco pode resmungar ou demorar a seguir um comando de
-  passeio. Cuidados necessários continuam disponíveis. Adultos são mais
-  tranquilos, passeiam menos e brincam por menos tempo.
-- Após 200 horas, despedida com o portal encantado e um ovo gratuito de
-  outro elemento (prioriza elementos ainda não descobertos). O sucessor
-  incuba por três minutos, recebe novo nome e inicia sua própria idade e XP.
-- Álbum de Memórias guarda as jornadas completas e a geração. O santuário
-  mantém até seis indivíduos; um ovo de legado ocupa a vaga de seu
-  antecessor, inclusive se todos os elementos já tiverem sido descobertos.
-- Moedas, cosméticos, recordes, descobertas e memórias continuam na linhagem.
-- Nova versão de arquivo de progresso do protótipo, sem migração da v0.5.
-- Suíte `tests/test_growth.gd`: limites de idade simulados, pausa, personalidade,
-  ciclo completo, persistência, continuidade em santuário cheio.
-- APK de desenvolvimento: `ENCANTICS-v0.6-ANDROID`.
-
-
-## Versão 0.7 — Cuidados, consequências e jogos elementais
-
-- Cada Draco tem temperamento elemental, alimento favorito, cor, emblema,
-  ritmo de fome e sujeira e minigame preferido. A alegria aumenta mais no
-  jogo preferido. Vozes mudam com o elemento e com a idade.
-- Os cinco minijogos mostram a criatura ativa e usam seus elementos.
-  Reflexos e coleta usam emblemas elementais; os cristais da corrida
-  recebem a cor do Draco, a memória usa os retratos dos seis Dracos e
-  a melodia usa quatro emblemas distintos, com intervalo claro entre
-  notas repetidas. Pontuação máxima de 20 nos cinco jogos.
-- As necessidades caem também enquanto o jogo está fechado, de forma
-  independente para todos os residentes do santuário. Fome e sujeira
-  severas, ou exaustão extrema, começam a prejudicar a saúde depois de
-  duas horas acumuladas em estado crítico. A saúde se recupera com
-  as necessidades supridas e poção. Os valores são balanceamento inicial:
-  um pet saudável não morre de uma ausência de poucas horas; dias de
-  abandono podem causar morte.
-- Avisos de cuidado levam ao cômodo apropriado. A sujeira aparece com
-  manchas e moscas; doença altera o comportamento, aparência e som.
-  Dracos criticamente doentes, famintos ou exaustos não podem jogar.
-  Se faltarem moedas, a ração básica e a poção de emergência são gratuitas.
-- Quando a saúde chega a zero, o Draco morre definitivamente, sem o ovo
-  de legado da despedida natural às 200 horas. O álbum conserva a memória
-  e distingue jornada concluída de perda por negligência. Pode-se cuidar
-  dos sobreviventes ou iniciar uma amizade com um novo ovo.
-- Testes adicionais: `tests/test_neglect.gd` e `tests/test_arcade_all.gd`.
-  Simulam as consequências do tempo real e as 30 combinações de minigame
-  e elemento; verificam pontuação, perigos, memória, notas repetidas,
-  persistência e recuperação. O relógio de crescimento de 200 horas
-  continua separado dos cuidados.
-- Novo arquivo de progresso de protótipo, sem migração de versões anteriores.
-- APK de desenvolvimento: `ENCANTICS-v0.7-ANDROID`.
-
-
-## Versão 0.8 — Vida diária, saúde e vínculo
-
-- Empório com 15 produtos (10 alimentos e 5 itens de cuidado), despensa
-  compartilhada e ícones originais. Cada elemento possui um alimento favorito
-  e outro de que gosta menos, com reação e efeitos específicos.
-- Compra e uso separados: selecionar o produto coloca o objeto no ambiente,
-  arrastar até a boca ou esfregar no Draco consome uma unidade do estoque.
-  Não há cobrança dupla nem desperdício quando a necessidade está suprida.
-  A ração e a poção de emergência continuam gratuitas quando faltam moedas.
-- Ficha individual de saúde com diagnóstico de fraqueza por fome, febre da
-  sujeira, exaustão mágica ou debilidade. Tratamentos específicos ajudam a
-  recuperação; suprir as necessidades continua necessário. Morte por negligência
-  e despedida natural permanecem distintas.
-- Vínculo de amizade individual, fortalecido por cuidados e jogos e reduzido
-  por negligência severa. Não acelera a idade. O álbum conserva o vínculo de
-  cada jornada. Sucessores começam com a própria personalidade.
-- Quatro estilos de decoração (clássico, vagalumes, luar e primavera),
-  adquiridos com moedas virtuais e equipados por Draco, além de variação
-  diurna, vespertina e noturna dos ambientes.
-- Livro com seis conquistas de convivência e recompensas resgatáveis uma vez.
-- Novo save de protótipo, separado da v0.7. Não há migração nesta etapa.
-- Suíte adicional `tests/test_care_system.gd`: preferências de todos os
-  elementos, estoque, recuperação, vínculo, persistência, decoração e
-  interações na interface. O relógio de crescimento continua em 200 horas.
-- Exportação de APK somente manual; testes automatizados e capturas no push.
-  Nenhum APK novo é necessário para desenvolver a estrutura.
-
-
-## Versão 0.9 — Salão de Jogos, Maestria Elemental e Jardim
-
-- Dez minijogos, com cinco novos jogos originais:
-  - **Jardim de Runas**: selecione grupos conectados de pelo menos três símbolos,
-    com reposição por coluna, sequências e geração de uma jogada se necessário.
-  - **Oficina Alquímica**: separe quatro essências em seis frascos; três receitas
-    verificadas, permutação dos frascos, transferência em blocos e frasco selado.
-    Sem relógio. Reiniciar descarta a pontuação da receita atual.
-  - **Mosaico Celeste**: selecione e gire peças, encaixe no tabuleiro 6×6 e limpe
-    nove santuários 2×2, em vez de linhas. Sem relógio.
-  - **Fusão de Cristais**: toque em dois cristais iguais e vizinhos para combinar
-    poderes até a relíquia de nível cinco. Não usa movimentos globais de peças.
-  - **Dança dos Portais**: três portais, anéis em sincronia, janela de acerto
-    perfeito, sequência e três chances.
-- Salão paginado com ilustrações procedurais originais, recorde por elemento,
-  instruções, favoritos e desafio diário rotativo entre os dez jogos. Tela de
-  resultados mostra medalha, novo recorde, moedas, XP e energia; é possível
-  rejogar ou copiar uma legenda compartilhável (sem conta ou ranking online).
-- Atlas de Medalhas: dez estações por cada um dos seis elementos, bronze
-  (5 pontos), prata (12) e ouro (20). Três prêmios por elemento são resgatáveis
-  exatamente uma vez: 3 bronzes, 5 pratas, 10 ouros (ou medalhas superiores).
-  São 60 recordes elementais possíveis, preservados na linhagem; os jogos
-  seguem com pontuação máxima de 20, 2 moedas e 3 XP por ponto.
-- Cada Draco tem também um favorito entre os novos desafios; a alegria é
-  maior nos favoritos. Tempo de partida consome uma pequena quantidade de
-  energia, fome e higiene, inclusive sem pontuação (custo adicional limitado
-  a 75 segundos de jogo). Ao contrário dos pontos, o tempo de ausência não
-  acelera a idade. Jogos em andamento pausam quando o aplicativo perde foco.
-- Jardim de colheitas: três canteiros compartilhados, fruta do vale (12 min
-  de cultivo total), semente do alimento favorito do elemento (35 min) e
-  néctar de cristal (60 min). Compre uma semente com moedas, regue após um
-  terço do tempo e espere amadurecer. Ao colher, dois itens entram
-  na despensa sem nova cobrança. Plantas aguardam a rega sem morrer e
-  amadurecem offline após regadas; estoque cheio preserva a colheita.
-- A idade do Draco permanece 3, 20, 55, 120 e 200 horas de convivência ativa.
-  Nenhuma moeda, medalha ou cultivo acelera estas etapas.
-- Novo arquivo de save do protótipo, sem migração de versões anteriores.
-  Os tempos de cultivo, custos e medalhas ainda são parâmetros iniciais.
-- Testes novos: `tests/test_expanded_arcade.gd` e `tests/test_garden.gd`,
-  com as 30 combinações novas, receitas solucionáveis, controles, limites,
-  persistência, geração sem impasse, medalhas e ciclo de cultivo.
-- APK continua exclusivamente manual; o push executa somente validação
-  e capturas visuais. Teste em aparelho real será uma etapa posterior.
-
-### Referências de design (pesquisa, sem reutilizar código, arte ou telas)
-
-O Encantics utiliza convenções do gênero e padrões de jogabilidade de
-quebra-cabeças casuais, mas mantém personagens, nomes, tabuleiros,
-ilustrações, regras específicas e interface próprios.
-
-- [Pou (Zakeh)](https://play.google.com/store/apps/details?id=me.pou.app):
-  rotinas de cuidado, personalização e sala de jogos.
-- [My Talking Tom 2 (Outfit7)](https://play.google.com/store/apps/details?id=com.outfit7.mytalkingtom2):
-  reações expressivas, brinquedos e variedade de atividades.
-- [Original Tamagotchi (Bandai)](https://www.bandai.com/original-tamagotchi-white-with-black):
-  responsabilidade, saúde, evolução e consequências dos cuidados.
-- [Block Blast (HungryStudio)](https://play.google.com/store/apps/details?id=com.block.juggle):
-  clareza de posicionamento e satisfação ao limpar espaços; Mosaico Celeste
-  usa santuários 2×2.
-- [Royal Match (Dream Games)](https://play.google.com/store/apps/details?id=com.dreamgames.royalmatch):
-  feedback de combinações; Jardim de Runas usa grupos conectados por toque.
-- [Water Sort Puzzle](https://play.google.com/store/apps/details?id=com.gma.water.sort.puzzle):
-  lógica de classificação; Oficina Alquímica tem frascos selados e meta.
-- [2048](https://play.google.com/store/apps/details?id=com.gabrielecirulli.app2048):
-  progressão por combinações; Fusão de Cristais combina pares adjacentes
-  individualmente em vez de deslizar o tabuleiro.
-
-
-## Versão 0.10 — Eco Encantado
-
-Na sala de jogos (ou no salão), toque em **Eco da voz**. Ative os sons
-se estiverem desativados, toque em **Gravar minha voz**, permita o acesso
-ao microfone quando necessário, e fale por até seis segundos. O Draco
-repete a fala modificada, com pose expressiva e visualizador de áudio.
-É possível ouvir novamente, trocar de voz ou apagar a gravação.
-
-- Voz do Draco: seis perfis elementais e variação de tom pelas cinco idades.
-- Fadinha: voz aguda e cintilante; Robozinho: modulação eletrônica.
-- DSP local: remoção de DC, filtragem, resampling com vibrato, modulação,
-  eco curto e fades de entrada/saída, com limite de amplitude e de duração.
-- O microfone é aberto somente após a ação explícita de gravação.
-  Não há retorno direto de microfone nos alto-falantes. A permissão Android
-  não inicia captura automaticamente; após concedê-la, toque novamente.
-- A gravação e o efeito permanecem exclusivamente em memória durante a
-  brincadeira. Ao cancelar, apagar, sair da tela ou perder foco, o áudio é
-  descartado e o microfone encerrado. O save armazena apenas progresso de
-  jogo, nunca voz. Não há transcrição, serviço de IA, upload ou internet.
-- Uma gravação válida melhora um pouco alegria e vínculo, com intervalo
-  mínimo de 25 segundos; ouvir novamente não concede moedas, XP ou bônus.
-  O crescimento continua baseado no tempo de convivência.
-- Android: `permissions/record_audio=true` no preset; `permissions/internet`
-  continua desativada nesta versão. O projeto usa a API de captura direta
-  de áudio do Godot 4.8 (`AudioServer.set_input_device_active`).
-- iOS: categoria de áudio **Play and Record** configurada no projeto.
-  Ao criar o preset iOS no macOS, preencher
-  `privacy/microphone_usage_description` com "O Encantics usa o microfone
-  somente para repetir sua fala com a voz engraçada do Draco, sem salvá-la
-  nem enviá-la." A assinatura e a captura física exigem validação no iPhone.
-- Teste `tests/test_echo.gd`: sinais PCM sintéticos locais, seis elementos,
-  três efeitos, idade, silêncio, limite de tempo, estado de permissão,
-  descarte, bônus e navegação. O teste automatizado não usa microfone real.
-- A versão mantém o save de protótipo 09 porque não há mudança de esquema.
-  Nenhum APK é gerado automaticamente; exportação manual como antes.
-
-
-## Versão 0.11 — Rede Encantada (etapa 1)
-
-- Preferências → Rede Encantada: diagnóstico da API, indisponibilidade,
-  manutenção e compatibilidade do protocolo, sem login.
-- API Cloudflare Workers em `online/`, sem banco ou uploads. Conexão
-  HTTPS explícita, apenas ao tocar em Testar conexão, sem redirecionamento,
-  com timeout e limite de resposta. Cuidar do Draco e salvar continuam locais.
-- API publicada e validada em HTTPS: [status da Rede Encantada](https://encantics-api.danielmarkpsn.workers.dev/v1/status).
-  A URL base já está definida em `encantics/network/api_base_url`; consulte [online/README.md](online/README.md).
-- Permissão de internet habilitada no Android; nenhuma voz, dado do Draco
-  ou save é enviado. O formato de save 09 permanece inalterado.
-- Testes automatizados de protocolo, transporte local e navegação;
-  não substituem validação TLS na hospedagem e em Android/iOS reais.
-- APK continua manual. Deploy do Worker é uma operação separada.
-
-## Versão 0.12 — Mural do Reino (Rede Encantada, etapa 2)
-
-- **Diário → Eventos** ou Preferências → Rede Encantada → Mural de eventos e notícias.
-- Mural público de notícias, eventos ativos e próximos eventos, com horários UTC do servidor.
-  O primeiro calendário é Festival da Aurora (24/12/2026 até 07/01/2027, fim exclusivo)
-  e Desafio das Estrelas (07/01 até 22/01/2027, fim exclusivo).
-- Presentes locais: 25 moedas de boas-vindas e 40 moedas ao ter recorde de 10 pontos
-  em qualquer minijogo. Os valores e requisitos são fixos no cliente; a API fornece
-  somente o tipo de prêmio. Uma reivindicação por identificador de evento e save.
-- Sem conta, dados de jogador, voz, banco de dados, compras, telemetria própria
-  ou sincronização. O progresso local continua provisório.
-- A última leitura fica apenas em memória; perda da conexão, saída do mural,
-  pausa do app ou validade de cinco minutos bloqueiam novos resgates até atualizar.
-  Não há polling ou execução de conteúdo remoto. O cuidado offline não depende do mural.
-- Save de protótipo v09 recebe o campo opcional `world_claimed`; saves antigos continuam
-  compatíveis. Não é carteira segura, recompensa persistente na nuvem ou anti-cheat.
-- Testes de protocolo, relógio, transporte, resgates, persistência e navegação.
-  APK segue exclusivamente manual.
-
-## Versão 0.13 — Conta Encantada (Rede Encantada, etapa 3)
-
-- Identidade opcional com código aleatório de recuperação (256 bits), sem nome real,
-  e-mail, telefone ou senha escolhida pelo jogador. Se perder o código, não há
-  recuperação alternativa. Copie e guarde em local privado; limpe a área de
-  transferência após guardar.
-- Cadastro, entrada, consulta, saída e exclusão. Sessão de até 30 minutos,
-  apenas em memória, invalidada localmente ao fechar ou colocar o app em segundo
-  plano. Nova entrada substitui a sessão anterior.
-- O serviço guarda somente identificadores aleatórios e resumos criptográficos
-  das credenciais; o piloto comporta até 500 contas. Não se envia progresso,
-  Dracos, moedas, voz ou recordes.
-- Piloto ativo na Cloudflare após criação do banco exclusivo, limite de
-  requisições e desativação dos logs de requisição do Worker. O status público
-  confirma disponibilidade; o modo offline continua independente.
-  Cadastro completo em produção e em aparelho real ainda precisam de validação.
-- Testes locais da API e cliente (incluindo transporte real em loopback).
-  Nenhum APK foi exportado. Veja [online/README.md](online/README.md).
-
-## Versão 0.14 — Cofre Encantado (Rede Encantada, etapa 4)
-
-Estrutura de backup e recuperação preparada, **desativada durante o desenvolvimento**.
-
-- Tela Rede Encantada → Cofre Encantado, com simulação de cópia apenas em memória.
-- Arquivo versionado inclui Dracos ativos, idade, fome, higiene, energia, saúde,
-  vínculo, ovos em incubação, jardim, coleção, itens, moedas virtuais, recordes
-  e memórias de viagens e perdas. O áudio, código de recuperação e token de
-  sessão não integram o backup.
-- Um backup remoto por conta, com limite de 64 KiB e revisão compare-and-swap.
-  Uma gravação concorrente gera conflito e exige nova leitura; não mistura nem
-  duplica os recursos de dois aparelhos.
-- Restauração validada em pasta isolada e troca atômica de perfil só após
-  confirmação, com opção estrutural de voltar ao perfil anterior sem apagar
-  seus arquivos. Ausência e necessidades seguem as regras locais existentes.
-- A migração SQL, API, cliente e testes foram preparados no repositório.
-  A flag do Worker e a constante de liberação do cliente permanecem falsas.
-  Não houve deploy do Worker 0.14, migração na D1 de produção ou upload de
-  progresso real. A Conta Encantada e o mural publicados na v0.13 não mudaram.
-- Antes da liberação real: teste descartável em D1, testes Android/iOS,
-  consentimento de envio e telas de escolha/confirmação de conflito e
-  recuperação, revisão de privacidade, custos e retenção. A economia segue
-  local de protótipo; backups não são prova de recordes ou moedas legítimos.
-
-Consulte [online/README.md](online/README.md) para o protocolo e a migração.
-
-### v0.15 — Arena Encantada (preparação competitiva)
-
-O Salão de Jogos e a Rede Encantada têm uma nova Arena, com três variantes
-competitivas treináveis localmente. Os dez minijogos originais, desafios diários e
-álbum de troféus continuam independentes.
-
-| Estação | Regras do treino/piloto |
-| --- | --- |
-| Caça às Estrelas | 10 alvos, 2 pontos por acerto em até 5 s, partida até 90 s |
-| Pares Encantados | 6 pares ocultos, 24 escolhas, partida até 150 s; pares valem 3 pontos e o último 5 |
-| Jardim de Runas | 10 escolhas de grupos ortogonais de 3+, partida até 180 s; queda e reposição de runas |
-
-O treino é descartado ao sair; não concede moedas, experiência, troféus,
-medalhas nem recordes de nenhum Draco e não faz requisições.
-Os sete outros jogos não integram o piloto.
-
-A classificação futura é opcional e separada do perfil do Draco. O servidor
-gera alvos/tabuleiros, guarda o baralho privado, aceita apenas escolhas
-sequenciais e calcula a pontuação (0–20). Não há endpoint de envio de placar.
-A publicação do melhor resultado concluído exige consentimento ao iniciar
-cada partida. Apenas o top 20 por jogo na temporada piloto, com pseudônimo
-aleatório e pontos, fica público; empates têm posição igual. O servidor limita
-requisições, duração e repetição de jogadas. Isso reduz fraudes de placar,
-mas não prova que o jogador é humano e não elimina bots ou vantagens de rede.
-
-**Não ativo:** o cliente e o Worker bloqueiam a competição; nenhuma migração
-ou publicação da API foi feita nesta fase. A Arena usa somente treino local;
-integração de classificação na interface, ensaios em D1 e celulares reais e
-um piloto isolado precedem eventual liberação. Consulte `online/README.md`.
-
-### v0.16 — Jardim de Amizades (prévia social)
-
-A Rede Encantada agora inclui **Amizades**, um espaço dedicado a encontros
-entre Dracos. A versão atual exibe uma demonstração **100% offline**:
-- monte uma vitrine visual usando as seis espécies originais e quatro cenários;
-- experimente visitas a santuários de exemplo e os gestos Saudar, Carinho e
-  Centelha, com as reações visuais dos Dracos;
-- nenhuma amizade, código, visita ou gesto real é criado durante a prévia;
-  as escolhas são descartadas ao sair ou pausar o aplicativo.
-
-A estrutura do futuro piloto usa contas opcionais e convites aleatórios de
-uso único, válidos por 15 minutos. O convite é revogável e precisa ser
-aceito expressamente por outro guardião com perfil voluntário. Cada conta
-poderá ter até 20 amigos. Não haverá busca pública de jogadores, chat
-aberto, voz, presença em tempo real, nomes digitados, localização ou
-compartilhamento das necessidades/idade/progresso do pet.
-
-A vitrine compartilhável contém somente pseudônimo aleatório, espécie e
-cenário escolhidos deliberadamente. Visitas só consultam vitrines de
-amigos, não o estado real do Draco; não concedem moedas, XP, recordes,
-medalhas ou itens. Gestos fixos têm intervalo de 60 s por remetente e
-amizade; é mantido somente o gesto mais recente de cada direção, sem
-histórico nem notificações. Remover amizade revoga convites pendentes dos
-dois lados; bloquear também impede novos convites entre o par, e
-desbloquear não restaura amizades. Desativar a vitrine elimina as relações,
-convites e gestos, preservando somente bloqueios privados até desbloqueio
-ou exclusão da conta.
-
-**Desativado para produção:** o módulo social, migração e cliente
-existem para testes, mas não foram publicados no Worker. Nenhum progresso
-ou dado social de jogadores foi enviado. O ranking e Cofre continuam
-independentes e bloqueados. Antes do piloto serão necessários fluxo
-real de consentimento/gerenciamento de amigos na interface, avaliação de
-privacidade e segurança, testes do D1 de homologação e Android/iOS.
-Veja `online/README.md`.
-
-### v0.17 — Altar das Runas e Festival das Lanternas
-
-No Jardim de Amizades, a opção **Altar das Runas** abre dois novos treinos
-offline, que não alteram a economia nem o progresso de nenhum pet:
-- **Expedição em dupla:** oito turnos alternados; encontre pelo menos seis
-  runas em conjunto para iluminar o santuário.
-- **Duelo amigável:** quatro enigmas por guardião; mais acertos vencem,
-  podendo haver empate. O parceiro nesta versão é explicitamente simulado.
-- Três enigmas: encontrar o elemento indicado, o único símbolo sem par
-  ou qualquer símbolo que apareça exatamente três vezes. As seis runas
-  utilizam os emblemas originais dos Dracos e nomes dos elementos.
-- **Festival das Lanternas:** meta futura de 100 expedições completas
-  com sucesso. A prévia não apresenta contagem fictícia ou prêmio.
-
-A futura API permite desafios assíncronos apenas entre amigos previamente
-confirmados no Jardim. É necessária aceitação do convidado; cada jogador
-resolve seus próprios turnos. Prazo de 24 horas para aceitar e mais 24 horas
-para jogar. O servidor cria os enigmas, valida o turno, contabiliza pontos,
-evita repetição e permite desistência. Uma expedição bem-sucedida por
-amizade contribui à contagem coletiva da temporada piloto; duelos, treinos,
-derrotas, cancelamentos ou expiração não contribuem. Remover vínculo
-elimina suas partidas e pode reduzir a contagem. Não há recompensas online
-ou exposição de identidades no evento.
-
-**Em preparação:** o cliente e a API permanecem desligados para produção.
-Não se criou base remota, não se enviaram dados dos jogadores nem se ativou
-backup/ranking/amizades. A interface atual é inteiramente de treino local;
-consentimento e lista de desafios reais ainda precisam ser integrados à
-interface depois dos testes de homologação. Consultar `online/README.md`.
-
-
-### v0.18 — Rotina do Draco e cuidados por toque
-
-A casa ganhou o atalho **Cuidados**, e os indicadores de necessidades também
-são tocáveis (Saúde continua levando à ficha clínica). A nova Rotina oferece
-seis ações sem arrastar objetos: fruta, banho, dormir/acordar, carinho, poção
-e cristal. O retrato usa a forma da idade real, o elemento, os acessórios,
-o sono, as emoções e a sujeira do Draco; o cartão exibe uma sugestão própria
-de cada fase de vida e uma reação de carinho por elemento.
-
-- A mesma lógica de cuidado atende os cômodos e a Rotina. Não há duplicação
-  de inventário, moedas, experiência ou bônus exclusivos por tocar no botão.
-  Alimento e poção emergenciais continuam gratuitos se o saldo não paga o
-  item básico. Necessidades cheias não gastam moedas. Magia exige condições
-  para brincar, e carinho mantém o intervalo de quatro segundos.
-- Dormir na Rotina recupera energia ativa na mesma taxa do sono no quarto;
-  o relógio de crescimento conta apenas a convivência em primeiro plano, sem
-  acelerar fases ou mudar os limites de 3/20/55/120/200 horas.
-- O alerta prioriza fome, sujeira e cansaço extremos, seguido da saúde e
-  cuidados cotidianos. O jogo direciona tentativas bloqueadas de minijogo ao
-  cômodo necessário. Quando dormindo e precisando de cuidados, o Draco pode
-  ser acordado diretamente na Rotina.
-- Cada cartão do santuário mostra a necessidade mais urgente do residente,
-  ou seu sono/fase, e a coleção informa quantos precisam de cuidados.
-- Doença e morte por negligência continuam possíveis. A ficha clínica e
-  tratamentos específicos, a despensa, os dez minijogos e os modos de treino
-  continuam preservados.
-
-Sem migração de save, sem alteração de balanceamento dos relógios de vida,
-sem envio de progresso ao servidor e sem ativação de funcionalidades online.
-A v0.18 é uma atualização de código e testes; a geração de APK continua
-manual e não foi solicitada para esta etapa.
-
-
-### v0.19 — O jeito de ser de cada Draco
-
-A casa passou a usar um perfil de personalidade por elemento, que influencia
-a velocidade, aceleração, distância de passeio, cadência de passos,
-intervalo de descanso, brincadeira com bola e um gesto espontâneo próprio:
-
-| Elemento | Movimento | Ritual espontâneo |
-| --- | --- | --- |
-| Fogo | Passos rápidos e firmes | Brasinha que sobe em pequenos saltos |
-| Água | Movimento suave e ondulante | Ondinha e bolhas |
-| Natureza | Caminhada curta e delicada | Folhinhas ao se espreguiçar |
-| Ar | Saltinhos leves e deslocamento longo | Plumas e rajada suave |
-| Luz | Passo cintilante e animado | Estrelinhas douradas |
-| Sombra | Passo calmo e reservado | Lua discreta |
-
-O recinto preferido, a fase da vida e o vínculo modificam frequência e
-duração dos gestos, passeios, chamados de atenção e hesitação adolescente.
-O jogador sempre pode interromper gestos com um toque. A criatura não
-inicia rituais se estiver com fome, muito suja, cansada, doente ou dormindo.
-Ao apresentar um alimento ou sabonete, ela para de passear. A suspensão
-do aplicativo interrompe arrastos, animação e movimento físico; ao voltar,
-o jogo reaplica os cuidados e retoma o estado normalmente.
-
-As reações de comida, banho, cócegas, magia, carinho, doença e sono possuem
-mensagens e movimentos próprios, com efeitos visuais mais contidos.
-A voz sintetizada tem timbre, ritmo, pausas e variação de sílabas por
-elemento e idade; os sons do minijogo musical permanecem como antes.
-As poses existentes do filhote não são mais usadas para substituir a
-silhueta de outras fases. Nas idades sem quadros dedicados, a animação é
-feita por inclinação, cadência, respiração, compressão, efeitos e
-movimento sobre as ilustrações originais; não há rig 3D ou novas artes
-de expressão para todas as fases.
-
-A escolha de ovos, a história de vida, a Rotina e os recados do lar agora
-revelam os traços e hábitos específicos do elemento. Não há moedas,
-experiência, necessidades ou evolução extras por rituais espontâneos.
-Foram testados ciclos representativos de 200 horas por elemento com
-cuidados e partidas regulares, bem como a manutenção da saúde, partida
-do adulto e ovo de outro elemento. Os limites de crescimento, a economia,
-o salvamento local e as regras de negligência não foram alterados.
-A API online permanece no estágio anterior e não foi publicada nesta
-etapa. Nenhum APK foi exportado.
-
-### v0.20 — Equilíbrio, tombinho e personalidade
-
-- Inclinação suave do celular faz o Draco se equilibrar; movimentos alternados
-  repetidos, filtrados pelo acelerômetro e giroscópio, iniciam a reação completa.
-  Uma batida isolada ou inclinação lenta não deve iniciar o tombinho.
-- Sequência animada de desequilíbrio, queda cômica, tontura, recuperação e
-  irritação, com voz e frases de cada elemento. Não causa dano, não dá moedas,
-  XP ou recompensas e não altera as regras de crescimento.
-- Preferências: movimento opt-in, configuração exclusivamente local. Teste
-  completo sem sensor, e gesto de arrastar o Draco alternadamente para os lados.
-  Não é necessário agitar o aparelho com força. Toques normais continuam
-  funcionando; a animação cancela ao suspender o aplicativo ou ao dormir.
-- Novas poses ilustradas de sono, tontura e irritação preservam as seis espécies
-  e as etapas de vida. As estrelas sinalizam tontura sem confundir com doença.
-- Testes automatizados de sinais sintéticos, transições, toque, acessibilidade,
-  economia, interrupção e seleção de poses. Sensibilidade em Android/iOS físico
-  ainda requer validação no dispositivo. Nenhum APK novo é gerado no push.
+O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
+desenvolvimento é manual: Actions → *Encantics - Validação e Android manual* →
+Run workflow → artefato `ENCANTICS-v0.22-ANDROID`.
+
+> A chave do APK de desenvolvimento é temporária e muda entre builds.
+> Antes de distribuir para crianças, gere uma chave de lançamento própria,
+> guarde-a com segurança e exporte um AAB assinado com ela; sem isso,
+> atualizar o jogo pode exigir desinstalar e perder o progresso local.
+
+## Estrutura
+
+- `scripts/pet_state.gd` — regras do Draco, necessidades, crescimento e save.
+- `scripts/main.gd` — telas e navegação (interface desenhada em código).
+- `scripts/art.gd` / `scripts/pet_world.gd` — arte animada e física da casa.
+- `scripts/*_catalog.gd` — itens, jogos, jardim e guia de cuidados.
+- `online/` — API Cloudflare da Rede Encantada (ver `online/README.md`).
+- `tests/` — suítes automatizadas de cada sistema.
+
+## Regras para quem for mexer
+
+- Nada de publicidade, compras ou chat livre: é jogo infantil.
+- No modo criança, nenhuma punição por ausência: sem morte, sem doença ao
+  voltar, sem perder progresso.
+- Save é sagrado: mudança de formato precisa migrar o save antigo e manter a
+  cópia `.bak`. Nunca apagar progresso de uma criança numa atualização.
+- Funcionalidade online nova nasce desligada e atrás da Área dos pais.
+- Rode a suíte inteira antes de publicar e confira no aparelho real: teste
+  automatizado não prova sensação de toque.
