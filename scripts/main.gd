@@ -338,6 +338,8 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
+	if is_instance_valid(portal_overlay):
+		portal_overlay.queue_redraw()
 	if app_active and show_loss(): return
 	tick_growth(delta)
 	update_motion(delta)
@@ -1086,9 +1088,48 @@ func draw_house() -> void:
 		var x:=23+87*i
 		var fore:=BG if room==i else CREAM
 		var lift:=5 if room==i else 0
-		button(Rect2(x,805-lift,84,67+lift),"",func(): room=i; status=""; redraw(); ping(),TEAL if room==i else PANEL,fore,14,13)
+		button(Rect2(x,805-lift,84,67+lift),"",func(): change_room(i),TEAL if room==i else PANEL,fore,14,13)
 		menu_icon(Rect2(x+22,808-lift,40,40),ROOM_GLYPHS[i],room!=i)
 		label(Rect2(x+2,846-lift,80,22),ROOM_NAMES[i],15 if pet.child_mode else 13,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+
+var portal_overlay: Control = null
+var portal_busy := false
+
+func change_room(next_room: int) -> void:
+	if next_room == room or portal_busy:
+		return
+	status = ""
+	ping()
+	if DisplayServer.get_name() == "headless":
+		room = next_room
+		redraw()
+		return
+	portal_busy = true
+	if is_instance_valid(portal_overlay):
+		portal_overlay.queue_free()
+	var overlay = EnchantedTheme.new()
+	overlay.mode = "portal"
+	overlay.portal_icon = ROOM_GLYPHS[next_room]
+	overlay.portal_name = ROOM_NAMES[next_room]
+	overlay.position = Vector2.ZERO
+	overlay.size = Vector2(480, 900)
+	overlay.z_index = 90
+	add_child(overlay)
+	portal_overlay = overlay
+	var tw := create_tween()
+	tw.tween_property(overlay, "portal_progress", 1.0, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		room = next_room
+		redraw()
+		if is_instance_valid(overlay):
+			move_child(overlay, get_child_count() - 1)
+			overlay.queue_redraw())
+	tw.tween_interval(0.16)
+	tw.tween_property(overlay, "portal_progress", 0.0, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		portal_busy = false
+		if is_instance_valid(overlay):
+			overlay.queue_free())
 
 func local_day_phase() -> String:
 	var h:int=Time.get_time_dict_from_system().hour
@@ -1414,13 +1455,14 @@ func choose_object(kind: String) -> void:
 		return
 	stock_selected=""
 	art.stock_key=""
-	art.world.select_prop(kind)
+	# Tapping performs the action animated; dragging by hand also works.
+	art.world.start_care(kind)
 	match kind:
-		"soap": feedback("Esfregue o sabonete no corpo do Draco.",false)
+		"soap": feedback("Hora do banho! Espuma pra todo lado.",false)
 		"ball": feedback("Arraste a bola e solte para arremessar.",false)
-		"feather": feedback("Passe a pluma para fazer cócegas!",false)
-		"magic": feedback("Arraste o cristal até seu Draco.",false)
-		_: feedback("Arraste o item até a boca do Draco.",false)
+		"feather": feedback("Cócegas!",false)
+		"magic": feedback("O cristal desperta a magia.",false)
+		_: feedback("Nhac! Comendo com vontade.",false)
 
 func on_exertion(distance: float) -> void:
 	if not pet.born or pet.sleeping: return
@@ -2192,7 +2234,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Modo criança, cópia de segurança e rede",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir área dos pais  ›",func(): open_parents_gate("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.24")
+	footer("Encantics • Versão 0.26")
 
 func load_child_mode_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -2276,7 +2318,7 @@ func draw_parents()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional, só com um adulto",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar para casa",func(): screen="house" if pet.born else "settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.24")
+	footer("Encantics • Versão 0.26")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]

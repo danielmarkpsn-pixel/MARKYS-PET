@@ -153,9 +153,64 @@ func _draw() -> void:
 	if size.x < 2.0 or size.y < 2.0:
 		return
 	match mode:
+		"portal":
+			draw_portal()
 		"backdrop":
 			draw_backdrop()
 		"frame":
 			draw_frame_art()
 		_:
 			draw_panel_art()
+
+# --- Room portal transition -------------------------------------------------
+# Two realm doors with a gold arch close over the scene, the room emblem
+# shines in the middle, then the doors part onto the new room.
+var portal_progress := 0.0 # 0 open, 1 closed
+var portal_icon := "bed"
+var portal_name := ""
+const MENU_ICONS := preload("res://assets/menu_icons.webp")
+const PORTAL_INDEX := {"bed":0,"food":1,"bath":2,"garden":3,"game":4}
+const PORTAL_FONT := preload("res://fonts/Fraunces_700Bold.ttf")
+
+func draw_portal() -> void:
+	var u := clampf(portal_progress, 0.0, 1.0)
+	if u <= 0.001:
+		return
+	var w := size.x
+	var h := size.y
+	var door_w := (w / 2.0 + 30.0) * u
+	for side in [-1.0, 1.0]:
+		var x0 := 0.0 if side < 0.0 else w - door_w
+		# Deep twilight door with vertical gradient bands.
+		var steps := 28
+		for i in range(steps):
+			var y0 := h * float(i) / steps
+			var col := Color("#2e2350").lerp(Color("#17102b"), float(i) / steps)
+			draw_rect(Rect2(x0, y0, door_w, h / steps + 1.0), col)
+		# Dragon scales on the door.
+		var rows := int(h / 46.0)
+		var cols := int(door_w / 40.0) + 1
+		for r in range(rows):
+			for c in range(cols):
+				var cx := x0 + 20.0 + c * 40.0 + (20.0 if r % 2 else 0.0)
+				if cx > x0 + door_w - 6.0:
+					continue
+				draw_arc(Vector2(cx, 30.0 + r * 46.0), 19.0, 0.15 * PI, 0.85 * PI, 14, Color(1, 1, 1, 0.07), 2.0, true)
+		# Gold arch edge where the doors meet.
+		var edge_x := door_w if side < 0.0 else w - door_w
+		draw_line(Vector2(edge_x, 0), Vector2(edge_x, h), GOLD_DARK, 7.0, true)
+		draw_line(Vector2(edge_x, 0), Vector2(edge_x, h), GOLD, 3.0, true)
+		for i in range(9):
+			var gy := h * (float(i) + 0.5) / 9.0
+			gem(Vector2(edge_x, gy), 7.0, Color("#8fe3c0") if i % 2 else Color("#c9a8ff"))
+	if u > 0.55:
+		var a := clampf((u - 0.55) / 0.35, 0.0, 1.0)
+		var center := Vector2(w / 2.0, h * 0.44)
+		draw_circle(center, 86.0, Color(0.09, 0.06, 0.20, 0.72 * a))
+		draw_arc(center, 86.0, 0, TAU, 48, Color(GOLD, a), 3.0, true)
+		draw_arc(center, 76.0, 0, TAU, 48, Color(GOLD_DARK, a), 2.0, true)
+		var idx: int = int(PORTAL_INDEX.get(portal_icon, 0))
+		var region := Rect2(Vector2(idx % 4, idx / 4) * 256.0, Vector2(256, 256))
+		draw_texture_rect_region(MENU_ICONS, Rect2(center - Vector2(58, 58), Vector2(116, 116)), region, Color(1, 1, 1, a))
+		if portal_name != "":
+			draw_string(PORTAL_FONT, Vector2(0, h * 0.44 + 138.0), portal_name, HORIZONTAL_ALIGNMENT_CENTER, w, 34, Color("#fff3d6", a))

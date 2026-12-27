@@ -22,6 +22,9 @@ var stock_key:=""
 var room_decor:="classic"
 var day_phase:="day"
 const StockIcon=preload("res://scripts/supply_icon.gd")
+const ITEMS_ATLAS := preload("res://assets/items.webp")
+const ITEM_INDEX := {"ball":0,"fruit":1,"banquet":1,"soap":2,"potion":3,"feather":4,"magic":5}
+const FRUIT_BITES := preload("res://assets/fruit_bites.webp")
 const Supplies=preload("res://scripts/care_catalog.gd")
 var atlas: Texture2D
 var pet_atlas: Texture2D
@@ -444,7 +447,9 @@ func _draw() -> void:
 		var region:=Rect2(Vector2(cell%3, floori(float(cell)/3))*tile+Vector2.ONE*2,tile-Vector2.ONE*4)
 		draw_texture_rect_region(atlas,Rect2(0,0,440,400),region)
 		# Gentle interactive mood lighting overlays the original illustration.
-		if sleeping and room==0: draw_rect(Rect2(0,0,440,400),Color("#26365755"))
+		if sleeping and room==0:
+			var rest_u:float=world.rest_progress if is_instance_valid(world) else 1.0
+			draw_rect(Rect2(0,0,440,400),Color(0.10,0.13,0.30,0.16+0.30*rest_u))
 	else:
 		scene_background()
 	if mode=="pet":
@@ -512,6 +517,8 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO,0,sc)
 	if mode=="pet" and is_instance_valid(world):
 		draw_prop(sc)
+		draw_care_effects(sc)
+		if sleeping and world.resting: draw_sleep_ritual(sc)
 	if mode=="pet" and is_instance_valid(world) and world.gesture_kind!="":
 		elemental_trace(world.visual_feet()-Vector2(0,83*growth_scale()),world.gesture_progress(),.75)
 	if mode == "pet" and reaction_until > t:
@@ -531,6 +538,16 @@ func performance_pose()->Dictionary:
 		return world.balance.pose(species,stage)
 	if sleeping and (not is_instance_valid(world) or world.resting):
 		return {"bob":0.0,"tilt":0.0,"scale":Vector2(1.0,1.0+breath*.65)}
+	if is_instance_valid(world) and world.care_kind in ["fruit","banquet","potion"]:
+		var u:float=world.care_progress()
+		if u>=.32:
+			var bite_phase:=fposmod((u-.32)/.68*3.0,1.0)
+			var lunge:=sin(bite_phase*PI)
+			var chew:=sin(bite_phase*TAU*2.0)
+			return {"bob":3.0*lunge+1.6*chew,"tilt":world.visual_facing*(.055*lunge+.02*chew),"scale":Vector2(1.0+.018*chew,1.0-.022*absf(chew))}
+	if is_instance_valid(world) and world.care_kind=="soap":
+		var u2:float=world.care_progress()
+		return {"bob":sin(u2*TAU*5.0)*2.4,"tilt":sin(u2*TAU*2.6)*.045,"scale":Vector2(1.0,1.0+breath*.5)}
 	if is_instance_valid(world) and world.movement_state()=="walk":
 		var gait_pose:=Personality.gait_pose(species,stage,world.gait)
 		# The illustrated paws do the walking. A small body follow-through
@@ -777,13 +794,139 @@ func draw_cosmetic(w:float,h:float) -> void:
 					poly([p+Vector2(0,-r*2),p+Vector2(r,-r*.3),p+Vector2(r*.7,r),p+Vector2(-r*.7,r),p+Vector2(-r,-r*.3)],col)
 					star(p,r*.6,Color("#fff4bb"),4)
 
+func draw_sleep_ritual(sc: Vector2) -> void:
+	# The extra: lights low, fireflies, floating Zzz and a dream bubble
+	# showing what the draco dreams about (its element, the ball, a star).
+	var u:float=world.rest_progress
+	if u<=0.02: return
+	draw_set_transform(Vector2.ZERO,0,sc)
+	for i in range(16):
+		var p:=Vector2(24+(i*83)%392+sin(t*.7+i*1.7)*10,36+(i*53)%300+cos(t*.5+i)*9)
+		var a:=(.25+.35*pow((sin(t*1.3+i*2.1)+1.0)/2.0,2))*u
+		draw_circle(p,8,Color(1,.84,.38,a*.35))
+		star(p,2.6,Color(1,.90,.50,a),4)
+	var feet:Vector2=world.visual_feet()
+	for i in range(3):
+		var phase:=fposmod(t*.28+i/3.0,1.0)
+		var zp:=feet+Vector2(38+phase*34,-118-phase*64+sin(t*1.6+i)*4)
+		var zsize:=15.0+phase*17.0
+		draw_string(BOLD,zp,"Z",HORIZONTAL_ALIGNMENT_CENTER,-1,int(zsize),Color(.86,.88,1,(1.0-phase)*.9*u))
+	# Dream bubble cycles every 9 seconds.
+	var cycle:=fposmod(t,9.0)
+	if cycle<6.5:
+		var fade:=clampf(minf(cycle,6.5-cycle)/.8,0,1)*u
+		var bp:=feet+Vector2(96,-168+sin(t*.9)*5)
+		for j in range(3):
+			draw_circle(feet+Vector2(52+j*17,-118-j*17),5.0+j*3.0,Color(1,1,1,.28*fade))
+		oval(bp,Vector2(47,40),Color(1,1,1,.20*fade),Color(1,1,1,.45*fade),2)
+		var dream:=int(t/9.0)%3
+		if dream==0:
+			var idx:=0
+			draw_texture_rect_region(ITEMS_ATLAS,Rect2(bp-Vector2(27,27),Vector2(54,54)),Rect2(Vector2(idx%3,idx/3)*256.0,Vector2(256,256)),Color(1,1,1,fade))
+		elif dream==1:
+			star(bp,26,Color(1,.86,.42,fade),5)
+		else:
+			oval(bp+Vector2(-8,0),Vector2(20,24),Color(DATA.SPECIES[species].color,fade))
+			oval(bp+Vector2(10,-6),Vector2(12,15),Color(DATA.SPECIES[species].light,fade))
+	draw_set_transform(Vector2.ZERO,0,sc)
+
+func paint_fruit(side: float) -> void:
+	# Real bites: the fruit loses a chunk at each bite, it does not just shrink.
+	var stage:=0
+	if is_instance_valid(world) and world.care_kind in ["fruit","banquet"]:
+		var u:float=world.care_progress()
+		if u>=.32:
+			stage=clampi(1+int((u-.32)/.68*3.0),1,3)
+	var region:=Rect2(Vector2(stage*256,0),Vector2(256,256))
+	var shrink:=1.0-0.13*float(stage)
+	var w:=side*shrink
+	draw_texture_rect_region(FRUIT_BITES,Rect2(Vector2(-w,-w)/2.0,Vector2(w,w)),region)
+
+func care_item_scale() -> float:
+	# The food shrinks bite by bite while the care animation runs.
+	if not is_instance_valid(world) or world.care_kind not in ["fruit","banquet","potion"]:
+		return 1.0
+	var u:float=world.care_progress()
+	if u<.32:
+		return 1.0
+	var bites:=clampf((u-.32)/.68,0,1)
+	return maxf(.18,1.0-bites*.82)
+
+func draw_care_effects(sc: Vector2) -> void:
+	if not is_instance_valid(world) or world.care_kind=="":
+		return
+	var u:float=world.care_progress()
+	var foot:Vector2=world.visual_feet()
+	draw_set_transform(Vector2.ZERO,0,sc)
+	match world.care_kind:
+		"soap":
+			# Foam grows over the body, then sparkles say clean.
+			var foam:=clampf(u*1.6,0,1)
+			for i in range(26):
+				var a:=i*2.39996
+				var r:=sqrt(float(i)/26.0)
+				var p:=foot+Vector2(cos(a)*62.0*r,-52.0-sin(a)*58.0*r)+Vector2(sin(t*3.0+i)*3.0,cos(t*2.4+i)*3.0)
+				var rad:=(5.0+float(i%5)*2.2)*foam
+				draw_circle(p,rad,Color(1,1,1,.55))
+				draw_arc(p,rad,0,TAU,18,Color(.75,.92,1,.8),1.6,true)
+				draw_circle(p+Vector2(-rad*.35,-rad*.35),rad*.28,Color(1,1,1,.9))
+			if u>.8:
+				for i in range(10):
+					var p:=foot+Vector2(-70+float(i)*15.0,-130.0+sin(t*4.0+i)*8.0)
+					star(p,5.0,Color(1,.92,.55,(u-.8)*5.0),4)
+		"fruit","banquet","potion":
+			if u>.32:
+				var mouth:Vector2=world.mouth_pos()
+				# Open mouth with tongue and teeth, opening at each bite and
+				# chewing between them; cheeks puff while chewing.
+				var bite_phase:=fposmod((u-.32)/.68*3.0,1.0)
+				var chew:=sin(bite_phase*TAU*2.0)
+				var open_amt:=clampf(sin(bite_phase*PI)*1.4,0.15,1.0)
+				var mw:=9.0+4.5*open_amt
+				var mh:=3.5+7.0*open_amt+1.2*chew
+				oval(mouth+Vector2(world.visual_facing*6.0,4.0),Vector2(mw,mh),Color(.32,.08,.14,.96))
+				oval(mouth+Vector2(world.visual_facing*6.0,4.0+mh*.38),Vector2(mw*.62,mh*.42),Color(.96,.45,.58,.95))
+				for tx in range(3):
+					var tooth_x:float=mouth.x+world.visual_facing*6.0-mw*.55+float(tx)*mw*.55
+					poly([Vector2(tooth_x,mouth.y+4.0-mh*.82),Vector2(tooth_x+mw*.34,mouth.y+4.0-mh*.82),Vector2(tooth_x+mw*.17,mouth.y+4.0-mh*.30)],Color.WHITE)
+				var puff:=3.0+2.4*absf(chew)
+				oval(mouth+Vector2(-30.0,8.0),Vector2(puff+4.0,puff),Color(1,.62,.62,.35))
+				oval(mouth+Vector2(34.0,8.0),Vector2(puff+4.0,puff),Color(1,.62,.62,.35))
+				for i in range(7):
+					var phase:=fposmod(u*3.0+i/7.0,1.0)
+					var p:=mouth+Vector2(sin(i*2.7)*22.0*phase,phase*38.0)
+					draw_circle(p,2.6*(1.0-phase)+.8,Color(.98,.62,.30,.9*(1.0-phase)))
+				for i in range(3):
+					var phase:=fposmod(t*.8+i/3.0,1.0)
+					var p:=foot+Vector2(44.0+phase*16.0,-118.0-phase*42.0)
+					star(p,5.0+phase*3.0,Color(1,.55,.65,(1.0-phase)*.9),4)
+		"magic":
+			var top:=foot+Vector2(0,-150.0)
+			for i in range(14):
+				var a:=t*2.2+i*TAU/14.0
+				var p:=top+Vector2(cos(a)*(34.0+16.0*sin(t*3.0+i)),sin(a)*20.0)
+				star(p,4.5,Color(.62,.95,1,.85),4)
+	draw_set_transform(Vector2.ZERO,0,sc)
+
+func paint_item(kind: String, side: float, squash := 0.0) -> void:
+	var i:int=int(ITEM_INDEX.get(kind,0))
+	var region:=Rect2(Vector2(i%3,i/3)*256.0,Vector2(256,256))
+	var w:=side*(1.0+.22*squash)
+	var h:=side*(1.0-.26*squash)
+	draw_texture_rect_region(ITEMS_ATLAS,Rect2(Vector2(-w,-h)/2.0+Vector2(0,side*.13*squash),Vector2(w,h)),region)
+
 func draw_prop(sc: Vector2) -> void:
 	if world.prop_kind=="": return
 	var p:Vector2=world.prop.position
 	var dragging:bool=world.drag=="prop"
 	var kind:String=world.prop_kind
 	var alt:=maxf(0,WorldScript.FLOOR_Y-p.y)
-	oval(Vector2(p.x,WorldScript.FLOOR_Y),Vector2(17*maxf(.3,1-alt/220),5),Color(.1,.14,.13,.19))
+	if kind=="ball":
+		for j in range(world.ball_trail.size()):
+			var tp:Vector2=world.ball_trail[j]
+			var fade:=1.0-float(j)/maxf(1.0,float(world.ball_trail.size()))
+			star(tp,3.0+5.0*fade,Color(1,.88,.48,.55*fade),4)
+	oval(Vector2(p.x,WorldScript.FLOOR_Y),Vector2(19*maxf(.3,1-alt/220),5),Color(.1,.14,.13,.19))
 	if world.prop.freeze and not dragging:
 		draw_arc(p,24+sin(t*3)*2,0,TAU,32,Color("#ffebbbbd"),2.2,true)
 	draw_set_transform(p*sc,world.prop.rotation,sc)
@@ -791,39 +934,19 @@ func draw_prop(sc: Vector2) -> void:
 		"stock_food","stock_treatment","stock_wash":
 			StockIcon.paint(self,Vector2.ZERO,22,Supplies.item(stock_key))
 		"ball":
-			oval(Vector2.ZERO,Vector2(18,18),Color("#b7884c"),Color("#fff0ce"),2)
-			oval(Vector2(-1,-1),Vector2(16,16),Color(DATA.SPECIES[species].color))
-			draw_arc(Vector2.ZERO,13,-PI/2,PI/2,32,Color("#855b4b"),3,true)
-			draw_arc(Vector2.ZERO,13,PI/2,PI*1.5,32,Color("#fff4c2"),2,true)
-			line(Vector2(-16,0),Vector2(16,0),Color("#9b6746"),2)
-			oval(Vector2(-7,-9),Vector2(5,4),Color("#fff4d2"))
-		"fruit","banquet":
-			var r:=1.25 if kind=="banquet" else 1.0
-			var food_col:=Color(DATA.PROFILES[species].food_color) if kind=="banquet" else Color("#e4774b")
-			oval(Vector2(-6,1)*r,Vector2(13,15)*r,food_col.darkened(.25),food_col.darkened(.45),1.4)
-			oval(Vector2(6,1)*r,Vector2(13,15)*r,food_col,food_col.darkened(.35),1.4)
-			oval(Vector2(-8,-6)*r,Vector2(5,5)*r,Color("#ffc897"))
-			line(Vector2(0,-11)*r,Vector2(1,-20)*r,Color("#775038"),3)
-			oval(Vector2(8,-17)*r,Vector2(8,4)*r,Color("#77bd79"))
+			paint_item("ball",46.0,world.ball_squash)
+		"fruit":
+			paint_fruit(48.0)
+		"banquet":
+			paint_fruit(60.0)
 		"soap":
-			rounded(Rect2(-20,-11,40,22),Color("#abd9e9"),Color("#447f92"),7,2)
-			rounded(Rect2(-17,-10,34,13),Color("#dcfbff"),Color.TRANSPARENT,6)
-			star(Vector2.ZERO,7,Color("#6baec6"))
+			paint_item("soap",48.0)
 		"potion":
-			oval(Vector2(0,3),Vector2(14,16),Color("#9fe5b0"),Color("#336f59"),2)
-			rounded(Rect2(-5,-19,10,11),Color("#cb9e6b"),Color("#7f694e"),3)
-			oval(Vector2(-6,-1),Vector2(4,6),Color.WHITE)
-			line(Vector2(-7,6),Vector2(7,6),Color("#edffe5"),2)
+			paint_item("potion",46.0*care_item_scale())
 		"feather":
-			oval(Vector2(0,-6),Vector2(9,23),Color("#e8c5f6"),Color("#fff0dd"),2)
-			line(Vector2(-12,22),Vector2(4,-25),Color("#d19cd8"),2)
-			for i in range(5):
-				var y:float=-16+i*7
-				line(Vector2(0,y),Vector2(-8,y-5),Color("#fff1fc"),1.5)
+			paint_item("feather",52.0)
 		"magic":
-			poly([Vector2(0,-23),Vector2(15,-5),Vector2(10,19),Vector2(0,25),Vector2(-11,14),Vector2(-15,-4)],Color("#71cfe1"),Color("#f2f8ff"),2.5)
-			poly([Vector2(0,-23),Vector2(0,24),Vector2(-15,-4)],Color("#aedfee"))
-			star(Vector2(4,-5),8,Color.WHITE)
+			paint_item("magic",52.0)
 	draw_set_transform(Vector2.ZERO,0,sc)
 	if dragging:
 		star(p+Vector2(21,-18),5,GOLD)
