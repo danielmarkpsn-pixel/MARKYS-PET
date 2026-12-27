@@ -92,7 +92,9 @@ func run()->void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_echo_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	root.add_child(ui)
+	ui.parent_unlocked=true
 	await process_frame
 	ui.pet.start(2,"Broto",ui.now())
 	ui.room=4
@@ -134,5 +136,6 @@ func run()->void:
 	root.remove_child(ui);ui.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
 	print("ECHO TESTS: %d failures" % failures)
 	quit(1 if failures else 0)

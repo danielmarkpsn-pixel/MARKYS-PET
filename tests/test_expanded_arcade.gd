@@ -35,12 +35,13 @@ func run()->void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_expanded_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
 	await process_frame
 	for spec in range(6):
 		ui.pet.start(spec,Pet.SPECIES[spec].name,ui.now())
-		ui.pet.growth_seconds=Pet.GROWTH_THRESHOLDS[spec%5]
+		ui.pet.growth_seconds=ui.pet.thresholds()[spec%5]
 		ui.open_arcade()
 		ui.choose_arcade_page(0)
 		check(ui.arcade_page==0 and Games.ORDER.size()==10,"element %d has ten stations with classic page" % spec)
@@ -189,5 +190,6 @@ func run()->void:
 	root.remove_child(ui);ui.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
 	print("EXPANDED ARCADE TESTS: %d failures" % failures)
 	quit(1 if failures else 0)

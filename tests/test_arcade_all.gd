@@ -16,13 +16,14 @@ func run()->void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_arcade_all_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
 	await process_frame
 	var portraits:Dictionary={}
 	for spec in range(6):
 		ui.pet.start(spec,DATA.SPECIES[spec].name,ui.now())
-		ui.pet.growth_seconds=DATA.GROWTH_THRESHOLDS[spec%5]
+		ui.pet.growth_seconds=ui.pet.thresholds()[spec%5]
 		healthy(ui)
 		ui.start_game("stars")
 		check(ui.game_symbols.size()==9 and ui.game_symbols[ui.game_target].visible and ui.game_symbols[ui.game_target].species==spec,"element %d reflex board has its own emblem" % spec)
@@ -118,5 +119,6 @@ func run()->void:
 	root.remove_child(ui);ui.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
 	print("ALL ARCADE TESTS: %d failures" % failures)
 	quit(1 if failures else 0)

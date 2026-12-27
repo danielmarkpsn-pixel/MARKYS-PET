@@ -47,6 +47,7 @@ func run()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(POINTER))
 	var at:=Time.get_unix_time_from_system()
 	var pet=Pet.new()
+	pet.child_mode=false
 	pet.save_path=PATH
 	check(Archive.pack(pet)=="","no empty archive")
 	var egg={"species":2,"elapsed":93.5,"legacy":false}
@@ -75,6 +76,7 @@ func run()->void:
 	check(not stage.is_empty() and stage.path!=PATH,"restore prepared in independent profile")
 	if not stage.is_empty():
 		var loaded=Pet.new()
+		loaded.child_mode=false
 		loaded.save_path=stage.path
 		check(loaded.load_save(at) and loaded.collection.size()==2 and loaded.growth_seconds==72000 and loaded.coins==pet.coins,"staged profile loads actual Draco state")
 		var staged_egg=JSON.parse_string(FileAccess.get_file_as_string(stage.path+".egg"))
@@ -90,7 +92,7 @@ func run()->void:
 	var inherited={"species":int(pet.pending_legacy.species),"elapsed":30,"legacy":true}
 	var heritage:=Archive.parse_archive(Archive.pack(pet,inherited))
 	check(not heritage.is_empty() and heritage.pet.legacy.size()==1 and heritage.pet.pending_legacy.paused_egg.elapsed==93.5,"legacy, pending heir and paused egg retained")
-	var loss=Pet.new(); loss.start(2,"Perda",at)
+	var loss=Pet.new(); loss.child_mode=false; loss.start(2,"Perda",at)
 	loss.needs[0]=0; loss.needs[1]=0; loss.needs[2]=0; loss.needs[4]=1; loss.critical_hours=3
 	loss.advance(at+3600)
 	var lost:=Archive.parse_archive(Archive.pack(loss))
@@ -199,6 +201,7 @@ func run()->void:
 	var app=Scene.instantiate()
 	app.pet.save_path=PATH
 	root.add_child(app)
+	app.pet.child_mode=false
 	app.pet.start(0,"Teste Cofre",app.now())
 	app.open_cloud()
 	check(app.screen=="cloud" and app.cloud.operation=="","cloud screen makes no request")

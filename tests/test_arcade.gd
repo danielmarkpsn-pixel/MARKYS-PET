@@ -14,6 +14,7 @@ func run()->void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_arcade_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	root.add_child(ui)
 	await process_frame
 	ui.pet.start(0,"Brasa",ui.now())
@@ -110,6 +111,7 @@ func run()->void:
 	saved.save_path=ui.pet.save_path
 	check(saved.load_save(ui.now()) and saved.games_played==4 and saved.records.get("runner",0)==2,"records and games count survive restart")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	root.remove_child(ui)
 	ui.queue_free()
 	await process_frame
