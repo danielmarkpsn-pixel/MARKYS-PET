@@ -50,6 +50,8 @@ const WALK_ATLAS_PATH := "res://assets/walk.webp"
 const SLEEP_ATLAS_PATH := "res://assets/sleep.webp"
 static var walk_atlas: Texture2D
 static var walk_regions: Array[Rect2]=[]
+static var cycle_atlas: Array = []
+static var cycle_regions: Array = []
 static var sleep_atlas: Texture2D
 static var sleep_regions: Array[Rect2]=[]
 static var emotion_atlas: Texture2D
@@ -104,6 +106,13 @@ func _ready() -> void:
 	if ResourceLoader.exists(WALK_ATLAS_PATH) and walk_atlas==null:
 		walk_atlas=load(WALK_ATLAS_PATH)
 		walk_regions=split_atlas(walk_atlas,3,4)
+	if cycle_atlas.is_empty():
+		# Real 6-frame walk cycles, one atlas per species as they are approved.
+		for path in ["res://assets/walk_cycle_flamy.webp"]:
+			if ResourceLoader.exists(path):
+				var tex:Texture2D=load(path)
+				cycle_atlas.append(tex)
+				cycle_regions.append(split_atlas(tex,12,1))
 	if ResourceLoader.exists(SLEEP_ATLAS_PATH) and sleep_atlas==null:
 		sleep_atlas=load(SLEEP_ATLAS_PATH)
 		sleep_regions=split_atlas(sleep_atlas,3,2)
@@ -413,7 +422,13 @@ func _draw() -> void:
 			for i in range(5):
 				oval(Vector2(feet.x,shadow_y),Vector2((60-i*8)*shadow_alpha,13-i*1.5),Color(.04,.10,.13,.073*shadow_alpha))
 			scale_factor*=world.visual_scale()
-			direction=world.facing
+			direction=signf(world.facing_blend)*(0.72+0.28*absf(world.facing_blend))
+			spin+=clampf(world.accel_x/9000.0,-0.06,0.06)
+			if world.land_pulse>0.0 and not world.is_airborne():
+				squash=Vector2(squash.x*(1.0+0.13*world.land_pulse),squash.y*(1.0-0.16*world.land_pulse))
+			elif world.is_airborne():
+				var stretch:=clampf(absf(world.actor.velocity.y)/2600.0,0.0,0.14)
+				squash=Vector2(squash.x*(1.0-stretch*0.6),squash.y*(1.0+stretch))
 			if world.is_airborne():
 				bob=0
 				spin=clampf(world.actor.velocity.x/1500,-.13,.13)
@@ -452,6 +467,8 @@ func performance_pose()->Dictionary:
 	if is_instance_valid(world) and world.balance.holds_body():
 		return world.balance.pose(species,stage)
 	if is_instance_valid(world) and world.moving and not world.is_airborne():
+		if species<cycle_atlas.size():
+			return {"bob":0.0,"tilt":0.0,"scale":Vector2.ONE}
 		return Personality.gait_pose(species,stage,world.gait)
 	if is_instance_valid(world) and world.gesture_kind!="":
 		return Personality.reaction_pose(species,stage,world.gesture_kind,world.gesture_progress(),trust)
@@ -512,21 +529,88 @@ func sprite_selection()->Dictionary:
 			tex=emotion_atlas
 			region=emotion_regions[species*3+1]
 			source="angry"
-		elif is_instance_valid(world) and not world.balance.holds_body() and (world.moving or world.is_airborne()) and walk_atlas!=null and walk_regions.size()==12:
-			tex=walk_atlas
-			region=walk_regions[species+(int(floor(world.gait))%2)*6]
-			h=182.0
-			source="walk"
 		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"]:
 			tex=emotion_atlas
 			region=emotion_regions[species*3+(0 if mood in ["laugh","attention"] else 2)]
 			source="emotion"
+	# Illustrated walk cycle at every life stage: no more static sliding.
+	if not is_resting and not prone and not irritated and is_instance_valid(world) and not world.balance.holds_body() and (world.moving or world.is_airborne()) and walk_atlas!=null and walk_regions.size()==12:
+		tex=walk_atlas
+		region=walk_regions[species+(int(floor(world.gait))%2)*6]
+		h=[168.0,182.0,198.0,208.0,216.0][clampi(stage,0,4)]
+		source="walk"
+	if source=="walk" and species<cycle_atlas.size() and cycle_regions[species].size()==12:
+		tex=cycle_atlas[species]
+		# One full cycle per ~126px travelled: feet plant instead of sliding.
+		region=cycle_regions[species][int(floor(world.gait*12.0/7.0))%12]
+		source="walk_cycle"
 	if is_resting or prone:
 		# Broad wings remain within the mattress / floor and never change age.
 		var max_width:=200.0 if stage<=1 else 215.0 if stage==2 else 224.0
 		if stage==4 and prone: max_width=215.0
 		h=minf(h,max_width*region.size.y/maxf(1,region.size.x))
 	return {"tex":tex,"region":region,"height":h,"resting":is_resting,"source":source}
+
+var footstep_dust: Array = []
+var last_gait_step := -1
+
+func draw_living_sprite(tex:Texture2D,region:Rect2,rect:Rect2,modulate_color:Color,source:String) -> void:
+	# The illustrated body is drawn in horizontal slices with a travelling
+	# sway, so head, wings and tail move like a living creature instead of
+	# a stiff sticker. Walk frames crossfade instead of snapping.
+	var walking:=source in ["walk","walk_cycle"] and is_instance_valid(world)
+	var amp:=0.35
+	var speed:=2.1
+	var phase:=t*speed
+	if walking:
+		amp=0.0 if source=="walk_cycle" else 1.2
+		phase=world.gait*PI
+	elif is_instance_valid(world) and world.is_airborne():
+		amp=2.0
+		phase=t*5.0
+	elif sleeping or (is_instance_valid(world) and world.resting):
+		amp=0.55
+		phase=t*1.2
+	var frames:Array=[[tex,region,1.0]]
+	if source=="walk" and walking and walk_regions.size()==12:
+		var u:=fposmod(world.gait,1.0)
+		var blend:=smoothstep(0.32,0.68,u)
+		var a:=walk_regions[species+(int(floor(world.gait))%2)*6]
+		var b:=walk_regions[species+(1-int(floor(world.gait))%2)*6]
+		frames=[[tex,a,1.0-blend],[tex,b,blend]]
+	var slices:=26
+	for frame in frames:
+		if float(frame[2])<=0.01: continue
+		var col:=modulate_color
+		col.a*=float(frame[2])
+		var src:Rect2=frame[1]
+		for i in range(slices):
+			var v0:=float(i)/slices
+			var v1:=float(i+1)/slices
+			var sway:=sin(phase-v0*2.4)*amp*(1.0-v0)
+			var breathe:=1.0+breath*0.7*(1.0-v0)
+			var w:=rect.size.x*breathe
+			var dst:=Rect2(rect.position.x+(rect.size.x-w)*0.5+sway,rect.position.y+rect.size.y*v0,w,rect.size.y*(v1-v0)+1.0)
+			var part:=Rect2(src.position+Vector2(0,src.size.y*v0),Vector2(src.size.x,src.size.y*(v1-v0)))
+			draw_texture_rect_region(frame[0],dst,part,col)
+	# Footstep dust and elemental sparkles while walking on the floor.
+	if walking and not world.is_airborne():
+		var step:=int(floor(world.gait))
+		if step!=last_gait_step:
+			last_gait_step=step
+			footstep_dust.append({"x":(18.0 if step%2 else -18.0),"age":0.0})
+	for dust in footstep_dust:
+		dust.age=float(dust.age)+0.016
+	var alive:Array=[]
+	for dust in footstep_dust:
+		var age:float=dust.age
+		if age<0.55:
+			alive.append(dust)
+			var u:=age/0.55
+			var p:=Vector2(float(dust.x)-world.facing*u*16.0,88.0-u*7.0)
+			oval(p,Vector2(7.0+u*13.0,3.0+u*3.5),Color(0.92,0.85,0.72,0.30*(1.0-u)))
+			star(p+Vector2(6.0,-6.0-u*10.0),3.5*(1.0-u)+1.0,Color(DATA.SPECIES[species].light,0.55*(1.0-u)),4)
+	footstep_dust=alive
 
 func sprite_pet() -> void:
 	var selected:=sprite_selection()
@@ -552,7 +636,7 @@ func sprite_pet() -> void:
 			var a:=TAU*i/sparks+t*.6
 			light.a=.20+.14*sin(t*3+i)
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
-	draw_texture_rect_region(tex,rect,region,modulate_color)
+	draw_living_sprite(tex,region,rect,modulate_color,selected.source)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
 	var grime:=clampi(ceili((88-hygiene)/7.0),0,13)

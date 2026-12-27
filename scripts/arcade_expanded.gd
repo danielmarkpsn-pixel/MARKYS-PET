@@ -6,9 +6,9 @@ const FUSION_N:=4
 const MOSAIC_N:=6
 const POT_CAP:=4
 const REALM=preload("res://assets/realm.webp")
-const NEW_BG:=Color("#142d39")
+const NEW_BG:=Color("#20163f")
 const PAPER:=Color("#fcf1db")
-const SUB:=Color("#a7c4c4")
+const SUB:=Color("#d3c6ec")
 const POT_TEMPLATES: Array = [
 	[[0,1,2,3],[1,2,3,0],[2,3,0,1],[3,0,1,2],[],[]],
 	[[0,1,0,2],[2,3,3,1],[1,0,2,3],[3,2,1,0],[],[]],
@@ -474,7 +474,7 @@ func draw_alchemy()->void:
 		var locked:=i in sealed
 		var y:=r.position.y-(5 if selected else 0)
 		var glass:=Rect2(r.position.x+18,y+17,72,114)
-		box(glass,Color("#263f4a"),PAPER if selected else Color("#698d94"),14)
+		box(glass,Color("#34275c"),PAPER if selected else Color("#8d7bb8"),14)
 		for j in range(vessels[i].size()):
 			var idx:int=recipe_map[vessels[i][j]]
 			var c:=Color(DATA.SPECIES[idx].color)
@@ -488,7 +488,7 @@ func draw_alchemy()->void:
 			star_at(Vector2(glass.get_center().x,y+8),5,PAPER,4)
 		title_at("Selado" if locked else str(i+1),Rect2(r.position.x,r.end.y-16,r.size.x,20),Color("#efd293") if locked else SUB,13)
 	title_at("Só misture essências iguais",Rect2(5,385,418,28),SUB,14)
-	box(Rect2(146,414,136,38),Color("#2f505a"),accent.darkened(.28),9)
+	box(Rect2(146,414,136,38),Color("#3d2f6b"),accent.darkened(.28),9)
 	title_at("Recomeçar",Rect2(146,414,136,38),PAPER,13)
 
 func draw_mosaic()->void:
@@ -496,15 +496,15 @@ func draw_mosaic()->void:
 	for i in range(mosaic.size()):
 		var r:=grid_cell(i,MOSAIC_N,55,52,4)
 		var zone:=int((i%MOSAIC_N)/2)+3*int((i/MOSAIC_N)/2)
-		var color:=accent.darkened(.69) if zone%2==0 else Color("#2c4d56")
+		var color:=accent.darkened(.69) if zone%2==0 else Color("#33265c")
 		if mosaic[i]>=0: draw_token(r,mosaic[i],Color(DATA.SPECIES[mosaic[i]].color))
-		else: box(r,color,Color("#48636c"),7)
+		else: box(r,color,Color("#6f5ba3"),7)
 	for y in range(3):
 		for x in range(3):
 			draw_rect(Rect2(58+x*104+1,55+y*104+1,102,102),Color(accent.r,accent.g,accent.b,.42),false,2)
 	for i in range(pieces.size()):
 		var r:=piece_rect(i)
-		box(r,Color("#34535c") if piece_selected==i else Color("#263f49"),accent.lightened(.3) if piece_selected==i else Color("#49636c"),10)
+		box(r,Color("#453373") if piece_selected==i else Color("#2c2150"),accent.lightened(.3) if piece_selected==i else Color("#7763ad"),10)
 		var shape:Array=pieces[i].shape
 		var c:=Color(DATA.SPECIES[pieces[i].color].color)
 		var w:=1
@@ -515,7 +515,7 @@ func draw_mosaic()->void:
 		for q in shape:
 			var cell:=Rect2(origin+Vector2(q)*scale_cell,Vector2.ONE*(scale_cell-2))
 			box(cell,c.darkened(.2),c,4)
-	box(Rect2(342,382,68,66),Color("#34535c"),accent.darkened(.1),10)
+	box(Rect2(342,382,68,66),Color("#453373"),accent.darkened(.1),10)
 	draw_arc(Vector2(376,411),13,-PI*.9,PI*.76,24,PAPER,2.5,true)
 	star_at(Vector2(365,403),4,PAPER,3)
 	title_at("Girar",Rect2(342,430,68,17),PAPER,12)
@@ -533,7 +533,7 @@ func draw_fusion()->void:
 func draw_portals()->void:
 	title_at("Sincronize os anéis mágicos",Rect2(4,8,420,32),PAPER,22)
 	for i in range(3):
-		draw_circle(Vector2(184+i*30,59),9,Color("#ef9ab2") if i<lives else Color("#3e5363"))
+		draw_circle(Vector2(184+i*30,59),9,Color("#ef9ab2") if i<lives else Color("#4a3f73"))
 	title_at("Acertos em sequência: %d" % portal_streak,Rect2(4,77,420,27),SUB,15)
 	for i in range(3):
 		var center:=portal_pos(i)
