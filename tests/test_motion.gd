@@ -68,6 +68,7 @@ func run()->void:
 	ui.pet.save_path="user://encantics_motion_test.json"
 	ui.motion_path="user://encantics_motion_test.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.motion_path))
 	root.add_child(ui)
@@ -122,7 +123,7 @@ func run()->void:
 		ui.screen="house"; ui.redraw()
 		w=ui.art.world
 		for stage in range(5):
-			ui.pet.growth_seconds=Pet.GROWTH_THRESHOLDS[stage]
+			ui.pet.growth_seconds=ui.pet.thresholds()[stage]
 			ui.refresh_stats()
 			w.balance.cancel()
 			w.balance.cooldown=0
@@ -137,6 +138,7 @@ func run()->void:
 			check(ground.source=="dizzy" and angry.source=="angry" and rest.source=="sleep" and (angry.tex!=rest.tex or angry.region!=rest.region) and (ground.tex!=rest.tex or ground.region!=rest.region) and (ground.tex!=angry.tex or ground.region!=angry.region) and ground.region.size.x>10 and angry.region.size.x>10,"species %d stage %d has stage-correct poses" % [spec,stage])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.motion_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	print("MOTION TESTS: %d failures" % failures)
 	quit(1 if failures else 0)

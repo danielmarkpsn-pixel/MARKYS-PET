@@ -13,6 +13,7 @@ func run()->void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_collection_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
 	await process_frame
@@ -30,15 +31,15 @@ func run()->void:
 	check(ui.screen=="collection","collection navigation")
 	ui.select_collection(1)
 	check(ui.screen=="hatch" and ui.incubation_species==1,"second egg starts real incubation")
-	ui.advance_incubation(90)
+	ui.advance_incubation(30)
 	ui.save_incubation()
-	check(ui.incubation_elapsed>=90 and ui.pet.coins==150,"egg does not charge until adoption")
+	check(ui.incubation_elapsed>=30 and ui.pet.coins==150,"egg does not charge until adoption")
 	ui.screen="collection"
 	ui.redraw()
 	ui.select_collection(2)
 	check(ui.screen=="collection" and ui.incubation_species==1,"one egg at a time")
 	ui.select_collection(1)
-	ui.advance_incubation(90)
+	ui.advance_incubation(30)
 	await process_frame
 	check(ui.screen=="name","second egg hatches on elapsed foreground time")
 	ui.name_field.text="Maré"
@@ -93,6 +94,7 @@ func run()->void:
 	saved.ensure_daily("2000-01-01")
 	check(saved.daily_claimed.is_empty() and saved.daily_progress.is_empty(),"new day refreshes missions without taking coins")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.remove_child(ui)
 	ui.queue_free()

@@ -159,6 +159,7 @@ func run()->void:
 	var coins:int=app.pet.coins
 	var xp:int=app.pet.xp
 	var records:Dictionary=app.pet.records.duplicate(true)
+	app.parent_unlocked=true
 	app.open_network()
 	app.open_ranking("network")
 	check(app.screen=="ranking" and app.ranking.operation=="","arena entry does not contact server")

@@ -27,7 +27,9 @@ func run() -> void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://markys_visual_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	root.add_child(ui)
+	ui.pet.child_mode=false
 	await capture("01-escolha")
 	ui.selected=0
 	ui.start_incubation()
@@ -119,7 +121,7 @@ func run() -> void:
 	var keys=["stars","catch","memory","runner","rhythm","catch"]
 	for spec in range(6):
 		ui.pet.start(spec,ui.pet.SPECIES[spec].name,ui.now())
-		ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[spec%5]
+		ui.pet.growth_seconds=ui.pet.thresholds()[spec%5]
 		ui.start_game(keys[spec])
 		if keys[spec]=="catch":
 			ui.arcade.objects.append({"x":100.0,"y":130.0,"speed":125.0,"bad":false})
@@ -259,7 +261,7 @@ func run() -> void:
 	await capture("56-rotina-sono")
 	ui.routine_action(2)
 	ui.pet.start(5,"Lua",ui.now())
-	ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[4]
+	ui.pet.growth_seconds=ui.pet.thresholds()[4]
 	ui.pet.needs=[85.0,85.0,80.0,65.0,100.0,60.0]
 	ui.home()
 	ui.open_routine()
@@ -269,7 +271,7 @@ func run() -> void:
 	# Capture real elemental rituals with their correct stage silhouettes.
 	for spec in range(6):
 		ui.pet.start(spec,ui.pet.SPECIES[spec].name,ui.now())
-		ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[(spec+1)%5]
+		ui.pet.growth_seconds=ui.pet.thresholds()[(spec+1)%5]
 		ui.pet.bond=65
 		ui.room=int(Personality.profile(spec).room)
 		ui.screen="house"
@@ -285,7 +287,7 @@ func run() -> void:
 		await capture("58-jeito-%d-%s" % [spec,Personality.profile(spec).motion])
 	ui.pet.start(3,"Sky",ui.now())
 	ui.status=""
-	ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[3]
+	ui.pet.growth_seconds=ui.pet.thresholds()[3]
 	ui.screen="house"
 	ui.room=0
 	ui.redraw()
@@ -293,7 +295,7 @@ func run() -> void:
 	ui.refresh_stats()
 	await capture("59-jovem-triste")
 	ui.pet.needs=[85.0,85.0,80.0,75.0,100.0,40.0]
-	ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[4]
+	ui.pet.growth_seconds=ui.pet.thresholds()[4]
 	ui.pet.sleeping=true
 	ui.redraw()
 	ui.art.world.actor.position=Vector2(98,ui.art.world.FLOOR_Y)
@@ -306,7 +308,7 @@ func run() -> void:
 	await capture("61-historia-de-vida")
 	# Motion reaction: use the real state machine, not a static mock.
 	ui.pet.start(0,"Flamy",ui.now())
-	ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[4]
+	ui.pet.growth_seconds=ui.pet.thresholds()[4]
 	ui.pet.needs=[85.0,85.0,85.0,75.0,100.0,60.0]
 	ui.room=3
 	ui.screen="settings"
@@ -329,7 +331,7 @@ func run() -> void:
 	# Every element at different ages demonstrates independent pose selection.
 	for spec in range(6):
 		ui.pet.start(spec,ui.pet.SPECIES[spec].name,ui.now())
-		ui.pet.growth_seconds=ui.pet.GROWTH_THRESHOLDS[spec%5]
+		ui.pet.growth_seconds=ui.pet.thresholds()[spec%5]
 		ui.pet.needs=[85.0,85.0,85.0,75.0,100.0,60.0]
 		ui.room=0
 		ui.screen="house"
@@ -339,7 +341,20 @@ func run() -> void:
 		await capture("68-tonto-%d" % spec)
 		balance.transition("angry")
 		await capture("69-irritado-%d" % spec)
+	# Child mode and parents area (v0.21).
+	ui.pet.start(0,"Flamy",ui.now())
+	ui.pet.child_mode=true
+	ui.parent_unlocked=false
+	ui.room=0
+	ui.screen="house"
+	ui.redraw()
+	await capture("70-casa-modo-crianca")
+	ui.open_parents_gate("parents")
+	await capture("71-trava-pais")
+	ui.answer_gate(ui.gate_a+ui.gate_b)
+	await capture("72-area-pais")
 	ui.home()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	quit()

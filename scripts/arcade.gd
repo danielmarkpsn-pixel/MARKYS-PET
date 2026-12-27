@@ -285,13 +285,13 @@ func tau_angle(i:int)->float:
 func _draw() -> void:
 	if size.x<=0 or size.y<=0: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
-	box(Rect2(0,0,428,470),Color("#152e3b").lerp(accent.darkened(.81),.38),accent.darkened(.36),20)
+	box(Rect2(0,0,428,470),Color("#241a44").lerp(accent.darkened(.81),.38),accent.darkened(.36),20)
 	if mode in ["catch","runner"]:
 		var tile:=Vector2(ROOMS.get_size())/Vector2(3,2)
 		draw_texture_rect_region(ROOMS,Rect2(2,2,424,466),Rect2(Vector2(0,1)*tile+Vector2(2,2),tile-Vector2(4,4)))
-		draw_rect(Rect2(2,2,424,466),Color("#0f23366b").lerp(Color(accent.r*.22,accent.g*.22,accent.b*.22,.50),.40))
+		draw_rect(Rect2(2,2,424,466),Color("#170f306b").lerp(Color(accent.r*.22,accent.g*.22,accent.b*.22,.50),.40))
 		for i in range(3):
-			draw_circle(Vector2(22+i*27,22),9,Color("#ee8ca8") if i<lives else Color("#3e5363"))
+			draw_circle(Vector2(22+i*27,22),9,Color("#ee8ca8") if i<lives else Color("#4a3f73"))
 		if mode=="catch":
 			for ob in objects:
 				var p:=Vector2(ob.x,ob.y)
@@ -312,10 +312,10 @@ func _draw() -> void:
 				star_at(pos,4,accent.lightened(.4),4)
 			title_at("Pegue as essências de "+element_name+"; evite as cruzes",Rect2(5,440,418,26),Color.WHITE,13)
 		else:
-			draw_rect(Rect2(2,405,424,63),Color("#384d45"))
+			draw_rect(Rect2(2,405,424,63),Color("#2c2150"))
 			for i in range(8):
 				var x:=fposmod(i*64-runner_scroll,480.0)-25
-				draw_line(Vector2(x,418),Vector2(x-20,460),Color("#70895b"),3)
+				draw_line(Vector2(x,418),Vector2(x-20,460),Color("#8d7bb8"),3)
 			for ob in objects:
 				var x:float=ob.x
 				var h:float=ob.height
@@ -330,7 +330,7 @@ func _draw() -> void:
 			var r:=card_rect(i)
 			var face_up:=i in found or i in open_cards
 			var cc:=Color(DATA.SPECIES[cards[i]].color)
-			box(r,Color("#315763").lerp(accent.darkened(.7),.24) if not face_up else cc.darkened(.64),accent.darkened(.2) if not face_up else cc,14)
+			box(r,Color("#3a2c63").lerp(accent.darkened(.7),.24) if not face_up else cc.darkened(.64),accent.darkened(.2) if not face_up else cc,14)
 			if face_up:
 				portrait(r.get_center()-Vector2(0,12),cards[i],48)
 				title_at(DATA.SPECIES[cards[i]].element,Rect2(r.position+Vector2(0,56),Vector2(r.size.x,25)),Color.WHITE,14)
@@ -338,7 +338,7 @@ func _draw() -> void:
 	elif mode=="rhythm":
 		title_at("Observe a sequência" if playing_sequence else "Sua vez! %d/%d" % [melody_pos,melody.size()],Rect2(4,15,420,40),accent.lightened(.35),23)
 		for i in range(melody.size()):
-			draw_circle(Vector2(214+(i-(melody.size()-1)/2.0)*18,73),6,Color(DATA.SPECIES[(species+melody[i])%6].color) if i<melody_pos else Color("#52747a"))
+			draw_circle(Vector2(214+(i-(melody.size()-1)/2.0)*18,73),6,Color(DATA.SPECIES[(species+melody[i])%6].color) if i<melody_pos else Color("#7a68b0"))
 		for i in range(4):
 			var r:=pad_rect(i)
 			var lit:=selected_note==i
@@ -347,6 +347,6 @@ func _draw() -> void:
 			box(r,col if lit else col.darkened(.68),col,20)
 			SYMBOL.paint(self,r.get_center()-Vector2(0,11),30,idx,Color.WHITE if lit else col)
 			title_at(DATA.SPECIES[idx].element,Rect2(r.position+Vector2(0,91),Vector2(r.size.x,29)),Color.WHITE,15)
-		title_at("Repita as luzes na mesma ordem",Rect2(4,412,420,44),Color("#b8d4ca"),17)
+		title_at("Repita as luzes na mesma ordem",Rect2(4,412,420,44),Color("#e6dcff"),17)
 	if flash>0:
 		draw_rect(Rect2(3,3,422,464),Color(0.75,1,.7,flash*.25) if flash_good else Color(1,.3,.35,flash*.35),false,4)

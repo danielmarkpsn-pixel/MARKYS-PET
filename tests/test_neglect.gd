@@ -11,8 +11,10 @@ func check(ok:bool,msg:String)->void:
 func _initialize()->void: call_deferred("run")
 func run()->void:
 	var p=Pet.new()
+	p.child_mode=false
 	p.save_path="user://encantics_neglect_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	for spec in range(6):
 		p.start(spec,"Draco "+str(spec),100)
 		p.advance(100+8*H)
@@ -47,6 +49,7 @@ func run()->void:
 	check(not p.born and p.pending_loss.name=="Broto" and p.legacy.size()==2 and p.pending_legacy.is_empty(),"active loss is distinct from earlier inactive loss")
 	check(p.save(),"death saved")
 	var q=Pet.new()
+	q.child_mode=false
 	q.save_path=p.save_path
 	check(q.load_save(100+100*H) and not q.born and q.pending_loss.name=="Broto" and q.legacy.size()==2,"death and memorial persist across reload")
 	var wallet:int=q.coins
@@ -59,11 +62,14 @@ func run()->void:
 	p.advance(100+3*H)
 	check(not p.born and p.collection.size()==1 and p.acknowledge_loss(100+3*H) and p.pet_name=="Antigo" and p.born,"acknowledging loss switches to a surviving Draco")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_neglect_ui_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
+	ui.pet.child_mode=false
 	ui.pet.start(0,"Flama",ui.now())
 	ui.pet.needs=[5.0,5.0,12.0,25.0,30.0,10.0]
 	ui.screen="house"
@@ -100,6 +106,7 @@ func run()->void:
 	await process_frame
 	var restored=Scene.instantiate()
 	restored.pet.save_path=save_path
+	restored.pet.child_mode=false
 	root.add_child(restored)
 	check(restored.screen=="loss" and not restored.pet.born,"restart presents loss instead of dead pet")
 	restored.acknowledge_loss()

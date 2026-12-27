@@ -9,6 +9,7 @@ func check(ok:bool,msg:String)->void:
 func _initialize()->void: call_deferred("run")
 func run()->void:
 	var p=Pet.new()
+	p.child_mode=false
 	var stamp:=1000.0
 	p.start(0,"Flamy",stamp)
 	p.save_path="user://encantics_garden_test.json"
@@ -38,15 +39,19 @@ func run()->void:
 	p.water_crop(2,stamp+1500)
 	p.save()
 	var restored=Pet.new()
+	restored.child_mode=false
 	restored.save_path=p.save_path
 	check(restored.load_save(stamp+2000) and restored.garden_plots[2].crop=="nectar" and Garden.phase(restored.garden_plots[2],stamp+2000)=="growing","watering and elapsed crop stage survive restart")
 	check(restored.harvest_crop(2,stamp+5000)=="crystal_nectar" and restored.quantity("crystal_nectar")==2,"offline ripening produces pantry item")
 	check(restored.growth_seconds==0,"gardening elapsed time does not skip Draco age")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_garden_ui.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	root.add_child(ui)
+	ui.pet.child_mode=false
 	await process_frame
 	ui.pet.start(2,"Broto",ui.now())
 	ui.open_garden()
@@ -67,5 +72,6 @@ func run()->void:
 	root.remove_child(ui);ui.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
 	print("GARDEN TESTS: %d failures" % failures)
 	quit(1 if failures else 0)

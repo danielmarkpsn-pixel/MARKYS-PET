@@ -40,6 +40,11 @@ var prop_kind := ""
 var prop_home := Vector2(354,278)
 var target_x := 220.0
 var facing := 1.0
+var facing_blend := 1.0
+var land_pulse := 0.0
+var was_airborne := false
+var prev_velocity_y := 0.0
+var accel_x := 0.0
 var moving := false
 var gait := 0.0
 var walk_timer := 1.15
@@ -352,11 +357,24 @@ func _physics_process(delta: float) -> void:
 		if sleep_goal: speed=maxf(speed,106.0)
 		desired=signf(dist)*minf(speed,absf(dist)*4.6)
 		if chase_left>0 and prop_kind=="ball": desired*=1.24
-	actor.velocity.x=move_toward(actor.velocity.x,desired,delta*float(element_profile.get("accel",520.0)))
+	# Eased locomotion: exponential approach instead of linear ramps,
+	# so starts, stops and turns feel alive instead of robotic.
+	var prev_vx:=actor.velocity.x
+	var blend:=1.0-exp(-delta*7.5)
+	actor.velocity.x=lerpf(actor.velocity.x,desired,blend)
+	accel_x=lerpf(accel_x,(actor.velocity.x-prev_vx)/maxf(delta,0.001),0.35)
 	actor.velocity.y+=GRAVITY*delta
 	if actor.is_on_floor() and actor.velocity.y>0: actor.velocity.y=0
 	var old:=actor.position.x
+	prev_velocity_y=actor.velocity.y
 	actor.move_and_slide()
+	# Landing squash pulse, scaled by impact speed.
+	var airborne_now:=is_airborne()
+	if was_airborne and not airborne_now and prev_velocity_y>140.0:
+		land_pulse=clampf(prev_velocity_y/520.0,0.35,1.0)
+	was_airborne=airborne_now
+	land_pulse=maxf(0.0,land_pulse-delta*4.2)
+	facing_blend=move_toward(facing_blend,facing,delta*11.0)
 	var travelled:=absf(actor.position.x-old)
 	if absf(actor.velocity.x)>12:
 		facing=signf(actor.velocity.x)

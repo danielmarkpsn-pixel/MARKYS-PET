@@ -15,11 +15,12 @@ func fit(b:Button)->bool:
 
 func run()->void:
 	var p=Pet.new()
+	p.child_mode=false
 	p.start(0,"Brasa",100)
 	for spec in range(6):
 		p.start(spec,"Draco",100)
 		for stage in range(5):
-			p.growth_seconds=Pet.GROWTH_THRESHOLDS[stage]
+			p.growth_seconds=p.thresholds()[stage]
 			p.needs=[90.0,90.0,90.0,90.0,100.0,90.0]
 			check(p.care_priority()==-1 and p.care_warning().is_empty(),"element %d stage %d healthy without care warning" % [spec,stage])
 			p.needs[2]=22
@@ -44,8 +45,10 @@ func run()->void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_routine_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
+	ui.pet.child_mode=false
 	ui.pet.start(0,"Brasa",ui.now())
 	ui.pet.needs=[40.0,40.0,24.0,50.0,85.0,40.0]
 	ui.screen="house"
@@ -171,5 +174,6 @@ func run()->void:
 	ui.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
 	print("ROUTINE TESTS: %d failures" % failures)
 	quit(1 if failures else 0)

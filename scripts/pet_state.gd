@@ -13,6 +13,15 @@ const GROWTH_STAGES := ["Recém-nascido","Filhote","Jovem","Adolescente","Adulto
 const GROWTH_THRESHOLDS := [0.0,10800.0,72000.0,198000.0,432000.0]
 const DEPARTURE_SECONDS := 720000.0
 const GROWTH_MILESTONES := ["Nascimento","3 horas","20 horas","55 horas","120 horas"]
+# Child mode (default): gentle rhythm for young children. No death, no
+# departure, needs never fall to a critical state while away (a guardian
+# cares for the Draco), and growth is reachable in short daily sessions.
+# Classic mode keeps the original Tamagotchi-like stakes for older players.
+const CHILD_GROWTH_THRESHOLDS := [0.0,900.0,14400.0,43200.0,108000.0]
+const CHILD_GROWTH_MILESTONES := ["Nascimento","15 minutos","4 horas","12 horas","30 horas"]
+const CHILD_NEED_FLOORS := [30.0,30.0,30.0,30.0,60.0,20.0]
+const CHILD_OFFLINE_GROWTH_RATE := 0.25
+const CHILD_OFFLINE_GROWTH_CAP := 7200.0
 const EGG_PRICE := 60
 const COLLECTION_LIMIT := 6
 const DAILY_TASKS := [
@@ -58,6 +67,7 @@ var sleeping := false
 var last_seen := 0.0
 var born := false
 var sound := true
+var child_mode := true
 var save_path := SAVE_PATH
 var save_error := false
 var records: Dictionary = {}
@@ -94,10 +104,17 @@ const WORLD_CLAIM_LIMIT:=128
 func level() -> int:
 	return 1 + int(xp / 100.0)
 
+func thresholds() -> Array:
+	return CHILD_GROWTH_THRESHOLDS if child_mode else GROWTH_THRESHOLDS
+
+func milestones() -> Array:
+	return CHILD_GROWTH_MILESTONES if child_mode else GROWTH_MILESTONES
+
 func growth_stage_for(age:float) -> int:
 	var index:=0
-	for i in range(GROWTH_THRESHOLDS.size()):
-		if age>=float(GROWTH_THRESHOLDS[i]): index=i
+	var limits:=thresholds()
+	for i in range(limits.size()):
+		if age>=float(limits[i]): index=i
 	return index
 
 func growth_stage() -> int:
@@ -108,13 +125,18 @@ func stage() -> String:
 
 func growth_remaining() -> float:
 	var index:=growth_stage()
-	if index>=GROWTH_THRESHOLDS.size()-1: return maxf(0,DEPARTURE_SECONDS-growth_seconds)
-	return maxf(0.0,float(GROWTH_THRESHOLDS[index+1])-growth_seconds)
+	var limits:=thresholds()
+	if index>=limits.size()-1:
+		return 0.0 if child_mode else maxf(0,DEPARTURE_SECONDS-growth_seconds)
+	return maxf(0.0,float(limits[index+1])-growth_seconds)
 
 func growth_progress() -> float:
 	var i:=growth_stage()
-	if i>=GROWTH_THRESHOLDS.size()-1: return clampf((growth_seconds-float(GROWTH_THRESHOLDS[i]))/(DEPARTURE_SECONDS-float(GROWTH_THRESHOLDS[i])),0,1)
-	return clampf((growth_seconds-float(GROWTH_THRESHOLDS[i]))/(float(GROWTH_THRESHOLDS[i+1])-float(GROWTH_THRESHOLDS[i])),0,1)
+	var limits:=thresholds()
+	if i>=limits.size()-1:
+		if child_mode: return 1.0
+		return clampf((growth_seconds-float(limits[i]))/(DEPARTURE_SECONDS-float(limits[i])),0,1)
+	return clampf((growth_seconds-float(limits[i]))/(float(limits[i+1])-float(limits[i])),0,1)
 
 func grow_active(seconds:float) -> bool:
 	if not born or not is_finite(seconds) or seconds<=0.0: return false
@@ -123,6 +145,7 @@ func grow_active(seconds:float) -> bool:
 	return growth_stage()!=previous
 
 func ready_to_depart() -> bool:
+	if child_mode: return false
 	return born and needs[4]>0 and growth_seconds>=DEPARTURE_SECONDS and pending_legacy.is_empty()
 
 func temperament() -> String:
@@ -254,6 +277,35 @@ func food_cost() -> int:
 
 func potion_cost() -> int:
 	return 8 if coins>=8 else 0
+
+func export_backup(path:String) -> bool:
+	var file:=FileAccess.open(path,FileAccess.WRITE)
+	if file==null: return false
+	file.store_string(JSON.stringify(export_snapshot()))
+	file.flush()
+	file.close()
+	return true
+
+func import_backup(path:String, now:float) -> bool:
+	if not FileAccess.file_exists(path): return false
+	var file:=FileAccess.open(path,FileAccess.READ)
+	if file==null: return false
+	var text:=file.get_as_text()
+	var data=JSON.parse_string(text)
+	if not data is Dictionary: return false
+	var version:int=int(data.get("version",0))
+	if version<7 or version>9: return false
+	var raw=data.get("needs",[])
+	if not raw is Array or raw.size()!=6: return false
+	# Preserve the current save as .bak before replacing it.
+	if FileAccess.file_exists(save_path):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path),ProjectSettings.globalize_path(save_path+".bak"))
+	var out:=FileAccess.open(save_path,FileAccess.WRITE)
+	if out==null: return false
+	out.store_string(text)
+	out.flush()
+	out.close()
+	return load_save(now)
 
 func format_age(seconds:float, round_up:bool=false) -> String:
 	var minutes:=ceili(seconds/60.0) if round_up else floori(seconds/60.0)
@@ -518,9 +570,18 @@ func age_snapshot(d:Dictionary, at:float) -> Dictionary:
 		else:
 			critical=0
 			if n[0]>=35 and n[1]>=35 and n[2]>=30: n[4]=minf(100,float(n[4])+dt*1.8)
+	if child_mode:
+		# The guardian kept the Draco safe while the child was away:
+		# needs rest at a gentle floor, health recovers, no sickness.
+		for i in range(n.size()):
+			n[i]=maxf(float(n[i]),float(CHILD_NEED_FLOORS[i]))
+		critical=0.0
+		d["growth_seconds"]=minf(DEPARTURE_SECONDS,float(d.get("growth_seconds",0))+minf((at-seen)*CHILD_OFFLINE_GROWTH_RATE,CHILD_OFFLINE_GROWTH_CAP))
+		d["condition"]="healthy"
+	else:
+		d["condition"]=Catalog.diagnosis(n,str(d.get("condition","healthy")))
 	d["critical_hours"]=critical
 	d["bond"]=affinity
-	d["condition"]=Catalog.diagnosis(n,str(d.get("condition","healthy")))
 	d["needs"]=n
 	d["last_seen"]=at
 	return d
@@ -541,7 +602,7 @@ func advance(at: float) -> void:
 	for key in collection.keys():
 		var is_current:bool=born and int(key)==slot_id
 		var d:=age_snapshot(collection[key],at)
-		if float(d.needs[4])<=0.000001:
+		if not child_mode and float(d.needs[4])<=0.000001:
 			d.needs[4]=0.0
 			if is_current:
 				needs=d.needs.duplicate()
@@ -688,16 +749,30 @@ func save() -> bool:
 	file.store_string(JSON.stringify(export_snapshot()))
 	file.flush()
 	file.close()
+	# Keep the previous good save as .bak so a corrupted write or a bad
+	# update never erases a child's Draco.
+	if FileAccess.file_exists(save_path):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path),ProjectSettings.globalize_path(save_path+".bak"))
 	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))
 	save_error = err != OK
 	return not save_error
 
 func load_save(now: float) -> bool:
-	if not FileAccess.file_exists(save_path): return false
-	var file := FileAccess.open(save_path, FileAccess.READ)
+	# Main save first, then the rotating backup. Older save versions are
+	# migrated in place: every field below already falls back to a safe
+	# default when it did not exist yet.
+	for path in [save_path,save_path+".bak"]:
+		if _load_from(path,now): return true
+	return false
+
+func _load_from(path:String, now: float) -> bool:
+	if not FileAccess.file_exists(path): return false
+	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null: return false
 	var data = JSON.parse_string(file.get_as_text())
-	if not data is Dictionary or data.get("version",0) != 9: return false
+	if not data is Dictionary: return false
+	var version:int=int(data.get("version",0))
+	if version<7 or version>9: return false
 	var raw = data.get("needs",[])
 	if not raw is Array or raw.size() != 6: return false
 	for item in raw:
@@ -827,6 +902,23 @@ func load_save(now: float) -> bool:
 			if world_claimed.size()>=WORLD_CLAIM_LIMIT: break
 	ensure_daily()
 	born = bool(data.get("born",true)) and pending_legacy.is_empty() and pending_loss.is_empty()
+	if child_mode and not pending_loss.is_empty():
+		# A loss recorded before child mode existed becomes a rescue:
+		# the guardian found the Draco and brought it home safe.
+		var slot:=-1
+		for i in range(COLLECTION_LIMIT):
+			if not collection.has(str(i)): slot=i; break
+		if slot>=0:
+			var rescued:=pending_loss.duplicate()
+			pending_loss={}
+			for i in range(legacy.size()-1,-1,-1):
+				if legacy[i].get("outcome")=="neglect" and legacy[i].get("name")==rescued.get("name"):
+					legacy.remove_at(i)
+					break
+			initialize_individual(int(rescued.get("species",0)),str(rescued.get("name","Draco")),now,slot,int(rescued.get("generation",1)))
+			growth_seconds=maxf(0,float(rescued.get("growth_seconds",0)))
+			needs=[60.0,60.0,60.0,60.0,80.0,40.0]
+			sync_current()
 	advance(now)
 	if born: sync_current()
 	return true

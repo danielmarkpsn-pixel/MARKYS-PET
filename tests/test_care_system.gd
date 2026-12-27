@@ -15,8 +15,10 @@ func healthy(p)->void:
 	p.sleeping=false
 func run()->void:
 	var p=Pet.new()
+	p.child_mode=false
 	p.save_path="user://encantics_care_system_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	p.start(0,"Brasa",100)
 	check(p.quantity("valley_fruit")==2 and p.quantity("flower_soap")==1 and p.coins==100,"starter supplies and wallet")
 	check(not p.buy_item("missing") and not p.buy_item("valley_fruit",0) and not p.buy_item("valley_fruit",100),"unknown products and invalid quantities rejected")
@@ -85,6 +87,7 @@ func run()->void:
 	check(p.switch_to(0,100) and is_equal_approx(p.bond,30.0) and p.room_decor=="fireflies","per-individual home and bond restored on switching")
 	p.save()
 	var q=Pet.new()
+	q.child_mode=false
 	q.save_path=p.save_path
 	check(q.load_save(100) and q.quantity("root_soup")==inv and q.room_decor=="fireflies" and p.achievement_claimed==q.achievement_claimed,"inventory, decor and achievements persist after reload")
 	check(q.switch_to(1,100) and is_equal_approx(q.bond,3.5) and q.room_decor=="classic","other resident's own bond and decor persist")
@@ -93,11 +96,14 @@ func run()->void:
 	q.advance(100+3600)
 	check(q.bond<3.5 and q.diagnosis()=="malnutrition" and q.born,"severe neglect hurts trust and persists diagnosis")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_care_ui_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
+	ui.pet.child_mode=false
 	ui.pet.start(2,"Broto",ui.now())
 	ui.pet.coins=500
 	ui.pet.needs=[40.0,20.0,85.0,75.0,100.0,40.0]
@@ -150,5 +156,6 @@ func run()->void:
 	root.remove_child(ui);ui.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
 	print("CARE SYSTEM TESTS: %d failures" % failures)
 	quit(1 if failures else 0)

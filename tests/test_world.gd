@@ -21,6 +21,7 @@ func run() -> void:
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_physics_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
 	ui.pet.start(0,"Draco",ui.now())

@@ -4,6 +4,14 @@ const MotionTracker=preload("res://scripts/motion_tracker.gd")
 var motion=MotionTracker.new()
 var motion_enabled:=false
 var motion_path:="user://encantics_motion.cfg"
+var preferences_path:="user://encantics_preferences.cfg"
+var parent_unlocked:=false
+var parent_gate_target:="parents"
+var gate_a:=7
+var gate_b:=8
+var gate_options:Array[int]=[]
+var gate_notice:=""
+var parents_notice:=""
 var motion_available:=false
 var motion_focused:=true
 const Pet = preload("res://scripts/pet_state.gd")
@@ -12,6 +20,7 @@ const Guide=preload("res://scripts/care_guide.gd")
 const Personality=preload("res://scripts/draco_personality.gd")
 const SupplyIcon=preload("res://scripts/supply_icon.gd")
 const Art = preload("res://scripts/art.gd")
+const EnchantedTheme = preload("res://scripts/enchanted_theme.gd")
 const Glyph = preload("res://scripts/glyph.gd")
 const Arcade = preload("res://scripts/arcade.gd")
 const Voice = preload("res://scripts/draco_voice.gd")
@@ -41,13 +50,13 @@ const MOOD_LABELS := {"sick":"Doente","happy":"Contente","sleep":"Dormindo","tir
 const REG = preload("res://fonts/Nunito_400Regular.ttf")
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const DISPLAY_FONT = preload("res://fonts/Fraunces_700Bold.ttf")
-const BG := Color("#112931")
-const PANEL := Color("#24454b")
-const PANEL_DARK := Color("#193941")
-const CREAM := Color("#f9edd9")
-const MUTED := Color("#b7cbc8")
-const GOLD := Color("#f4cf8a")
-const TEAL := Color("#a5ddc3")
+const BG := Color("#17102b")
+const PANEL := Color("#2e2350")
+const PANEL_DARK := Color("#211a3e")
+const CREAM := Color("#fff3d6")
+const MUTED := Color("#d3c6ec")
+const GOLD := Color("#f6cf7d")
+const TEAL := Color("#8fe3c0")
 const ROOM_NAMES := ["Quarto","Cozinha","Banho","Jardim","Jogos"]
 const ROOM_GLYPHS := ["bed","food","bath","garden","game"]
 const STAT_GLYPHS := ["food","bath","moon","hearts","health","magic"]
@@ -190,6 +199,10 @@ var cuddle_ready := 0.0
 var active_tick := 0.0
 var sleep_button: Button
 const INCUBATION_SECONDS := 180.0
+const CHILD_INCUBATION_SECONDS := 60.0
+
+func incubation_seconds() -> float:
+	return CHILD_INCUBATION_SECONDS if pet.child_mode else INCUBATION_SECONDS
 var incubation_elapsed := 0.0
 var incubation_species := -1
 var incubation_save_tick := 0.0
@@ -210,6 +223,7 @@ func now() -> float:
 
 func _ready() -> void:
 	load_motion_preference()
+	load_child_mode_preference()
 	# A previously activated restore is always local, even if cloud access is later disabled.
 	if pet.save_path==Pet.SAVE_PATH: pet.save_path=CloudArchive.active_profile()
 	rng.randomize()
@@ -507,6 +521,13 @@ func panel(rect: Rect2, color: Color, radius := 18, border := Color.TRANSPARENT,
 		style.shadow_offset=Vector2(0,4)
 	p.add_theme_stylebox_override("panel",style)
 	content.add_child(p)
+	if rect.size.x>=24.0 and rect.size.y>=14.0 and radius>0:
+		var art=EnchantedTheme.new()
+		art.mode="panel"
+		art.fill=color
+		art.radius=float(radius)
+		art.set_anchors_preset(Control.PRESET_FULL_RECT)
+		p.add_child(art)
 	return p
 
 func label(rect: Rect2, line: String, fs := 18, color := CREAM, font: Font = REG, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -517,6 +538,9 @@ func label(rect: Rect2, line: String, fs := 18, color := CREAM, font: Font = REG
 	l.add_theme_font_override("font",font)
 	l.add_theme_font_size_override("font_size",fs)
 	l.add_theme_color_override("font_color",color)
+	l.add_theme_color_override("font_shadow_color",Color(0.05,0.02,0.12,0.75))
+	l.add_theme_constant_override("shadow_offset_x",1)
+	l.add_theme_constant_override("shadow_offset_y",2)
 	l.horizontal_alignment=align
 	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -535,20 +559,29 @@ func button(rect: Rect2, title: String, callback: Callable, fill := TEAL, font_c
 	b.add_theme_font_size_override("font_size",fs)
 	for state in ["normal","hover","pressed","disabled"]:
 		var s := StyleBoxFlat.new()
-		s.bg_color=fill if state=="normal" else fill.lightened(.09) if state=="hover" else fill.darkened(.10) if state=="pressed" else Color("#3d5359")
+		s.bg_color=fill if state=="normal" else fill.lightened(.12) if state=="hover" else fill.darkened(.12) if state=="pressed" else Color("#3a3358")
 		s.set_corner_radius_all(radius)
-		s.border_color=fill.lightened(.25)
-		s.set_border_width_all(1 if state!="disabled" else 0)
-		s.shadow_color=Color("#0b1d2870")
-		s.shadow_size=3 if state!="pressed" else 0
-		s.shadow_offset=Vector2(0,3)
+		s.border_color=Color("#9a7434")
+		s.set_border_width_all(2 if state!="disabled" else 0)
+		s.shadow_color=Color("#0a0518aa")
+		s.shadow_size=5 if state!="pressed" else 1
+		s.shadow_offset=Vector2(0,4)
 		b.add_theme_stylebox_override(state,s)
 	b.add_theme_color_override("font_color",font_color)
 	b.add_theme_color_override("font_hover_color",font_color)
 	b.add_theme_color_override("font_pressed_color",font_color)
 	b.add_theme_color_override("font_disabled_color",MUTED)
+	b.add_theme_color_override("font_shadow_color",Color(0.05,0.02,0.12,0.55))
+	b.add_theme_constant_override("shadow_offset_x",1)
+	b.add_theme_constant_override("shadow_offset_y",2)
 	b.pressed.connect(callback)
 	content.add_child(b)
+	if rect.size.x>=44.0 and rect.size.y>=30.0 and radius>0:
+		var frame=EnchantedTheme.new()
+		frame.mode="frame"
+		frame.radius=float(radius)
+		frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+		b.add_child(frame)
 	return b
 
 func glyph(rect: Rect2, kind: String, tint: Color=GOLD, fill: Color=Color.TRANSPARENT) -> Control:
@@ -656,10 +689,11 @@ func redraw() -> void:
 	incubation_hint=null
 	if DisplayServer.get_name()!="headless":
 		DisplayServer.screen_set_keep_on(screen=="hatch")
-	panel(Rect2(0,0,480,900),BG,0)
-	# Dark layered backdrop and thin gilded outline.
-	panel(Rect2(9,10,462,880),Color("#19343d"),27,Color("#78806d"))
-	panel(Rect2(16,17,448,866),BG,23,Color("#476268"))
+	var backdrop=EnchantedTheme.new()
+	backdrop.mode="backdrop"
+	backdrop.position=Vector2.ZERO
+	backdrop.size=Vector2(480,900)
+	content.add_child(backdrop)
 	match screen:
 		"select": draw_select()
 		"hatch": draw_hatch()
@@ -671,6 +705,8 @@ func redraw() -> void:
 		"medals": draw_medals()
 		"garden": draw_garden()
 		"settings": draw_settings()
+		"parent_gate": draw_parent_gate()
+		"parents": draw_parents()
 		"network": draw_network()
 		"world": draw_world()
 		"account": draw_account()
@@ -695,10 +731,16 @@ func redraw() -> void:
 		"decor": draw_decor()
 
 func brand(subtitle: String) -> void:
-	label(Rect2(26,39,428,72),"Encantics",47,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	glyph(Rect2(30,63,26,26),"magic",GOLD)
-	glyph(Rect2(424,63,26,26),"magic",GOLD)
-	label(Rect2(35,120,410,24),subtitle,16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(26,34,428,72),"Encantics",52,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	glyph(Rect2(34,58,30,30),"magic",GOLD)
+	glyph(Rect2(416,58,30,30),"magic",GOLD)
+	var divider=EnchantedTheme.new()
+	divider.mode="frame"
+	divider.radius=6.0
+	divider.position=Vector2(150,108)
+	divider.size=Vector2(180,12)
+	content.add_child(divider)
+	label(Rect2(35,126,410,24),subtitle,16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func footer(line: String) -> void:
 	label(Rect2(25,852,430,25),line,13,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
@@ -728,7 +770,7 @@ func draw_select() -> void:
 		hit.pressed.connect(func(): selected=i; ping(); redraw())
 		content.add_child(hit)
 	button(Rect2(32,759,416,64),"Retomar incubação" if incubation_species==selected and incubation_elapsed>0 else "Incubar • %d moedas" % Pet.EGG_PRICE if pet.born else "Incubar ovo",start_incubation,palette(),BG,22)
-	if not pet.born:
+	if not pet.born and not (pet.child_mode and not parent_unlocked):
 		button(Rect2(359,31,98,32),"Rede",func(): open_network("select"),PANEL,TEAL,13,10)
 	if pet.born:
 		button(Rect2(24,31,77,32),"Voltar",open_collection,PANEL,CREAM,13,10)
@@ -768,9 +810,9 @@ func load_incubation() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
 		return
 	selected=incubation_species
-	incubation_elapsed=clampf(float(d.get("elapsed",0)),0,INCUBATION_SECONDS)
-	cracks=clampi(floori(incubation_elapsed/INCUBATION_SECONDS*3),0,3)
-	screen="name" if incubation_elapsed>=INCUBATION_SECONDS else "hatch"
+	incubation_elapsed=clampf(float(d.get("elapsed",0)),0,incubation_seconds())
+	cracks=clampi(floori(incubation_elapsed/incubation_seconds()*3),0,3)
+	screen="name" if incubation_elapsed>=incubation_seconds() else "hatch"
 
 func start_incubation() -> void:
 	if show_loss(): return
@@ -784,26 +826,26 @@ func start_incubation() -> void:
 		incubation_species=selected
 		incubation_elapsed=0
 	incubation_save_tick=0
-	cracks=clampi(floori(incubation_elapsed/INCUBATION_SECONDS*3),0,3)
-	screen="name" if incubation_elapsed>=INCUBATION_SECONDS else "hatch"
+	cracks=clampi(floori(incubation_elapsed/incubation_seconds()*3),0,3)
+	screen="name" if incubation_elapsed>=incubation_seconds() else "hatch"
 	save_incubation()
 	ping()
 	redraw()
 
 func advance_incubation(seconds: float) -> void:
 	if not app_active or screen!="hatch" or seconds<=0: return
-	incubation_elapsed=minf(INCUBATION_SECONDS,incubation_elapsed+seconds)
+	incubation_elapsed=minf(incubation_seconds(),incubation_elapsed+seconds)
 	incubation_save_tick+=seconds
-	cracks=clampi(floori(incubation_elapsed/INCUBATION_SECONDS*3),0,3)
+	cracks=clampi(floori(incubation_elapsed/incubation_seconds()*3),0,3)
 	if is_instance_valid(art): art.cracks=cracks
 	if is_instance_valid(incubation_label):
-		var remaining:=maxi(0,ceili(INCUBATION_SECONDS-incubation_elapsed))
+		var remaining:=maxi(0,ceili(incubation_seconds()-incubation_elapsed))
 		incubation_label.text="%02d:%02d" % [remaining/60,remaining%60]
-		incubation_fill.size.x=400*incubation_elapsed/INCUBATION_SECONDS
+		incubation_fill.size.x=400*incubation_elapsed/incubation_seconds()
 	if incubation_save_tick>=5.0:
 		incubation_save_tick=0
 		save_incubation()
-	if incubation_elapsed>=INCUBATION_SECONDS:
+	if incubation_elapsed>=incubation_seconds():
 		save_incubation()
 		screen="name"
 		ping()
@@ -816,10 +858,10 @@ func draw_hatch() -> void:
 	art=make_art(Rect2(20,214,440,400),selected,"egg")
 	art.cracks=cracks
 	incubation_hint=label(Rect2(30,623,420,31),"Mantenha Encantics aberto para incubar",16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	var remaining:=maxi(0,ceili(INCUBATION_SECONDS-incubation_elapsed))
+	var remaining:=maxi(0,ceili(incubation_seconds()-incubation_elapsed))
 	incubation_label=label(Rect2(30,661,420,49),"%02d:%02d" % [remaining/60,remaining%60],34,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(40,719,400,12),Color("#38545c"),6)
-	incubation_fill=panel(Rect2(40,719,maxf(1,400*incubation_elapsed/INCUBATION_SECONDS),12),palette(),6)
+	incubation_fill=panel(Rect2(40,719,maxf(1,400*incubation_elapsed/incubation_seconds()),12),palette(),6)
 	button(Rect2(32,759,416,64),"Aquecer o ovo",hatch,palette(),BG,21)
 	footer("O tempo pausa fora do aplicativo.")
 	button(Rect2(24,31,77,32),"Voltar",func(): save_incubation(); screen="farewell" if not pet.pending_legacy.is_empty() else "collection" if pet.born else "select"; redraw(),PANEL,CREAM,13,10)
@@ -866,7 +908,7 @@ func draw_name() -> void:
 	footer("Cuide do seu Draco e desperte sua magia.")
 
 func adopt() -> void:
-	if screen!="name" or incubation_elapsed<INCUBATION_SECONDS: return
+	if screen!="name" or incubation_elapsed<incubation_seconds(): return
 	var inherited:bool=not pet.pending_legacy.is_empty()
 	var paused:Dictionary=pet.pending_legacy.get("paused_egg",{}) if inherited else {}
 	if inherited:
@@ -886,7 +928,7 @@ func adopt() -> void:
 		incubation_elapsed=0
 		if not paused.is_empty() and pet.free_slot()>=0 and not pet.owns(int(paused.get("species",-1))):
 			incubation_species=clampi(int(paused.species),0,5)
-			incubation_elapsed=clampf(float(paused.get("elapsed",0)),0,INCUBATION_SECONDS)
+			incubation_elapsed=clampf(float(paused.get("elapsed",0)),0,incubation_seconds())
 			save_incubation()
 	attention_elapsed=0
 	emotion_until=0
@@ -900,7 +942,7 @@ func adopt() -> void:
 func draw_house() -> void:
 	if not pet.born: return
 	label(Rect2(25,26,304,39),pet.pet_name,28,CREAM,DISPLAY_FONT)
-	stage_label=label(Rect2(26,64,179,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],13,MUTED,BOLD)
+	stage_label=label(Rect2(26,64,179,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15 if pet.child_mode else 13,MUTED,BOLD)
 	panel(Rect2(334,27,89,35),Color("#3e4b46"),14,Color("#9e936b"))
 	glyph(Rect2(340,35,19,19),"coin",GOLD)
 	coin_label=label(Rect2(363,27,53,35),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -909,7 +951,7 @@ func draw_house() -> void:
 	button(Rect2(208,65,83,25),"Coleção",open_collection,PANEL,CREAM,12,8)
 	button(Rect2(296,65,77,25),"Diário",open_daily,PANEL,CREAM,12,8)
 	button(Rect2(378,65,80,25),"Foto",open_photo,PANEL,CREAM,12,8)
-	level_label=label(Rect2(26,91,220,20),"Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)],13,TEAL,BOLD)
+	level_label=label(Rect2(26,91,220,20),"Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)],15 if pet.child_mode else 13,TEAL,BOLD)
 	growth_label=label(Rect2(240,91,214,20),growth_hint(),13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(26,114,428,7),Color("#35525b"),4)
 	xp_fill=panel(Rect2(26,114,maxf(1,428*pet.growth_progress()),7),GOLD,4)
@@ -926,8 +968,8 @@ func draw_house() -> void:
 		var y:=137+floori(float(i)/3.0)*50
 		panel(Rect2(x,y,140,46),PANEL,12)
 		glyph(Rect2(x+6,y+4,17,17),STAT_GLYPHS[i],STAT_COLORS[i])
-		label(Rect2(x+27,y+4,67,20),Pet.STAT_NAMES[i],12,CREAM,BOLD)
-		var value:=label(Rect2(x+91,y+4,43,20),"%d%%" % roundi(pet.needs[i]),12,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+		label(Rect2(x+27,y+4,67,20),Pet.STAT_NAMES[i],14 if pet.child_mode else 12,CREAM,BOLD)
+		var value:=label(Rect2(x+91,y+4,43,20),"%d%%" % roundi(pet.needs[i]),14 if pet.child_mode else 12,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 		values.append(value)
 		panel(Rect2(x+8,y+28,124,7),Color("#36535b"),4)
 		var bar:=panel(Rect2(x+8,y+28,124*float(pet.needs[i])/100.0,7),STAT_COLORS[i],4)
@@ -941,9 +983,9 @@ func draw_house() -> void:
 		for style in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 		hit.pressed.connect(open_clinic if i==4 else open_routine)
 		content.add_child(hit)
-	label(Rect2(25,242,103,27),ROOM_NAMES[room].to_upper(),14,GOLD,BOLD)
-	button(Rect2(130,240,116,30),"Cuidados ›",open_routine,PANEL,TEAL,13,9)
-	mood_label=label(Rect2(251,242,204,27),"",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(Rect2(25,242,103,27),ROOM_NAMES[room].to_upper(),15 if pet.child_mode else 14,GOLD,BOLD)
+	button(Rect2(130,236,150,38) if pet.child_mode else Rect2(130,240,116,30),"Cuidar ›" if pet.child_mode else "Cuidados ›",open_routine,TEAL if pet.child_mode else PANEL,BG if pet.child_mode else TEAL,16 if pet.child_mode else 13,12)
+	mood_label=label(Rect2(288,242,167,27),"",15 if pet.child_mode else 14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(20,275,440,400),PANEL,10,Color("#557277"))
 	art=make_art(Rect2(20,275,440,400),pet.species,"pet",room)
 	art.sleeping=pet.sleeping
@@ -964,7 +1006,7 @@ func draw_house() -> void:
 	art.world.set_sleeping(pet.sleeping)
 	var hints:=[str(Personality.profile(pet.species).walk)+" • toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Solte a bola para "+pet.pet_name+" perseguir.","Jogue com "+pet.pet_name+" ou grave sua voz."]
 	var room_hint:String=Personality.text("sleep",pet.species) if pet.sleeping else hints[room]
-	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else room_hint,14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else room_hint,16 if pet.child_mode else 14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	warning_button=button(Rect2(26,680,428,34),"",go_to_care,Color("#6c3945"),CREAM,13,10)
 	warning_button.hide()
 	match room:
@@ -994,7 +1036,7 @@ func draw_house() -> void:
 		var fore:=BG if room==i else CREAM
 		button(Rect2(x,805,84,67),"",func(): room=i; status=""; redraw(); ping(),TEAL if room==i else PANEL,fore,14,13)
 		glyph(Rect2(x+28,812,28,28),ROOM_GLYPHS[i],fore)
-		label(Rect2(x+2,842,80,22),ROOM_NAMES[i],13,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x+2,842,80,22),ROOM_NAMES[i],15 if pet.child_mode else 13,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func local_day_phase() -> String:
 	var h:int=Time.get_time_dict_from_system().hour
@@ -1651,6 +1693,9 @@ func refresh_garden()->void:
 		garden_buttons[i].disabled=phase in ["sprout","growing"] or (phase=="empty" and pet.coins<int(Garden.CROPS[garden_crop].price))
 
 func open_echo()->void:
+	if pet.child_mode and not parent_unlocked:
+		open_parents_gate("echo")
+		return
 	pet.advance(now())
 	if show_loss() or not pet.born: return
 	if not pet.can_play():
@@ -1795,7 +1840,8 @@ func choose_arcade_page(which:int)->void:
 func draw_arcade_menu() -> void:
 	brand("SALÃO DE JOGOS")
 	button(Rect2(25,31,99,30),"Troféus",open_medals,PANEL,CREAM,13,9)
-	button(Rect2(355,31,99,30),"Eco da voz",open_echo,PANEL,CREAM,13,9)
+	if not (pet.child_mode and not parent_unlocked):
+		button(Rect2(355,31,99,30),"Eco da voz",open_echo,PANEL,CREAM,13,9)
 	var mini=make_art(Rect2(28,149,80,85),pet.species,"pet_icon")
 	mini.stage=pet.growth_stage()
 	label(Rect2(114,148,335,39),"Jogos de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
@@ -1960,7 +2006,7 @@ func draw_game() -> void:
 			emblem.species=pet.species
 			emblem.tint=accent.lightened(.18)
 			content.add_child(emblem)
-			emblem.hide()
+			emblem.modulate=Color(1,1,1,0.16)
 			game_symbols.append(emblem)
 	game_goal_label=label(Rect2(30,779,173,25),"",12,GOLD,BOLD)
 	panel(Rect2(203,786,245,9),PANEL_DARK,5)
@@ -1987,8 +2033,8 @@ func choose_target() -> void:
 	game_next=1.10
 	for i in range(game_cells.size()):
 		if is_instance_valid(game_cells[i]):
-			game_cells[i].text="" if game_target==i else "·"
-			game_symbols[i].visible=game_target==i
+			game_cells[i].text=""
+			game_symbols[i].modulate=Color(1,1,1,1.0 if game_target==i else 0.16)
 			game_cells[i].add_theme_color_override("font_color",GOLD if game_target==i else Color("#597784"))
 
 func hit_target(i: int) -> void:
@@ -2071,14 +2117,98 @@ func draw_settings() -> void:
 	button(Rect2(42,399,396,51),"Testar reação do Draco",demo_balance,GOLD,BG,17)
 	panel(Rect2(26,482,428,121),PANEL,18)
 	label(Rect2(42,492,396,30),"Progresso",19,CREAM,BOLD)
-	label(Rect2(42,523,396,25),"Protótipo: o progresso pode ser reiniciado.",15,MUTED)
+	label(Rect2(42,523,396,25),"Cópia automática guardada no aparelho.",15,MUTED)
 	button(Rect2(42,551,396,44),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,15)
 	panel(Rect2(26,615,428,123),PANEL,18)
-	label(Rect2(42,622,396,31),"Rede Encantada",20,CREAM,BOLD)
-	label(Rect2(42,653,396,22),"Conexão opcional com o mundo dos Dracos",14,MUTED)
-	button(Rect2(42,684,396,44),"Abrir rede  ›",func(): open_network("settings"),PANEL_DARK,TEAL,15)
+	label(Rect2(42,622,396,31),"Área dos pais",20,CREAM,BOLD)
+	label(Rect2(42,653,396,22),"Modo criança, cópia de segurança e rede",14,MUTED)
+	button(Rect2(42,684,396,44),"Abrir área dos pais  ›",func(): open_parents_gate("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.20")
+	footer("Encantics • Versão 0.22")
+
+func load_child_mode_preference()->void:
+	var cfg:=ConfigFile.new()
+	if cfg.load(preferences_path)==OK and cfg.has_section_key("parents","child_mode"):
+		pet.child_mode=bool(cfg.get_value("parents","child_mode",true))
+
+func save_child_mode_preference()->void:
+	var cfg:=ConfigFile.new()
+	cfg.load(preferences_path)
+	cfg.set_value("parents","child_mode",pet.child_mode)
+	cfg.save(preferences_path)
+
+func open_parents_gate(target:String)->void:
+	parent_gate_target=target
+	if parent_unlocked:
+		enter_parents_target()
+		return
+	gate_a=rng.randi_range(6,9)
+	gate_b=rng.randi_range(5,9)
+	gate_options=[gate_a+gate_b,gate_a+gate_b+2,gate_a+gate_b-3]
+	gate_options.shuffle()
+	gate_notice=""
+	screen="parent_gate"
+	redraw()
+
+func enter_parents_target()->void:
+	match parent_gate_target:
+		"echo": open_echo()
+		"network": open_network(network_return)
+		_:
+			screen="parents"
+			redraw()
+
+func answer_gate(value:int)->void:
+	if value==gate_a+gate_b:
+		parent_unlocked=true
+		enter_parents_target()
+	else:
+		gate_notice="Não foi dessa vez. Tente outra continha."
+		open_parents_gate(parent_gate_target)
+		gate_notice="Não foi dessa vez. Tente outra continha."
+		redraw()
+
+func draw_parent_gate()->void:
+	brand("ÁREA DOS PAIS")
+	panel(Rect2(26,200,428,300),PANEL,18)
+	label(Rect2(42,232,396,34),"Para um adulto responder:",19,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(42,282,396,60),"Quanto é %d + %d?" % [gate_a,gate_b],40,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(gate_options.size()):
+		var value:int=gate_options[i]
+		button(Rect2(52+i*132,382,116,72),str(value),func(): answer_gate(value),TEAL,BG,28)
+	if not gate_notice.is_empty():
+		label(Rect2(42,522,396,28),gate_notice,16,Color("#f3aaa0"),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(42,580,396,56),"Aqui ficam o modo criança, a cópia de\nsegurança, o microfone e a rede.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(27,750,426,65),"Voltar",func(): screen="house" if pet.born else "select"; redraw(),GOLD,BG,20)
+
+func toggle_child_mode()->void:
+	pet.child_mode=not pet.child_mode
+	save_child_mode_preference()
+	if pet.born or not pet.collection.is_empty():
+		pet.advance(now())
+		pet.save()
+	parents_notice="Modo criança ligado: sem morte, ritmo gentil." if pet.child_mode else "Modo clássico ligado: regras originais de cuidado."
+	redraw()
+
+func draw_parents()->void:
+	brand("ÁREA DOS PAIS")
+	panel(Rect2(26,178,428,150),PANEL,18)
+	label(Rect2(42,190,250,30),"Modo criança",21,CREAM,BOLD)
+	button(Rect2(303,190,135,52),"Ligado" if pet.child_mode else "Desligado",toggle_child_mode,TEAL if pet.child_mode else PANEL_DARK,BG if pet.child_mode else CREAM,16)
+	label(Rect2(42,252,396,62),"Ligado: o Draco nunca morre nem parte, um guardião\ncuida dele na ausência e o crescimento é mais rápido.\nDesligado: modo clássico, com doença e partida.",14,MUTED)
+	panel(Rect2(26,344,428,196),PANEL,18)
+	label(Rect2(42,356,396,30),"Cópia de segurança",20,CREAM,BOLD)
+	label(Rect2(42,390,396,24),"Guarde ou restaure o progresso deste aparelho.",14,MUTED)
+	button(Rect2(42,422,192,52),"Exportar cópia",func(): parents_notice="Cópia exportada para o aparelho." if pet.export_backup("user://encantics_copia.json") else "Não foi possível exportar."; redraw(),TEAL,BG,15)
+	button(Rect2(246,422,192,52),"Importar cópia",func(): parents_notice="Cópia importada. Bem-vindo de volta!" if pet.import_backup("user://encantics_copia.json",now()) else "Nenhuma cópia válida encontrada."; redraw(),PANEL_DARK,TEAL,15)
+	if not parents_notice.is_empty():
+		label(Rect2(42,486,396,40),parents_notice,15,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(26,556,428,123),PANEL,18)
+	label(Rect2(42,563,396,31),"Rede Encantada",20,CREAM,BOLD)
+	label(Rect2(42,594,396,22),"Conexão opcional, só com um adulto",14,MUTED)
+	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("parents"),PANEL_DARK,TEAL,15)
+	button(Rect2(27,700,426,60),"Voltar para casa",func(): screen="house" if pet.born else "settings"; redraw(),GOLD,BG,20)
+	footer("Encantics • Versão 0.22")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -2126,6 +2256,10 @@ func on_world_balance(phase:String)->void:
 	voice_next=elapsed+5
 
 func open_network(back: String="settings") -> void:
+	if pet.child_mode and not parent_unlocked:
+		network_return=back
+		open_parents_gate("network")
+		return
 	network_return=back
 	screen="network"
 	# A prior successful check is not a guarantee of current connectivity.
@@ -2431,6 +2565,7 @@ func home() -> void:
 	redraw()
 
 func growth_hint() -> String:
+	if pet.child_mode and pet.growth_stage()>=Pet.GROWTH_STAGES.size()-1: return "Adulto e feliz  ›"
 	if pet.growth_stage()>=Pet.GROWTH_STAGES.size()-1: return "Jornada: "+pet.format_age(pet.growth_remaining(),true)+"  ›"
 	return "Próxima fase: "+pet.format_age(pet.growth_remaining(),true)+"  ›"
 
@@ -2452,15 +2587,15 @@ func draw_growth() -> void:
 		var mini=make_art(Rect2(38,y+4,81,82),pet.species,"pet_icon")
 		mini.stage=i
 		label(Rect2(130,y+7,307,29),Pet.GROWTH_STAGES[i],20,CREAM if unlocked else MUTED,BOLD)
-		var line:String="Fase atual • "+Pet.GROWTH_MILESTONES[i] if highlight else "Concluída • "+Pet.GROWTH_MILESTONES[i] if unlocked else "A partir de "+Pet.GROWTH_MILESTONES[i]
+		var line:String="Fase atual • "+str(pet.milestones()[i]) if highlight else "Concluída • "+str(pet.milestones()[i]) if unlocked else "A partir de "+str(pet.milestones()[i])
 		label(Rect2(130,y+34,304,21),line,13,col,BOLD)
 		label(Rect2(130,y+55,304,18),Personality.stage_hint(pet.species,i),12,MUTED)
 		panel(Rect2(130,y+78,294,7),Color("#34535b"),4)
 		var amount:float=1.0 if i<current else pet.growth_progress() if highlight else 0.0
 		if amount>0: panel(Rect2(130,y+78,maxf(1,294*amount),7),col,4)
-	label(Rect2(25,752,430,28),"Às 200h, parte e deixa um ovo de outro elemento.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,752,430,28),"Seu Draco fica com você, crescendo um pouquinho a cada dia." if pet.child_mode else "Às 200h, parte e deixa um ovo de outro elemento.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,792,424,57),"Voltar para casa",home,TEAL,BG,19)
-	footer("O tempo pausa fora do jogo. XP não acelera a idade.")
+	footer("Um guardião cuida dele enquanto você está fora." if pet.child_mode else "O tempo pausa fora do jogo. XP não acelera a idade.")
 
 func open_collection() -> void:
 	var old_memories:int=pet.legacy.size()
@@ -2764,6 +2899,9 @@ func copy_caption() -> void:
 	if is_instance_valid(status_label): status_label.text=photo_notice
 
 func share_whatsapp() -> void:
+	if pet.child_mode and not parent_unlocked:
+		open_parents_gate("parents")
+		return
 	var url:="https://wa.me/?text="+photo_caption().uri_encode()
 	var err:=OS.shell_open(url)
 	photo_notice="Escolha o contato no WhatsApp." if err==OK else "Não foi possível abrir. Use Copiar legenda."
