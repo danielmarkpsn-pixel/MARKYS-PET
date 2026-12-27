@@ -100,9 +100,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if command -v xvfb-run >/dev/null && command -v ffmpeg >/dev/null; then
-            xvfb-run -a timeout 135 godot --path . --resolution 480x900 --fixed-fps 30 --write-movie "$PWD/build/encantics-movimento.avi" --script res://tests/motion_preview.gd
-            ffmpeg -y -i build/encantics-movimento.avi -vf "scale=480:900:flags=lanczos" -c:v libx264 -crf 23 -pix_fmt yuv420p -movflags +faststart -an build/encantics-movimento.mp4
+          if command -v xvfb-run >/dev/null; then
+            xvfb-run -a timeout 150 godot --path . --resolution 360x676 --fixed-fps 30 --write-movie "$PWD/build/encantics-movimento.avi" --script res://tests/motion_preview.gd
+            test -s build/encantics-movimento.avi
+            if command -v ffmpeg >/dev/null; then
+              ffmpeg -y -i build/encantics-movimento.avi -vf "scale=480:900:flags=lanczos" -c:v libx264 -crf 23 -pix_fmt yuv420p -movflags +faststart -an build/encantics-movimento.mp4 && rm build/encantics-movimento.avi
+            fi
           fi
 
       - name: Gravar demonstração da jogabilidade
@@ -183,6 +186,7 @@ jobs:
             build/test-results.txt
             build/screenshots/*.png
             build/encantics-movimento.mp4
+            build/encantics-movimento.avi
             build/encantics-demo.mp4
           if-no-files-found: error
           retention-days: 14
@@ -197,5 +201,6 @@ jobs:
             build/test-results.txt
             build/screenshots/*.png
             build/encantics-movimento.mp4
+            build/encantics-movimento.avi
           if-no-files-found: error
           retention-days: 14

@@ -27,6 +27,12 @@ func run()->void:
 		var w=ui.art.world
 		check(ui.art.walk_cycle_regions.size()==20 and ui.art.jump_cycle_regions.size()==20,"element %d loads complete illustrated motion atlases" % spec)
 		var im:Image=ui.art.walk_cycle_tex.get_image()
+		# Texture coordinates must enclose the true rows, not truncate upper
+		# portions of wings/horns at the theoretical 1/5 texture boundary.
+		var bounds_ok:=true
+		for frame in ui.art.walk_cycle_regions:
+			if frame.size.x<60 or frame.size.y<60 or frame.end.x>im.get_width() or frame.end.y>im.get_height(): bounds_ok=false
+		check(bounds_ok,"element %d all motion frames use verified nonempty alpha bounds" % spec)
 		for stage in range(5):
 			ui.pet.growth_seconds=Pet.GROWTH_THRESHOLDS[stage]
 			ui.refresh_stats()

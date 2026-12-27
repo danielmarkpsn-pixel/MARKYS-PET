@@ -47,6 +47,7 @@ const PET_ATLAS_PATH := "res://assets/pets.webp"
 const EGG_ATLAS_PATH := "res://assets/eggs.webp"
 const WorldScript=preload("res://scripts/pet_world.gd")
 const Motion=preload("res://scripts/draco_motion.gd")
+const MotionFrames=preload("res://scripts/draco_motion_frames.gd")
 const WALK_ATLAS_PATH := "res://assets/walk.webp"
 const SLEEP_ATLAS_PATH := "res://assets/sleep.webp"
 static var walk_atlas: Texture2D
@@ -167,7 +168,8 @@ func get_motion_atlas(path:String)->Dictionary:
 		return motion_cache[path]
 	if not ResourceLoader.exists(path): return {}
 	var tex:Texture2D=load(path)
-	var regions:=split_atlas(tex,4,5)
+	var regions:=MotionFrames.for_path(path)
+	if regions.size()!=20: return {}
 	var entry:Dictionary={"tex":tex,"regions":regions}
 	motion_cache[path]=entry
 	motion_cache_order.append(path)

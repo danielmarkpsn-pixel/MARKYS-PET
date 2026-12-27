@@ -373,7 +373,7 @@ func run() -> void:
 			if is_instance_valid(ui.status_label): ui.status_label.text=ui.status
 			await capture("73-passos-%d-%d" % [spec,life])
 		actor_world.moving=false
-		actor_world.actor.position.y=225
+		actor_world.actor.position.y=maxf(225,actor_world.body_height+15)
 		ui.status="Salto • "+ui.pet.stage()
 		if is_instance_valid(ui.status_label): ui.status_label.text=ui.status
 		await capture("74-salto-adulto-%d" % spec)

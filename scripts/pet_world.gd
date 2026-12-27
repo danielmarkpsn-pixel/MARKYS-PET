@@ -568,7 +568,7 @@ func pointer_move(p: Vector2) -> void:
 		instruction.emit("Arraste para mover; solte para aterrissar.")
 	if drag=="pet":
 		track_touch_swing(p.x,clock)
-		actor.position=Vector2(clamp_destination(p.x+grab_offset.x),clampf(p.y+grab_offset.y,105,FLOOR_Y-1))
+		actor.position=Vector2(clamp_destination(p.x+grab_offset.x),clampf(p.y+grab_offset.y,clampf(body_height+14,105,FLOOR_Y-45),FLOOR_Y-1))
 		actor.velocity=Vector2.ZERO
 		target_x=actor.position.x
 	elif drag=="prop":
