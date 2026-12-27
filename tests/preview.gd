@@ -353,6 +353,30 @@ func run() -> void:
 	await capture("71-trava-pais")
 	ui.answer_gate(ui.gate_a+ui.gate_b)
 	await capture("72-area-pais")
+	# Actual frame selection per element and life stage; no stand-ins.
+	ui.pet.child_mode=false
+	for spec in range(6):
+		ui.pet.start(spec,ui.pet.SPECIES[spec].name,ui.now())
+		ui.pet.needs=[85.0,85.0,85.0,75.0,100.0,65.0]
+		ui.room=3
+		ui.screen="house"
+		ui.redraw()
+		var actor_world=ui.art.world
+		actor_world.set_physics_process(false)
+		for life in range(5):
+			ui.pet.growth_seconds=ui.pet.thresholds()[life]
+			ui.refresh_stats()
+			actor_world.moving=true
+			actor_world.gait=.5
+			actor_world.actor.position=Vector2(220,actor_world.FLOOR_Y-1)
+			ui.status="Passos • "+ui.pet.stage()
+			if is_instance_valid(ui.status_label): ui.status_label.text=ui.status
+			await capture("73-passos-%d-%d" % [spec,life])
+		actor_world.moving=false
+		actor_world.actor.position.y=225
+		ui.status="Salto • "+ui.pet.stage()
+		if is_instance_valid(ui.status_label): ui.status_label.text=ui.status
+		await capture("74-salto-adulto-%d" % spec)
 	ui.home()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))

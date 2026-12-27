@@ -8,10 +8,11 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.22)
+## Estado atual (v0.23)
 
 - Seis Dracos elementais ilustrados, até seis residentes no santuário.
-- Casa com cinco ambientes e física 2D: o Draco anda, pula, segue o toque,
+- Casa com cinco ambientes, 180 novos quadros exclusivos de movimentação (30 formas), passo por distância, virada, preparação de salto e aterrissagem.
+- O Draco anda, pula, segue o toque,
   persegue a bola e reage a carinho, cócegas, comida, banho e sono.
 - Dez minijogos, jardim, despensa/farmácia, clínica, acessórios, decoração,
   missões diárias sem punição, medalhas e álbum de memórias.
@@ -55,7 +56,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual: Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.22-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.23-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

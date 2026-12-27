@@ -18,6 +18,7 @@ var swing_start:=0.0
 var pending_tumble:=false
 
 const Personality=preload("res://scripts/draco_personality.gd")
+const Motion=preload("res://scripts/draco_motion.gd")
 
 const FLOOR_Y := 338.0
 const ROOM_WIDTH := 440.0
@@ -41,6 +42,20 @@ var prop_home := Vector2(354,278)
 var target_x := 220.0
 var facing := 1.0
 var facing_blend := 1.0
+var visual_facing:=1.0
+var turn_progress:=1.0
+var turn_from:=1.0
+var turn_to:=1.0
+var jump_windup:=0.0
+var jump_queued:=false
+var jump_strength:=0.0
+var grab_offset:=Vector2.ZERO
+var body_width:=150.0
+var body_height:=175.0
+var room_margin:=76.0
+var motion_clock:=0.0
+var footsteps:=0
+var last_step:=0
 var land_pulse := 0.0
 var was_airborne := false
 var prev_velocity_y := 0.0
@@ -165,10 +180,11 @@ func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
 	sleep_goal=value
 	if value:
+		cancel_jump()
 		cancel_balance()
 		interrupt_gesture()
 		stubborn_hold=0
-		target_x=98 if room==0 else actor.position.x
+		target_x=bed_approach() if room==0 else actor.position.x
 		walk_timer=99
 		chase_left=0
 		active_move=false
@@ -178,6 +194,8 @@ func set_sleeping(value: bool) -> void:
 
 func configure_life(stage:int, trust:float, allowed:bool) -> void:
 	temperament_stage=clampi(stage,0,4)
+	room_margin=Motion.margin(temperament_stage,body_width)
+	if not sleep_goal: target_x=clamp_destination(target_x)
 	bond=clampf(trust,0,100)
 	idle_allowed=allowed
 	if not idle_allowed:
@@ -197,6 +215,7 @@ func gesture_progress() -> float:
 func suspend_interaction() -> void:
 	if not foreground: return
 	foreground=false
+	cancel_jump()
 	cancel_balance()
 	interrupt_gesture()
 	pressed=false
@@ -209,8 +228,11 @@ func suspend_interaction() -> void:
 	chase_left=0
 	active_move=false
 	if is_instance_valid(actor):
-		target_x=98 if sleep_goal and room==0 else actor.position.x
+		target_x=bed_approach() if sleep_goal and room==0 else actor.position.x
 		actor.velocity=Vector2.ZERO
+		moving=false
+		land_pulse=0
+		accel_x=0
 	if is_instance_valid(prop):
 		resume_prop_frozen=prop.freeze
 		prop.linear_velocity=Vector2.ZERO
@@ -250,7 +272,7 @@ func choose_idle() -> void:
 		if bond>=70 and rng.randf()<.42 and absf(actor.position.x-220)>28:
 			direction=signf(220-actor.position.x)
 			travel=minf(travel,absf(actor.position.x-220))
-		target_x=clampf(actor.position.x+direction*travel*rng.randf_range(.60,1.0),76,364)
+		target_x=clamp_destination(actor.position.x+direction*travel*rng.randf_range(.60,1.0))
 		active_move=false
 	walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,rng.randf())
 
@@ -268,13 +290,54 @@ func visual_scale() -> float:
 	return lerpf(1.0,bed_scale,rest_progress) if room==0 else 1.0
 
 func is_airborne() -> bool:
-	return is_instance_valid(actor) and (actor.position.y<FLOOR_Y-7 or drag=="pet")
+	return is_instance_valid(actor) and (actor.position.y<FLOOR_Y-2.5 or drag=="pet")
+
+func clamp_destination(x:float)->float:
+	return clampf(x,room_margin,ROOM_WIDTH-room_margin)
+
+func bed_approach()->float:
+	return maxf(98.0,room_margin)
+
+func set_body_metrics(width:float,height:float)->void:
+	body_width=maxf(80,width)
+	body_height=maxf(80,height)
+	room_margin=Motion.margin(temperament_stage,body_width)
+	if sleep_goal and room==0 and not resting: target_x=bed_approach()
+	elif not resting: target_x=clamp_destination(target_x)
+
+func cancel_jump()->void:
+	jump_windup=0
+	jump_queued=false
+
+func movement_state()->String:
+	if balance.holds_body(): return "balance"
+	if resting: return "rest"
+	if drag=="pet": return "drag"
+	if jump_queued: return "crouch"
+	if is_airborne(): return "airborne"
+	if land_pulse>.18: return "land"
+	if moving: return "walk"
+	return "idle"
+
+func facing_width()->float:
+	return Motion.turn_scale(turn_progress)
+
+func update_turn(delta:float)->void:
+	if turn_progress>=1.0 and visual_facing!=facing:
+		turn_from=visual_facing
+		turn_to=facing
+		turn_progress=0.0
+	if turn_progress<1.0:
+		turn_progress=minf(1.0,turn_progress+delta/([.15,.16,.18,.13,.15,.20][species]))
+		visual_facing=turn_to if turn_progress>=.5 else turn_from
+	facing_blend=visual_facing*facing_width()
+
 
 func walk_to(x: float, manual := true) -> void:
 	if sleep_goal or not foreground or balance.blocked(): return
 	if balance.holds_body(): cancel_balance()
 	interrupt_gesture()
-	target_x=clampf(x,76,364)
+	target_x=clamp_destination(x)
 	if manual and temperament_stage==3 and order_cooldown<=0 and absf(target_x-actor.position.x)>24:
 		manual_orders+=1
 		order_cooldown=2.4
@@ -285,30 +348,38 @@ func walk_to(x: float, manual := true) -> void:
 	walk_timer=3.4
 
 func jump() -> void:
-	if sleep_goal or not foreground or balance.blocked() or not is_instance_valid(actor): return
+	if sleep_goal or not foreground or balance.blocked() or not is_instance_valid(actor) or jump_queued or is_airborne() or drag!="": return
 	if balance.holds_body(): cancel_balance()
 	if energy<5 or unwell:
 		instruction.emit("Seu Draco está cansado. Hora de descansar!")
 		return
-	if actor.is_on_floor() or actor.position.y>FLOOR_Y-5:
+	if actor.is_on_floor() or actor.position.y>FLOOR_Y-3:
 		interrupt_gesture()
-		var jump_strength:float=[1.04,.88,.84,1.17,1.03,.78][species]
-		actor.velocity.y=-360.0*jump_strength*(.76 if temperament_stage==4 else 1.0)
-		interaction.emit("jump")
+		# Brief anticipation before take-off, and no extra impulses while airborne.
+		jump_queued=true
+		jump_windup=.05 if temperament_stage<=2 else .07
+		jump_strength=360.0*[1.04,.88,.84,1.17,1.03,.78][species]*[.90,1.0,.98,.90,.76][temperament_stage]
+		walk_timer=3.4
+		land_pulse=0.0
 
 func _physics_process(delta: float) -> void:
 	if not foreground or not is_instance_valid(actor): return
-	if pending_tumble and not is_airborne() and not pressed:
+	motion_clock+=delta
+	if pending_tumble and not is_airborne() and not pressed and land_pulse<=.18:
 		pending_tumble=false
 		request_balance_demo()
 	balance.step(delta)
 	if balance.holds_body():
+		cancel_jump()
 		moving=false
+		land_pulse=0
+		accel_x=0
 		actor.velocity.x=move_toward(actor.velocity.x,0,delta*850)
 		actor.velocity.y+=GRAVITY*delta
 		if actor.is_on_floor() and actor.velocity.y>0: actor.velocity.y=0
 		actor.move_and_slide()
 		target_x=actor.position.x
+		update_turn(delta)
 		return
 	gesture_left=maxf(0,gesture_left-delta)
 	if gesture_left<=0 and gesture_kind!="": interrupt_gesture()
@@ -332,11 +403,14 @@ func _physics_process(delta: float) -> void:
 		interaction.emit("settled")
 	rest_progress=move_toward(rest_progress,1.0 if resting else 0.0,delta*1.9)
 	if drag=="pet":
+		cancel_jump()
 		moving=false
+		land_pulse=0
+		was_airborne=true
 		actor.velocity=Vector2.ZERO
 		return
 	if prop_kind=="ball" and not sleep_goal and drag!="prop" and chase_left>0:
-		target_x=clampf(prop.position.x,76,364)
+		target_x=clamp_destination(prop.position.x)
 		if absf(actor.position.x-prop.position.x)<51 and prop.position.y>actor.position.y-60 and kick_cooldown<=0:
 			var kick_dir:=facing
 			if absf(prop.position.x-actor.position.x)>5: kick_dir=signf(prop.position.x-actor.position.x)
@@ -344,48 +418,77 @@ func _physics_process(delta: float) -> void:
 			prop.apply_torque_impulse(kick_dir*90)
 			kick_cooldown=1.1
 			interaction.emit("ball_hit")
-	if not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="":
+	if not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
 		# Wait only after arrival. Old behavior immediately re-routed mid-step.
 		if absf(actor.position.x-target_x)<8 and absf(actor.velocity.x)<15:
 			walk_timer-=delta
 			if walk_timer<=0: choose_idle()
+	# A jump uses an anticipation pose and then one physical impulse.
+	if jump_queued:
+		jump_windup-=delta
+		if sleep_goal or energy<5 or unwell: cancel_jump()
+		elif jump_windup<=0:
+			cancel_jump()
+			actor.velocity.y=-jump_strength
+			interaction.emit("jump")
 	var dist:=target_x-actor.position.x
 	var desired:=0.0
-	if not resting and gesture_kind=="" and stubborn_hold<=0 and absf(dist)>4:
+	var braking:float=float(element_profile.get("accel",480.0))*1.5
+	if not resting and not jump_queued and gesture_kind=="" and stubborn_hold<=0 and absf(dist)>1.5:
 		var locomotion:float=float(element_profile.get("speed",1.0))
 		var speed:=154.0*speed_scale*locomotion
 		if sleep_goal: speed=maxf(speed,106.0)
-		desired=signf(dist)*minf(speed,absf(dist)*4.6)
-		if chase_left>0 and prop_kind=="ball": desired*=1.24
-	# Eased locomotion: exponential approach instead of linear ramps,
-	# so starts, stops and turns feel alive instead of robotic.
+		if chase_left>0 and prop_kind=="ball": speed*=1.19
+		desired=Motion.desired_speed(dist,speed,braking)
 	var prev_vx:=actor.velocity.x
-	var blend:=1.0-exp(-delta*7.5)
-	actor.velocity.x=lerpf(actor.velocity.x,desired,blend)
-	accel_x=lerpf(accel_x,(actor.velocity.x-prev_vx)/maxf(delta,0.001),0.35)
+	if is_airborne():
+		# Air momentum follows through the jump; do not run in mid-air.
+		actor.velocity.x=move_toward(actor.velocity.x,desired,delta*braking*.25)
+	else:
+		var accel:float=float(element_profile.get("accel",480.0))
+		if signf(desired)!=signf(actor.velocity.x) or absf(desired)<absf(actor.velocity.x): accel=braking
+		actor.velocity.x=move_toward(actor.velocity.x,desired,delta*accel)
+		if desired==0 and absf(actor.velocity.x)<6: actor.velocity.x=0
+		# Prevent crossing the destination and immediately reversing.
+		if signf(actor.velocity.x)==signf(dist) and absf(actor.velocity.x*delta)>absf(dist):
+			actor.velocity.x=dist/maxf(delta,.001)
+	accel_x=lerpf(accel_x,(actor.velocity.x-prev_vx)/maxf(delta,.001),1.0-exp(-delta*14.0))
 	actor.velocity.y+=GRAVITY*delta
 	if actor.is_on_floor() and actor.velocity.y>0: actor.velocity.y=0
 	var old:=actor.position.x
 	prev_velocity_y=actor.velocity.y
 	actor.move_and_slide()
-	# Landing squash pulse, scaled by impact speed.
-	var airborne_now:=is_airborne()
-	if was_airborne and not airborne_now and prev_velocity_y>140.0:
-		land_pulse=clampf(prev_velocity_y/520.0,0.35,1.0)
+	var grounded:=actor.is_on_floor()
+	var airborne_now:=not grounded and (was_airborne or is_airborne() or actor.velocity.y<0)
+	# Actual floor contact sets a landing pulse once; no fake landing in air.
+	if was_airborne and grounded and prev_velocity_y>95.0:
+		land_pulse=clampf(prev_velocity_y/460.0,.35,1)
+		airborne_now=false
+	else:
+		land_pulse=maxf(0.0,land_pulse-delta*3.8)
 	was_airborne=airborne_now
-	land_pulse=maxf(0.0,land_pulse-delta*4.2)
-	facing_blend=move_toward(facing_blend,facing,delta*11.0)
 	var travelled:=absf(actor.position.x-old)
-	if absf(actor.velocity.x)>12:
+	if absf(actor.velocity.x)>8 and not airborne_now and not jump_queued and not resting:
 		facing=signf(actor.velocity.x)
 		moving=true
-		gait+=travelled/float(element_profile.get("stride",18.0))
+		gait+=travelled/Motion.stride(float(element_profile.get("stride",18.0)),temperament_stage)
+		var step:=floori(gait)
+		if step>last_step:
+			footsteps+=step-last_step
+			last_step=step
 	else: moving=false
-	if active_move and travelled>0:
+	update_turn(delta)
+	# Ground steps use the existing care cost; autonomous and airborne motion do not farm rewards.
+	if active_move and moving and travelled>0:
 		exertion_distance+=travelled
 		if exertion_distance>=150:
 			exertion.emit(exertion_distance)
 			exertion_distance=0
+	if active_move and not moving and not airborne_now and absf(dist)<2:
+		active_move=false
+	# After stage growth or a drag, walk back into the drawable room instead of teleporting.
+	if not sleep_goal and not pressed and not airborne_now and (actor.position.x<room_margin or actor.position.x>ROOM_WIDTH-room_margin):
+		target_x=clamp_destination(target_x)
 	if prop_kind!="" and drag!="prop" and (prop.position.y>420 or prop.position.x< -20 or prop.position.x>460):
 		select_prop(prop_kind)
 
@@ -394,20 +497,21 @@ func prop_near(p: Vector2) -> bool:
 
 func body_near(p: Vector2) -> bool:
 	var foot:=visual_feet()
-	var k:=visual_scale()*age_scale
-	var width:float=[158.0,188.0,170.0,198.0,175.0,181.0][species]
-	var height:float=[175.0,202.0,202.0,210.0,217.0][temperament_stage]
-	return Rect2(foot-Vector2(width*.5*k,height*k),Vector2(width*k,(height+7)*k)).has_point(p)
+	var k:=visual_scale()
+	var w:=body_width*k
+	var h:=body_height*k
+	return Rect2(foot-Vector2(w*.5,h),Vector2(w,h+8)).has_point(p)
 
 func mouth_near(p: Vector2) -> bool:
 	var foot:=visual_feet()
-	var k:=visual_scale()*age_scale
-	var height:float=[175.0,202.0,202.0,210.0,217.0][temperament_stage]
-	return p.distance_to(foot+Vector2(0,-height*.61*k))<71*maxf(.85,k)
+	var k:=visual_scale()
+	var x_offset:=body_width*.13*visual_facing*k if moving or temperament_stage>=2 else 0.0
+	return p.distance_to(foot+Vector2(x_offset,-body_height*.61*k))<71*maxf(.85,k*age_scale)
 
 func pointer_down(p: Vector2) -> void:
 	if pressed or not foreground or not is_instance_valid(actor) or balance.blocked(): return
 	if balance.holds_body(): cancel_balance()
+	cancel_jump()
 	swing_x=p.x; swing_direction=0; swing_count=0; swing_at=-10; swing_start=0
 	pending_tumble=false
 	interrupt_gesture()
@@ -440,6 +544,7 @@ func pointer_down(p: Vector2) -> void:
 		elif prop_kind=="feather": instruction.emit("Passe a pluma para fazer cócegas!")
 		else: instruction.emit("Toque o Draco com o cristal.")
 	elif body_near(p):
+		grab_offset=actor.position-p
 		drag="pet_pending"
 		active_move=false
 		chase_left=0
@@ -463,7 +568,7 @@ func pointer_move(p: Vector2) -> void:
 		instruction.emit("Arraste para mover; solte para aterrissar.")
 	if drag=="pet":
 		track_touch_swing(p.x,clock)
-		actor.position=Vector2(clampf(p.x,75,365),clampf(p.y+70,105,FLOOR_Y-1))
+		actor.position=Vector2(clamp_destination(p.x+grab_offset.x),clampf(p.y+grab_offset.y,105,FLOOR_Y-1))
 		actor.velocity=Vector2.ZERO
 		target_x=actor.position.x
 	elif drag=="prop":
@@ -496,8 +601,10 @@ func pointer_up(p: Vector2) -> void:
 			actor.velocity=Vector2.ZERO
 			target_x=actor.position.x
 			return
-		actor.velocity=Vector2(throw_velocity.x*.45,clampf(throw_velocity.y*.3,-155,190))
-		target_x=clampf(actor.position.x+actor.velocity.x*.26,76,364)
+		var release_age:=maxf(0,Time.get_ticks_msec()/1000.0-last_motion_time)
+		var momentum:=throw_velocity*exp(-release_age*12)
+		actor.velocity=Vector2(momentum.x*.45,clampf(momentum.y*.3,-155,190))
+		target_x=clamp_destination(actor.position.x+actor.velocity.x*.26)
 		walk_timer=2.6
 		instruction.emit("O Draco acompanha seus movimentos.")
 	elif held=="prop":
@@ -540,7 +647,7 @@ func track_touch_swing(x:float,clock:float)->void:
 	swing_x=x
 
 func balance_allowed()->bool:
-	return foreground and idle_allowed and not sleep_goal and not unwell and energy>=10 and is_instance_valid(actor) and not pressed and drag=="" and not is_airborne()
+	return foreground and idle_allowed and not sleep_goal and not unwell and energy>=10 and is_instance_valid(actor) and not pressed and drag=="" and not is_airborne() and not jump_queued and land_pulse<=.18
 
 func motion_sample(sample:Dictionary)->void:
 	if balance_allowed(): balance.feed(sample)
@@ -556,6 +663,7 @@ func cancel_balance()->void:
 
 func on_balance_changed(state:String)->void:
 	if state=="sway" or state=="fall":
+		cancel_jump()
 		interrupt_gesture()
 		chase_left=0; active_move=false; stubborn_hold=0; moving=false
 		if is_instance_valid(actor): target_x=actor.position.x

@@ -72,6 +72,7 @@ jobs:
           godot --headless --path . --script res://tests/test_routine.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_personality.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_motion.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_locomotion.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_child_mode.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_expanded_arcade.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_garden.gd --fixed-fps 60 | tee -a build/test-results.txt
@@ -92,6 +93,16 @@ jobs:
         run: |
           if command -v xvfb-run >/dev/null; then
             xvfb-run -a timeout 120 godot --path . --script res://tests/preview.gd
+          fi
+
+      - name: Gravar amostra da movimentação (sem APK)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v xvfb-run >/dev/null && command -v ffmpeg >/dev/null; then
+            xvfb-run -a timeout 135 godot --path . --resolution 480x900 --fixed-fps 30 --write-movie "$PWD/build/encantics-movimento.avi" --script res://tests/motion_preview.gd
+            ffmpeg -y -i build/encantics-movimento.avi -vf "scale=480:900:flags=lanczos" -c:v libx264 -crf 23 -pix_fmt yuv420p -movflags +faststart -an build/encantics-movimento.mp4
           fi
 
       - name: Gravar demonstração da jogabilidade
@@ -156,21 +167,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.22-debug.apk"
-          test -s build/Encantics-v0.22-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.22-debug.apk
-          (cd build && sha256sum Encantics-v0.22-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.23-debug.apk"
+          test -s build/Encantics-v0.23-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.23-debug.apk
+          (cd build && sha256sum Encantics-v0.23-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.22-ANDROID
+          name: ENCANTICS-v0.23-ANDROID
           path: |
-            build/Encantics-v0.22-debug.apk
+            build/Encantics-v0.23-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png
+            build/encantics-movimento.mp4
             build/encantics-demo.mp4
           if-no-files-found: error
           retention-days: 14
@@ -184,5 +196,6 @@ jobs:
           path: |
             build/test-results.txt
             build/screenshots/*.png
+            build/encantics-movimento.mp4
           if-no-files-found: error
           retention-days: 14

@@ -1455,6 +1455,7 @@ func refresh_stats() -> void:
 		if is_instance_valid(art.world):
 			art.world.age_scale=art.growth_scale()
 			art.world.configure_life(pet.growth_stage(),pet.bond,Personality.can_idle(pet.needs,pet.sleeping,pet.diagnosis()))
+			art.sync_movement_metrics()
 			art.world.energy=pet.needs[2]
 			art.world.unwell=pet.needs[4]<25 or pet.needs[0]<10
 			art.world.speed_scale=lerpf(.46,1.0,clampf(float(pet.needs[2])/75.0,0,1))*(.73 if pet.growth_stage()==4 else 1.0)*(.6 if pet.needs[4]<60 else 1.0)
@@ -2124,7 +2125,7 @@ func draw_settings() -> void:
 	label(Rect2(42,653,396,22),"Modo criança, cópia de segurança e rede",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir área dos pais  ›",func(): open_parents_gate("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.22")
+	footer("Encantics • Versão 0.23")
 
 func load_child_mode_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -2208,7 +2209,7 @@ func draw_parents()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional, só com um adulto",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar para casa",func(): screen="house" if pet.born else "settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.22")
+	footer("Encantics • Versão 0.23")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]

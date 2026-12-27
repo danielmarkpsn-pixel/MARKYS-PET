@@ -1,5 +1,29 @@
 # Encantics — Histórico de versões
 
+## v0.23 — Passos de verdade
+
+- **180 quadros de movimento:** quatro passos e duas poses de salto/pouso para
+  cada um dos seis Dracos em todas as cinco fases (30 formas). A arte do
+  filhote não é mais reutilizada durante a caminhada do adulto. A pose
+  selecionada depende do percurso real, não de um relógio que continua
+  rodando quando o animal para.
+- Caminhada com aceleração/frenagem específicas por elemento e idade,
+  redução ao chegar ao objetivo, virada sem colapsar a silhueta e limites
+  que respeitam a largura de cada idade. Salto com antecipação, impulso
+  único, pose no ar, contato efetivo com o chão e recuperação.
+- O arrasto conserva a posição original do dedo no corpo; a soltura usa
+  impulso limitado e perde velocidade quando o dedo fica parado. O
+  tombinho por toque ou sensor espera a aterrissagem antes de iniciar.
+- Renderização de um quadro coerente, sem sobrepor patas semitransparentes
+  ou recortar o corpo em faixas. Poeira leve fica no ponto de contato do
+  chão; as texturas de movimento são carregadas sob demanda (cache de
+  quatro atlas).
+- Testes de todas as formas, distância, freada, virada, salto, arrasto,
+  retomada e cache, mais capturas e vídeo do movimento real. O modo criança,
+  o modo clássico, o progresso, a economia e a Rede Encantada permanecem
+  com suas regras anteriores. Nenhum APK é gerado por push.
+
+
 ## Versão 0.22 — Reino encantado e movimento vivo
 
 - **Menus no template do reino**: fundo ilustrado do portal encantado em todas as telas, painéis em roxo crepuscular com degradê, filigrana dourada nos cantos, padrão de escamas de dragão e gemas; botões com moldura dourada dupla e gemas laterais. Minijogos na mesma paleta.

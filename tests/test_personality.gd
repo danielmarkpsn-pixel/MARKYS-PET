@@ -85,7 +85,7 @@ func run()->void:
 		check(valid_pose(ui.art.performance_pose()),"element %d live art consumes distinct gesture pose" % spec)
 		w.pointer_down(Vector2(345,180))
 		w.pointer_up(Vector2(345,180))
-		check(w.gesture_kind=="" and is_equal_approx(w.target_x,345.0),"element %d player input interrupts autonomous gesture" % spec)
+		check(w.gesture_kind=="" and is_equal_approx(w.target_x,w.clamp_destination(345.0)),"element %d player input interrupts autonomous gesture" % spec)
 		var start_x:float=w.actor.position.x
 		await frames(24)
 		distances.append(w.actor.position.x-start_x)
