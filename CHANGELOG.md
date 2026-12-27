@@ -1,5 +1,19 @@
 # Encantics — Histórico de versões
 
+## v0.24 — Menus com emblemas e fluidez
+
+- **Ícones gerados do reino:** conjunto próprio de 16 emblemas em esmalte
+  roxo/verde-água com ouro e gemas (cama/lua, tigela, banheira, muda,
+  controle, coração alado, ovo, livro, pincel, câmera, engrenagem-gema,
+  troféu, moeda do dragão, escudo da clínica, cesta de poções e cristal
+  do eco), substituindo os glifos de linha desenhados em código nos menus:
+  navegação dos cômodos, ações de cada cômodo, Coleção/Diário/Foto,
+  moedas, ajustes, necessidades, rotina, Troféus, Ateliê e Preferências.
+- **Fluidez:** toda tela entra com subida e fade curtos em vez de corte
+  seco; botões respondem ao toque com amasso e retorno elástico; cômodo
+  selecionado na navegação fica levantado; barras de necessidades e de
+  crescimento deslizam até o novo valor em vez de pular.
+
 ## v0.23 — Passos de verdade
 
 - **180 quadros de movimento:** quatro passos e duas poses de salto/pouso para
