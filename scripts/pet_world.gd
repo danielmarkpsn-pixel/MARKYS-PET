@@ -93,6 +93,8 @@ var care_kind := ""
 var care_t := 0.0
 var care_dur := 0.0
 var care_from := Vector2.ZERO
+var art_mouth_offset:=Vector2.ZERO
+var art_mouth_valid:=false
 var exertion_distance := 0.0
 var hold_time := 0.0
 var held_tickled := false
@@ -194,6 +196,10 @@ func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
 	sleep_goal=value
 	if value:
+		if care_kind!="":
+			care_kind=""
+			care_t=0
+			select_prop(prop_kind)
 		cancel_jump()
 		cancel_balance()
 		interrupt_gesture()
@@ -541,8 +547,13 @@ func body_near(p: Vector2) -> bool:
 	var h:=body_height*k
 	return Rect2(foot-Vector2(w*.5,h),Vector2(w,h+8)).has_point(p)
 
+func set_art_mouth_offset(offset:Vector2,valid:bool)->void:
+	art_mouth_offset=offset
+	art_mouth_valid=valid
+
 func mouth_pos() -> Vector2:
 	var foot:=visual_feet()
+	if art_mouth_valid: return foot+art_mouth_offset
 	var k:=visual_scale()
 	var x_offset:=body_width*.13*visual_facing*k if moving or temperament_stage>=2 else 0.0
 	return foot+Vector2(x_offset,-body_height*.38*k)
@@ -554,6 +565,10 @@ func start_care(kind: String) -> void:
 	# Tapping the care button performs the action, animated: the item flies
 	# to the mouth and is eaten in bites, the soap scrubs with foam, the
 	# feather tickles and the crystal glows. Dragging by hand still works.
+	if sleep_goal or not foreground or balance.holds_body(): return
+	if care_kind==kind and care_kind!="": return
+	care_kind=""
+	care_t=0
 	select_prop(kind)
 	if kind not in ["fruit","banquet","potion","soap","feather","magic"]:
 		return
@@ -579,7 +594,7 @@ func update_care(delta: float) -> void:
 		"fruit","banquet","potion":
 			var mouth:=mouth_pos()
 			if u<.32:
-				var f:=u/.32
+				var f:=smoothstep(0.0,1.0,u/.32)
 				var arc:=sin(f*PI)*46.0
 				prop.position=care_from.lerp(mouth,f)+Vector2(0,-arc)
 				prop.rotation=sin(f*PI)*.35
@@ -588,7 +603,7 @@ func update_care(delta: float) -> void:
 				# back while chewing, chunk gone each time.
 				var bite:=fposmod((u-.32)/.68*3.0,1.0)
 				var push:=sin(bite*PI)
-				prop.position=mouth+Vector2(visual_facing*(34.0-24.0*push),6.0-8.0*push)
+				prop.position=mouth+Vector2(visual_facing*lerpf(24.0,4.0,push),5.0-6.0*push)
 				prop.rotation=visual_facing*(-.18+.30*push)
 		"soap":
 			# Scrubbing orbit around the body, foam handled by the art layer.
@@ -615,10 +630,8 @@ func update_care(delta: float) -> void:
 			select_prop(done)
 
 func mouth_near(p: Vector2) -> bool:
-	var foot:=visual_feet()
 	var k:=visual_scale()
-	var x_offset:=body_width*.13*visual_facing*k if moving or temperament_stage>=2 else 0.0
-	return p.distance_to(foot+Vector2(x_offset,-body_height*.38*k))<71*maxf(.85,k*age_scale)
+	return p.distance_to(mouth_pos())<71*maxf(.85,k*age_scale)
 
 func pointer_down(p: Vector2) -> void:
 	if pressed or not foreground or not is_instance_valid(actor) or balance.blocked(): return

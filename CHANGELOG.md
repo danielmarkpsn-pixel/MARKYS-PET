@@ -1,5 +1,13 @@
 # Encantics — Histórico de versões
 
+## v0.27 — Dracos mais vivos
+
+- Malha contínua 2D com oito pontos anatômicos específicos para cada uma das 30 formas originais. Respiração do peito, piscadas de ritmo variável (inclusive duplas), olhar com atraso natural, flexão do focinho ao mastigar e movimento secundário independente de asas, orelhas, barbatanas ou cauda.
+- Filhotes mais ativos, adultos mais contidos; expressões integradas à energia, ao carinho e aos cuidados.
+- Comida acompanha o focinho desenhado, em vez de uma posição fixa e uma boca genérica sobreposta. Partículas de comida saem da boca real.
+- Suavização de entrada e saída dos gestos corporais, mantendo as poses ilustradas de caminhada, salto, pouso, sono e equilíbrio.
+- Testes anatômicos, transições, cuidado e amostras de renderização das 30 formas. Sem mudança de progresso, economia, rede ou exportação automática.
+
 ## v0.26 — Comer e banho acontecem ao tocar
 
 - Tocar em **Fruta** (ou no prato favorito e na poção) faz a ação: o item

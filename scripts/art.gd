@@ -51,6 +51,12 @@ const EGG_ATLAS_PATH := "res://assets/eggs.webp"
 const WorldScript=preload("res://scripts/pet_world.gd")
 const Motion=preload("res://scripts/draco_motion.gd")
 const MotionFrames=preload("res://scripts/draco_motion_frames.gd")
+const LifeMotion=preload("res://scripts/draco_life_motion.gd")
+var life:LifeMotion
+var pose_ready:=false
+var smooth_bob:=0.0
+var smooth_spin:=0.0
+var smooth_shape:=Vector2.ONE
 const WALK_ATLAS_PATH := "res://assets/walk.webp"
 const SLEEP_ATLAS_PATH := "res://assets/sleep.webp"
 static var walk_atlas: Texture2D
@@ -251,7 +257,9 @@ func _gui_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	t += delta
 	update_footsteps(delta)
-	breath = sin(t*float(Personality.profile(species).breath))*(.012 if stage==4 else .020)
+	breath = sin(t*float(Personality.profile(species).breath))*(.008 if stage==4 else .012)
+	if is_instance_valid(world) or mode=="care_portrait":
+		advance_life(delta)
 	redraw_time += delta
 	if redraw_time >= (1.0/60.0 if is_instance_valid(world) else 1.0/30.0):
 		redraw_time=0.0
@@ -467,13 +475,13 @@ func _draw() -> void:
 				star(p,maxf(3,8*(warm_until-t)/1.2),Color("#fff0bc"),5)
 		draw_set_transform(Vector2.ZERO,0,sc)
 	else:
-		var pose:=performance_pose()
+		var pose:=visual_body_pose()
 		var bob:float=pose.bob
-		var spin:float=pose.tilt
-		var squash:Vector2=pose.scale
-		var scale_factor := growth_scale()
-		var anchor:=Vector2(220,237+bob)
-		var direction:=1.0
+		var spin:float=pose.spin
+		var squash:Vector2=pose.shape
+		var scale_factor:float=pose.factor
+		var anchor:Vector2=pose.anchor
+		var direction:float=pose.direction
 		if is_instance_valid(world):
 			var feet:Vector2=world.visual_feet()
 			# The shadow stays on the floor (or the bed), not the lifted sprite.
@@ -482,34 +490,6 @@ func _draw() -> void:
 			var shadow_alpha:=clampf(1-(altitude+maxf(0,-bob))/250,.17,1)
 			for i in range(5):
 				oval(Vector2(feet.x,shadow_y),Vector2((60-i*8)*shadow_alpha,13-i*1.5),Color(.04,.10,.13,.073*shadow_alpha))
-			scale_factor*=world.visual_scale()
-			direction=world.visual_facing*world.facing_width()
-			var motion_state:String=world.movement_state()
-			if motion_state=="drag":
-				bob=0
-				spin=clampf(world.throw_velocity.x/1900,-.30,.30)
-				if world.swing_count>=3: spin+=sin(t*16)*.045
-				squash=Vector2(.98,1.025)
-			elif motion_state=="airborne":
-				bob=0
-				spin=clampf(world.actor.velocity.x/1500,-.12,.12)-world.visual_facing*clampf(world.actor.velocity.y/2500,-.11,.11)
-				var stretch:=clampf(absf(world.actor.velocity.y)/2900.0,0,.09)
-				squash=Vector2(1-stretch*.55,1+stretch)
-			elif motion_state=="land":
-				squash=Vector2(1+.08*world.land_pulse,1-.10*world.land_pulse)
-				spin=clampf(world.accel_x/14000.0,-.035,.035)
-			elif motion_state=="crouch":
-				squash=Vector2(1.025,.97)
-				spin=-.02*world.visual_facing
-			elif motion_state=="rest":
-				bob=0
-				spin=0
-				squash=Vector2(1.0,1.0+breath*.8)
-			elif motion_state=="walk":
-				spin+=clampf(world.accel_x/10000.0,-.035,.035)
-
-			squash.x*=lerpf(.87,1.08,clampf(hunger/100.0,0,1))
-			anchor=feet-Vector2(0,91*scale_factor*squash.y).rotated(spin)+Vector2(0,bob)
 		if mode=="pet" and is_instance_valid(world): draw_footstep_trail()
 		draw_set_transform(anchor*sc,spin,sc*scale_factor*squash*Vector2(direction,1))
 		if pet_atlas!=null and pet_regions.size()==6: sprite_pet()
@@ -531,6 +511,114 @@ func _draw() -> void:
 			star(p,maxf(2,14*(1-u)),Color(1,.91,.63,1-u),5)
 		draw_rect(Rect2(0,0,440,400),Color(1,.94,.75,pow(1-u,4)*.83))
 
+func raw_body_pose()->Dictionary:
+	var pose:=performance_pose()
+	var bob:float=pose.bob
+	var spin:float=pose.tilt
+	var squash:Vector2=pose.scale
+	if is_instance_valid(world):
+		match world.movement_state():
+			"drag":
+				bob=0
+				spin=clampf(world.throw_velocity.x/1900,-.30,.30)
+				if world.swing_count>=3: spin+=sin(t*16)*.045
+				squash=Vector2(.98,1.025)
+			"airborne":
+				bob=0
+				spin=clampf(world.actor.velocity.x/1500,-.12,.12)-world.visual_facing*clampf(world.actor.velocity.y/2500,-.11,.11)
+				var stretch:=clampf(absf(world.actor.velocity.y)/2900.0,0,.09)
+				squash=Vector2(1-stretch*.55,1+stretch)
+			"land":
+				squash=Vector2(1+.08*world.land_pulse,1-.10*world.land_pulse)
+				spin=clampf(world.accel_x/14000.0,-.035,.035)
+			"crouch":
+				squash=Vector2(1.025,.97)
+				spin=-.02*world.visual_facing
+			"rest":
+				bob=0
+				spin=0
+				squash=Vector2(1.0,1.0+breath*.8)
+			"walk":
+				spin+=clampf(world.accel_x/10000.0,-.035,.035)
+		squash.x*=lerpf(.87,1.08,clampf(hunger/100.0,0,1))
+	return {"bob":bob,"spin":spin,"shape":squash}
+
+func visual_body_pose()->Dictionary:
+	var raw:=raw_body_pose()
+	var bob:float=smooth_bob if pose_ready else raw.bob
+	var spin:float=smooth_spin if pose_ready else raw.spin
+	var squash:Vector2=smooth_shape if pose_ready else raw.shape
+	var factor:=growth_scale()
+	var anchor:=Vector2(220,237+bob)
+	var direction:=1.0
+	if is_instance_valid(world):
+		factor*=world.visual_scale()
+		direction=world.visual_facing*world.facing_width()
+		anchor=world.visual_feet()-Vector2(0,91*factor*squash.y).rotated(spin)+Vector2(0,bob)
+	return {"bob":bob,"spin":spin,"shape":squash,"factor":factor,"anchor":anchor,"direction":direction}
+
+func advance_life(delta:float)->void:
+	if life==null: life=LifeMotion.new()
+	var look:=Vector2.ZERO
+	var care:=""
+	var progress:=0.0
+	var gesture:=0.0
+	var activity:=0.0
+	var resting:=sleeping
+	if is_instance_valid(world):
+		resting=world.resting
+		care=world.care_kind
+		progress=world.care_progress()
+		gesture=sin(PI*world.gesture_progress()) if world.gesture_kind!="" else 0.0
+		activity=clampf(absf(world.actor.velocity.x)/180.0,0,1)
+		var target:=Vector2.ZERO
+		var attentive:=false
+		if world.pressed:
+			target=world.pointer
+			attentive=true
+		elif care!="" or world.watch_ball:
+			target=world.prop.position
+			attentive=true
+		if attentive and not resting:
+			var face:Vector2=world.visual_feet()-Vector2(0,world.body_height*.66*world.visual_scale())
+			var diff:Vector2=target-face
+			look=Vector2(diff.x*world.visual_facing,diff.y)/Vector2(110,115)
+		else:
+			# A quiet curious glance, with long pauses instead of a metronome.
+			var glance:=pow(maxf(0.0,sin(t*.63+species)),5)
+			look=Vector2(sin(t*.89+species)*.38,-.13)*glance
+	life.step(delta,species,stage,mood,resting,look,activity,care,progress,gesture,float(Personality.profile(species).breath))
+	var raw:=raw_body_pose()
+	# Balance is already choreographed by physical events; its safety and
+	# recovery timings must stay exact. Other body gestures ease in/out.
+	if not pose_ready or (is_instance_valid(world) and world.balance.holds_body()):
+		smooth_bob=raw.bob
+		smooth_spin=raw.spin
+		smooth_shape=raw.shape
+	else:
+		var blend:=1.0-exp(-minf(delta,.10)*22.0)
+		smooth_bob=lerpf(smooth_bob,float(raw.bob),blend)
+		smooth_spin=lerpf(smooth_spin,float(raw.spin),blend)
+		smooth_shape=smooth_shape.lerp(raw.shape,blend)
+	pose_ready=true
+	if is_instance_valid(world):
+		var selected:=sprite_selection()
+		if selected.source=="growth":
+			var region:Rect2=selected.region
+			var tex:Texture2D=selected.tex
+			life.prepare(species,stage,region,Vector2(tex.get_size()))
+			var h:float=selected.height
+			var w:=h*region.size.x/region.size.y
+			var loc:Vector2=Vector2(-w*.5,91-h)+life.mouth_uv()*Vector2(w,h)
+			var body:=visual_body_pose()
+			var shape:Vector2=body.shape
+			var anchor:Vector2=body.anchor
+			var factor:float=body.factor
+			loc=anchor+(loc*shape*factor*Vector2(body.direction,1)).rotated(body.spin)
+			world.set_art_mouth_offset(loc-world.visual_feet(),true)
+		else:
+			world.set_art_mouth_offset(Vector2.ZERO,false)
+
 func performance_pose()->Dictionary:
 	var pulse:=sin(t*float(Personality.profile(species).breath))
 	var pose:Dictionary={"bob":0.0,"tilt":0.0,"scale":Vector2(1.0-breath*.35,1.0+breath)}
@@ -543,8 +631,8 @@ func performance_pose()->Dictionary:
 		if u>=.32:
 			var bite_phase:=fposmod((u-.32)/.68*3.0,1.0)
 			var lunge:=sin(bite_phase*PI)
-			var chew:=sin(bite_phase*TAU*2.0)
-			return {"bob":3.0*lunge+1.6*chew,"tilt":world.visual_facing*(.055*lunge+.02*chew),"scale":Vector2(1.0+.018*chew,1.0-.022*absf(chew))}
+			# The jaw and cheeks do the chewing, not the entire body.
+			return {"bob":1.0*lunge,"tilt":world.visual_facing*.028*lunge,"scale":Vector2(1.0,1.0+breath*.55)}
 	if is_instance_valid(world) and world.care_kind=="soap":
 		var u2:float=world.care_progress()
 		return {"bob":sin(u2*TAU*5.0)*2.4,"tilt":sin(u2*TAU*2.6)*.045,"scale":Vector2(1.0,1.0+breath*.5)}
@@ -578,7 +666,10 @@ func sprite_selection()->Dictionary:
 	var source:="growth"
 	# True alternatives always belong to the same species and life stage.
 	var prone:bool=is_instance_valid(world) and world.balance.ground_frame()
-	var irritated:bool=mood in ["angry","balance_angry"] or (is_instance_valid(world) and world.balance.angry_frame())
+	var receiving_care:bool=is_instance_valid(world) and world.care_kind!="" and not world.balance.holds_body()
+	# A hungry draco can still be grumpy between meals. During actual care,
+	# use the rigged original face (urgent mood tint/symptoms stay visible).
+	var irritated:bool=(mood in ["angry","balance_angry"] and not receiving_care) or (is_instance_valid(world) and world.balance.angry_frame())
 	var offset:=0 if stage==0 else 6 if stage==2 else 12
 	if stage==4 and balance_adult!=null and (is_resting or prone or irritated):
 		tex=balance_adult
@@ -616,7 +707,7 @@ func sprite_selection()->Dictionary:
 			tex=emotion_atlas
 			region=emotion_regions[species*3+1]
 			source="angry"
-		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"]:
+		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"] and (not is_instance_valid(world) or world.care_kind==""):
 			tex=emotion_atlas
 			region=emotion_regions[species*3+(0 if mood in ["laugh","attention"] else 2)]
 			source="emotion"
@@ -680,10 +771,15 @@ func draw_footstep_trail()->void:
 		var p:Vector2=dust.pos+Vector2(-float(dust.dir)*u*8,-u*4)
 		oval(p,Vector2(4+u*7,2+u*2),Color(.88,.81,.68,.19*(1-u)))
 
-func draw_living_sprite(tex:Texture2D,region:Rect2,rect:Rect2,modulate_color:Color,_source:String)->void:
-	# A single coherent image, without overlapping translucent legs or 26
-	# independently stretched texture strips. Body motion stays in its pose.
-	draw_texture_rect_region(tex,rect,region,modulate_color)
+func draw_living_sprite(tex:Texture2D,region:Rect2,rect:Rect2,modulate_color:Color,source:String)->void:
+	# Only the matching original standing illustration is rigged. Drawn
+	# action poses remain intact, so the wrong face is never mapped onto
+	# a sleeping, airborne or angry character.
+	if source=="growth" and life!=null and (is_instance_valid(world) or mode=="care_portrait"):
+		life.prepare(species,stage,region,Vector2(tex.get_size()))
+		draw_mesh(life.update_mesh(),tex,Transform2D(0.0,rect.size,0.0,rect.position),modulate_color)
+	else:
+		draw_texture_rect_region(tex,rect,region,modulate_color)
 
 func sprite_pet() -> void:
 	var selected:=sprite_selection()
@@ -877,21 +973,8 @@ func draw_care_effects(sc: Vector2) -> void:
 		"fruit","banquet","potion":
 			if u>.32:
 				var mouth:Vector2=world.mouth_pos()
-				# Open mouth with tongue and teeth, opening at each bite and
-				# chewing between them; cheeks puff while chewing.
-				var bite_phase:=fposmod((u-.32)/.68*3.0,1.0)
-				var chew:=sin(bite_phase*TAU*2.0)
-				var open_amt:=clampf(sin(bite_phase*PI)*1.4,0.15,1.0)
-				var mw:=9.0+4.5*open_amt
-				var mh:=3.5+7.0*open_amt+1.2*chew
-				oval(mouth+Vector2(world.visual_facing*6.0,4.0),Vector2(mw,mh),Color(.32,.08,.14,.96))
-				oval(mouth+Vector2(world.visual_facing*6.0,4.0+mh*.38),Vector2(mw*.62,mh*.42),Color(.96,.45,.58,.95))
-				for tx in range(3):
-					var tooth_x:float=mouth.x+world.visual_facing*6.0-mw*.55+float(tx)*mw*.55
-					poly([Vector2(tooth_x,mouth.y+4.0-mh*.82),Vector2(tooth_x+mw*.34,mouth.y+4.0-mh*.82),Vector2(tooth_x+mw*.17,mouth.y+4.0-mh*.30)],Color.WHITE)
-				var puff:=3.0+2.4*absf(chew)
-				oval(mouth+Vector2(-30.0,8.0),Vector2(puff+4.0,puff),Color(1,.62,.62,.35))
-				oval(mouth+Vector2(34.0,8.0),Vector2(puff+4.0,puff),Color(1,.62,.62,.35))
+				# The actual illustrated muzzle is animated in the local rig;
+				# crumbs emerge at the mapped muzzle, not at a generic oval.
 				for i in range(7):
 					var phase:=fposmod(u*3.0+i/7.0,1.0)
 					var p:=mouth+Vector2(sin(i*2.7)*22.0*phase,phase*38.0)
