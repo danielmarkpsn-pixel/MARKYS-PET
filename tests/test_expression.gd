@@ -41,9 +41,15 @@ func run()->void:
 		ui.pet.needs=[55.0,95.0,90.0,55.0,100.0,50.0]
 		ui.pet.bond=80
 		ui.screen="house"; ui.room=1; ui.redraw()
-		await frames(4)
 		var w=ui.art.world
+		# Arrest autonomous motion before the first simulated frame. A walking
+		# sprite uses fallback landmarks until the illustrated resting rig returns.
 		w.walk_timer=100
+		w.target_x=w.actor.position.x
+		w.actor.velocity=Vector2.ZERO
+		for attempt in range(30):
+			await process_frame
+			if w.art_head_valid: break
 		check(w.art_head_valid and w.head_near(w.head_pos()),"element %d head touch uses the living illustrated landmarks"%species)
 		var origin:Vector2=w.head_pos()
 		var foot:Vector2=w.actor.position
