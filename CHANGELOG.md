@@ -1,5 +1,14 @@
 # Encantics — Histórico de versões
 
+## v0.32 — Livro da jornada e Trilhas Encantadas
+
+- Novo livro acessível no lar: quatro capítulos permanentes e recompensas únicas (moedas e frutas). Objetivos usam cuidados, refeições, medalhas, vínculo, colheitas, exploração e descoberta de elementos. Cada objetivo leva à atividade correspondente; não há prazo ou punição por ausência.
+- Seis regiões originais desbloqueadas por conclusão, quatro orientações de mapa por região e caminhos alternativos. O jogador escolhe casas adjacentes, recolhe três runas, pode encontrar um baú opcional e deve chegar ao portal antes de gastar os passos. Talentos dos seis elementos economizam movimento em seus terrenos, uma magia opcional recupera quatro passos usando dez pontos de magia, e a pista mostra a rota mínima. Todos os mapas são solucionáveis com qualquer Draco, inclusive o baú, sem gastar magia.
+- Cada etapa utiliza o Draco e sua fase reais. A exploração consome energia, fome e higiene, respeita recusa por saúde/sono/fome e concede alegria, vínculo, XP, moedas, itens e medalhas somente ao chegar ao portal. Primeira conclusão tem bônus; repetir não duplica a primeira recompensa. As relíquias ficam na coleção da jornada.
+- Uma trilha é salva com a posição, passos, runas, baú e dono da tentativa. Pode interromper para cuidar ou fechar o jogo e retomar depois. Troca de Draco não transfere a tentativa; perda/partida encerra apenas a trilha daquele companheiro. Saves locais antigos migram sem apagar dados; campo opcional nos validadores de backup.
+- Dez minijogos ganham pausa explícita e pausa automática ao ir para segundo plano. O tempo e o tabuleiro congelam até o jogador continuar, sem reiniciar a partida. Crescimento lento, modo criança/clássico, cuidados e animações anteriores preservados.
+- Sem publicação de servidor ou APK automático.
+
 ## v0.31 — Carinho, bocejo e satisfação
 
 - Os Dracos bocejam espontaneamente quando estão acordados, com energia abaixo de 30%, sem necessidade urgente de tratamento e sem outra ação em andamento. A boca original abre, os olhos se fecham, a mandíbula relaxa e a voz acompanha a expiração. O bocejo não altera necessidades, XP ou estado de sono.

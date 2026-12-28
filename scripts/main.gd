@@ -45,6 +45,9 @@ const GameIcon=preload("res://scripts/game_station_icon.gd")
 const Garden=preload("res://scripts/garden_catalog.gd")
 const GardenPlot=preload("res://scripts/garden_plot_icon.gd")
 const Games=preload("res://scripts/game_catalog.gd")
+const Trails=preload("res://scripts/trail_catalog.gd")
+const TrailBoard=preload("res://scripts/trail_board.gd")
+const TRAIL_ART=preload("res://assets/realm.webp")
 const GAME_INFO=Games.INFO
 const GAME_ORDER=Games.ORDER
 const MOOD_LABELS := {"sick":"Doente","happy":"Contente","sleep":"Dormindo","tired":"Com sono","angry":"Emburrado","cry":"Tristinho","attention":"Quer atenção","laugh":"Dando risada","cuddle":"Carinhoso","sway":"Desequilibrado","fall":"Tropeçando","dizzy":"Tontinho","rise":"Levantando","balance_angry":"Emburrado"}
@@ -92,6 +95,19 @@ var game_reward := 0
 var game_record_before:=0
 var game_record_new:=false
 var game_play_seconds:=0.0
+var game_paused:=false
+var game_pause_overlay:Control
+var journey_notice:=""
+var journey_button:Button
+var trails_notice:=""
+var trail_board:Control
+var trail_steps_label:Label
+var trail_runes_label:Label
+var trail_need_label:Label
+var trail_status_label:Label
+var trail_boost_button:Button
+var trail_result:Dictionary={}
+var trail_confirm:=false
 var score_copy_button:Button
 var arcade_page:=1
 var medal_species:=0
@@ -324,6 +340,7 @@ func _notification(what: int) -> void:
 			account_mode="menu"
 			account.suspend()
 		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend()
+		if screen=="game": pause_game()
 		if is_instance_valid(arcade): arcade.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
 		if is_instance_valid(meal_player): meal_player.stop()
@@ -340,7 +357,7 @@ func _notification(what: int) -> void:
 		if is_instance_valid(art):
 			art.set_process(true)
 			if is_instance_valid(art.world): art.world.resume_interaction()
-		if is_instance_valid(arcade): arcade.set_process(true)
+		if is_instance_valid(arcade): arcade.set_process(not game_paused)
 		if pet.born or not pet.collection.is_empty() or not pet.pending_loss.is_empty():
 			pet.advance(now())
 			pet.save()
@@ -401,7 +418,7 @@ func _process(delta: float) -> void:
 			if show_loss(): return
 			if screen=="collection": redraw()
 			else: refresh_stats()
-	if screen == "game" and app_active:
+	if screen == "game" and app_active and not game_paused:
 		game_play_seconds+=minf(maxf(delta,0),1.0)
 		var duration:float=float(GAME_INFO[game_kind][4])
 		if duration>0:
@@ -420,7 +437,8 @@ func _process(delta: float) -> void:
 func tick_growth(delta:float) -> void:
 	# Only foreground time spent with the active Draco or in a minigame.
 	# OS suspension/large resume deltas cannot jump developmental stages.
-	if not app_active or not pet.born or not screen in ["house","game","garden","echo","routine"]: return
+	if not app_active or not pet.born or not screen in ["house","game","garden","echo","routine","trail"]: return
+	if screen=="game" and game_paused: return
 	if delta<=0 or not is_finite(delta): return
 	if pet.grow_active(minf(delta,1.0)):
 		growth_announcement=pet.pet_name+" cresceu! Nova fase: "+pet.stage()+"."
@@ -710,6 +728,14 @@ func redraw() -> void:
 	fruit_button=null
 	potion_button=null
 	arcade=null
+	game_pause_overlay=null
+	journey_button=null
+	trail_board=null
+	trail_steps_label=null
+	trail_runes_label=null
+	trail_need_label=null
+	trail_status_label=null
+	trail_boost_button=null
 	game_timer_fill=null
 	game_goal_fill=null
 	game_goal_label=null
@@ -766,6 +792,10 @@ func redraw() -> void:
 		"collection": draw_collection()
 		"wardrobe": draw_wardrobe()
 		"daily": draw_daily()
+		"journey": draw_journey()
+		"trails": draw_trails()
+		"trail": draw_trail()
+		"trail_result": draw_trail_result()
 		"photo": draw_photo()
 		"growth": draw_growth()
 		"farewell": draw_farewell()
@@ -998,7 +1028,7 @@ func adopt() -> void:
 	emotion_until=0
 	mood_current=""
 	screen="house"
-	status="Bem-vindo à nova geração!" if inherited else "Bem-vindo ao seu novo lar!"
+	status="Bem-vindo à nova geração!" if inherited else "Abra Jornada para suas primeiras missões!"
 	room=0
 	ping()
 	redraw()
@@ -1014,7 +1044,7 @@ func draw_house() -> void:
 	menu_icon(Rect2(427,28,32,32),"gear")
 	icon_button(Rect2(204,63,86,29),"Coleção","egg",open_collection,PANEL,CREAM,12,9)
 	icon_button(Rect2(294,63,80,29),"Diário","book",open_daily,PANEL,CREAM,12,9)
-	icon_button(Rect2(378,63,80,29),"Foto","camera",open_photo,PANEL,CREAM,12,9)
+	journey_button=icon_button(Rect2(378,63,80,29),"Jornada","magic",open_journey,GOLD,BG,12,9)
 	level_label=label(Rect2(26,91,220,20),"Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)],15 if pet.child_mode else 13,TEAL,BOLD)
 	growth_label=label(Rect2(240,91,214,20),growth_hint(),13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(26,114,428,7),Color("#35525b"),4)
@@ -1579,6 +1609,9 @@ func refresh_stats() -> void:
 	if screen=="routine":
 		refresh_routine()
 		return
+	if screen=="trail":
+		refresh_trail()
+		return
 	if screen!="house" or not pet.born: return
 	for i in range(bars.size()):
 		if is_instance_valid(bars[i]):
@@ -1592,6 +1625,7 @@ func refresh_stats() -> void:
 			var col:Color=Color("#ff958e") if Guide.severity(i,pet.needs[i])==2 else STAT_COLORS[i]
 			values[i].add_theme_color_override("font_color",col)
 			bars[i].get_theme_stylebox("panel").bg_color=col
+	if is_instance_valid(journey_button): journey_button.text="Prêmio!" if pet.chapter_ready() else "Jornada"
 	if is_instance_valid(coin_label): coin_label.text=str(pet.coins)
 	if is_instance_valid(level_label): level_label.text="Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)]
 	if is_instance_valid(growth_label): growth_label.text=growth_hint()
@@ -2146,6 +2180,7 @@ func start_game(kind: String="stars") -> void:
 		else: on_care_refusal(pet.play_refusal())
 		return
 	game_session+=1
+	game_paused=false
 	game_kind=kind if GAME_INFO.has(kind) else "stars"
 	game_left=float(GAME_INFO[game_kind][4])
 	game_record_before=pet.element_record(pet.species,game_kind)
@@ -2163,6 +2198,7 @@ func start_game(kind: String="stars") -> void:
 
 func draw_game() -> void:
 	brand("MINIGAME")
+	button(Rect2(351,119,105,34),"Pausar",pause_game,PANEL,CREAM,13,9)
 	label(Rect2(26,158,428,47),GAME_INFO[game_kind][0],30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(26,205,428,34),GAME_INFO[game_kind][2],15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var accent:=Color(Pet.SPECIES[pet.species].color)
@@ -2232,7 +2268,7 @@ func choose_target() -> void:
 			game_cells[i].add_theme_color_override("font_color",GOLD if game_target==i else Color("#597784"))
 
 func hit_target(i: int) -> void:
-	if screen!="game" or i!=game_target or game_hits>=20: return
+	if screen!="game" or game_paused or not app_active or i!=game_target or game_hits>=20: return
 	game_hits+=1
 	ping()
 	game_score_label.text="%d pts" % game_hits
@@ -2241,7 +2277,7 @@ func hit_target(i: int) -> void:
 	choose_target()
 
 func on_arcade_score(points:int) -> void:
-	if screen!="game": return
+	if screen!="game" or game_paused: return
 	game_hits=clampi(points,0,20)
 	if is_instance_valid(game_score_label): game_score_label.text="%d pts" % game_hits
 	update_game_goal()
@@ -2251,6 +2287,7 @@ func finish_session(session:int) -> void:
 
 func finish_game() -> void:
 	if screen!="game": return
+	game_paused=false
 	pet.advance(now())
 	if show_loss(): return
 	if is_instance_valid(arcade): arcade.active=false
@@ -2322,7 +2359,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Modo criança, cópia de segurança e rede",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir área dos pais  ›",func(): open_parents_gate("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.31")
+	footer("Encantics • Versão 0.32")
 
 func load_child_mode_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -2406,7 +2443,7 @@ func draw_parents()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional, só com um adulto",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar para casa",func(): screen="house" if pet.born else "settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.31")
+	footer("Encantics • Versão 0.32")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -3512,3 +3549,325 @@ func draw_coop_match(view:Dictionary)->void:
 	if not done: label(Rect2(28,754,424,29),coop_notice,14,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,797,424,47),"Voltar ao altar",coop_to_menu,PANEL,TEAL,18)
 	footer("A prática não concede moedas, XP ou recordes")
+
+# A single book brings the previously separate care/arcade/garden systems
+# together without presenting daily attendance as a requirement.
+func open_journey()->void:
+	if show_loss() or not pet.born: return
+	journey_notice=""
+	screen="journey"
+	redraw()
+
+func journey_go(destination:String)->void:
+	match destination:
+		"food":
+			room=1
+			home()
+		"routine": open_routine()
+		"arcade": open_arcade()
+		"trail": open_trails()
+		"garden": open_garden()
+		"collection": open_collection()
+
+func receive_chapter()->void:
+	if not pet.claim_chapter(): return
+	pet.save()
+	vocalize("win")
+	journey_notice="Capítulo concluído! +2 frutas na despensa."
+	redraw()
+
+func draw_journey()->void:
+	label(Rect2(26,22,428,48),"Livro da jornada",33,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(26,71,428,24),"Seu caminho com "+pet.pet_name,16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var img:=TextureRect.new()
+	img.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	img.clip_contents=true
+	img.texture=TRAIL_ART
+	img.position=Vector2(27,106)
+	img.size=Vector2(426,155)
+	img.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	content.add_child(img)
+	panel(Rect2(29,187,422,71),Color("#211a3edb"),10,GOLD)
+	label(Rect2(42,191,260,30),"Trilhas encantadas",23,CREAM,DISPLAY_FONT)
+	label(Rect2(42,223,250,24),"%d de 6 relíquias encontradas"%pet.trail_progress("regions"),14,GOLD,BOLD)
+	button(Rect2(316,198,126,48),"Explorar",open_trails,GOLD,BG,16,11)
+	var chapter:int=pet.trails.chapter
+	var all_done:=chapter>=Trails.CHAPTERS.size()
+	for i in range(4):
+		var x:=29+i*107
+		panel(Rect2(x,275,100,35),TEAL.darkened(.5) if i<chapter else PANEL_DARK,10,GOLD if i==chapter else Color("#655071"))
+		label(Rect2(x,278,100,30),["I","II","III","IV"][i]+("  ✓" if i<chapter else ""),15,GOLD if i==chapter else TEAL if i<chapter else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if all_done:
+		panel(Rect2(27,325,426,336),PANEL,16,GOLD)
+		var mini=make_art(Rect2(154,340,172,154),pet.species,"pet_icon")
+		mini.stage=pet.growth_stage()
+		label(Rect2(33,500,414,44),"Lenda de Encantics!",30,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		var msg:=world_wrap(Rect2(50,552,380,75),"Todos os capítulos foram concluídos. Continue cuidando, explorando e colecionando medalhas com seus Dracos.",17,CREAM,BOLD)
+		msg.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	else:
+		var ch:Dictionary=Trails.CHAPTERS[chapter]
+		label(Rect2(29,320,422,38),ch.name,26,CREAM,DISPLAY_FONT)
+		label(Rect2(29,359,422,25),ch.desc,15,MUTED,BOLD)
+		for i in range(3):
+			var goal:Array=ch.goals[i]
+			var progress:int=mini(int(goal[1]),pet.trail_progress(goal[0]))
+			var complete:=progress>=int(goal[1])
+			var y:=395+i*78
+			panel(Rect2(28,y,424,70),PANEL,13,TEAL.darkened(.4) if complete else Color("#655071"))
+			label(Rect2(42,y+4,295,26),goal[2],16,CREAM,BOLD)
+			panel(Rect2(42,y+39,193,7),PANEL_DARK,4)
+			panel(Rect2(42,y+39,maxf(1,193*float(progress)/float(goal[1])),7),TEAL if complete else GOLD,4)
+			label(Rect2(247,y+29,61,23),"%d/%d"%[progress,goal[1]],14,TEAL if complete else GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+			var go:=button(Rect2(321,y+12,121,46),"Feito ✓" if complete else "Ir agora",func(): journey_go(goal[3]),TEAL if complete else PANEL_DARK,BG if complete else CREAM,14,11)
+			go.disabled=complete
+		var prize:=button(Rect2(28,635,424,53),"Receber +%d moedas e 2 frutas"%ch.coins,receive_chapter,GOLD,BG,17,12)
+		prize.disabled=not pet.chapter_ready()
+	label(Rect2(28,700,424,27),journey_notice if not journey_notice.is_empty() else "Objetivos permanentes · Sem prazo",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	icon_button(Rect2(28,739,206,53),"Missões do dia","book",open_daily,PANEL,CREAM,15,11)
+	icon_button(Rect2(244,739,208,53),"Álbum de fotos","camera",open_photo,PANEL,CREAM,15,11)
+	button(Rect2(28,808,424,52),"Voltar para casa",home,TEAL,BG,18)
+
+func open_trails()->void:
+	if show_loss() or not pet.born: return
+	trail_confirm=false
+	trails_notice=""
+	screen="trails"
+	redraw()
+
+func abandon_route()->void:
+	if pet.trails.active.is_empty(): return
+	if not trail_confirm:
+		trail_confirm=true
+		trails_notice="Cancelar a trilha? As runas desta tentativa serão perdidas."
+		redraw()
+		return
+	if pet.abandon_trail():
+		pet.save()
+		trail_confirm=false
+		trails_notice="Trilha encerrada. Escolha outra quando quiser."
+		redraw()
+
+func enter_trail(region:int)->void:
+	if screen!="trails" or not app_active: return
+	pet.advance(now())
+	if show_loss() or not pet.born: return
+	if not pet.trail_unlocked(region): return
+	if not pet.trails.active.is_empty():
+		if int(pet.trails.active.region)!=region:
+			trails_notice="Retome ou cancele a trilha em andamento."
+			redraw()
+			return
+		if not pet.trail_ours():
+			var slot:int=pet.trails.active.slot
+			if not pet.switch_slot(slot,now()) or not pet.trail_ours():
+				trails_notice="O Draco desta trilha não está no santuário."
+				redraw()
+				return
+	else:
+		var reason:String=pet.trail_refusal(true)
+		if not reason.is_empty():
+			trails_notice=refusal_phrase(reason)
+			redraw()
+			return
+		if not pet.start_trail(region): return
+	trail_confirm=false
+	trails_notice="Toque em uma casa vizinha. Recolha as 3 runas e volte pelo portal."
+	pet.save()
+	screen="trail"
+	redraw()
+
+func draw_trails()->void:
+	label(Rect2(26,20,428,52),"Trilhas encantadas",32,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(26,71,428,25),"%d / 6 relíquias  ·  Explore sem cronômetro"%pet.trail_progress("regions"),15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var accent:=Color(Pet.SPECIES[pet.species].color)
+	panel(Rect2(28,108,424,75),PANEL,13,accent.darkened(.4))
+	var avatar=make_art(Rect2(34,112,65,65),pet.species,"pet_icon")
+	avatar.stage=pet.growth_stage()
+	label(Rect2(104,110,229,27),pet.pet_name+" • "+Trails.TALENTS[pet.species],16,CREAM,BOLD)
+	label(Rect2(104,137,336,23),"Energia %d%%  ·  Comida %d%%  ·  Magia %d%%"%[roundi(pet.needs[2]),roundi(pet.needs[0]),roundi(pet.needs[5])],13,accent,BOLD)
+	label(Rect2(104,158,334,20),Trails.TERRAIN_NAMES[pet.species]+" custam só 1 passo.",12,MUTED,BOLD)
+	var active:Dictionary=pet.trails.active
+	for i in range(Trails.REGION_COUNT):
+		var info:Dictionary=Trails.REGION_DATA[i]
+		var col:=Color(info.color)
+		var y:=196+i*82
+		var unlocked:bool=pet.trail_unlocked(i)
+		var underway:bool=not active.is_empty() and int(active.region)==i
+		var points:int=pet.trails.medals[i]
+		var card:=button(Rect2(28,y,424,74),"",func(): enter_trail(i),PANEL if unlocked else PANEL_DARK,CREAM,14,14)
+		card.disabled=not unlocked
+		panel(Rect2(37,y+8,57,58),col.darkened(.63),12,col.darkened(.25))
+		var emblem:=ElementSymbol.new()
+		emblem.species=i
+		emblem.tint=col if unlocked else col.darkened(.5)
+		emblem.position=Vector2(46,y+17)
+		emblem.size=Vector2(39,39)
+		content.add_child(emblem)
+		label(Rect2(105,y+6,245,27),info.name,19,CREAM if unlocked else MUTED,BOLD)
+		label(Rect2(105,y+34,245,26),info.relic if points>0 else "%d passos • 3 runas e um portal"%int(info.steps) if unlocked else "Conclua a trilha anterior",13,col if unlocked else MUTED,BOLD)
+		var state:String="RETOMAR" if underway else "BLOQUEADO" if not unlocked else ["ENTRAR","BRONZE","PRATA","OURO"][points]
+		panel(Rect2(354,y+20,88,35),col.darkened(.65) if unlocked else PANEL,9,col.darkened(.5))
+		label(Rect2(354,y+21,88,33),state,10,col if unlocked else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var notice:=world_wrap(Rect2(30,694,420,49),trails_notice if not trails_notice.is_empty() else "Cada terreno é diferente. Encontre o baú opcional para melhorar a medalha.",14,TEAL,BOLD)
+	notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	if not active.is_empty():
+		button(Rect2(28,750,424,45),"Confirmar cancelamento" if trail_confirm else "Cancelar trilha em andamento",abandon_route,Color("#634353"),CREAM,15,11)
+	else:
+		button(Rect2(28,750,424,45),"Cuidar antes de explorar",open_routine,PANEL,CREAM,15,11)
+	button(Rect2(28,810,206,50),"Livro da jornada",open_journey,TEAL,BG,16,12)
+	button(Rect2(244,810,208,50),"Voltar ao lar",home,PANEL,CREAM,16,12)
+
+func draw_trail()->void:
+	var r:Dictionary=pet.trails.active
+	if r.is_empty() or not pet.trail_ours():
+		screen="trails"
+		draw_trails()
+		return
+	var info:Dictionary=Trails.REGION_DATA[r.region]
+	var accent:=Color(info.color)
+	label(Rect2(25,19,430,42),info.name,29,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,62,430,25),pet.pet_name+" · "+Trails.TALENTS[pet.species],16,accent,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,99,424,91),PANEL,13,accent.darkened(.4))
+	trail_steps_label=label(Rect2(39,106,191,35),"",23,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	trail_runes_label=label(Rect2(238,106,201,35),"",23,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	trail_need_label=label(Rect2(33,147,414,32),"",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var instructions:=world_wrap(Rect2(30,197,420,48),"Toque nas casas vizinhas destacadas. Pegue 3 runas e alcance o portal. O baú é opcional.",15,CREAM,BOLD)
+	instructions.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	trail_board=TrailBoard.new()
+	trail_board.position=Vector2(30,253)
+	trail_board.size=Vector2(420,420)
+	trail_board.run=r.duplicate(true)
+	trail_board.species=pet.species
+	trail_board.stage=pet.growth_stage()
+	trail_board.tile_pressed.connect(move_trail)
+	content.add_child(trail_board)
+	trail_status_label=world_wrap(Rect2(30,681,420,50),"",15,TEAL,BOLD)
+	trail_status_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	trail_boost_button=button(Rect2(28,737,233,52),"Magia: +4 passos",use_trail_boost,GOLD,BG,16,12)
+	button(Rect2(272,737,180,52),"Pedir pista",hint_trail,PANEL,CREAM,16,12)
+	button(Rect2(28,805,206,54),"Pausar trilha",open_trails,TEAL,BG,16,12)
+	button(Rect2(245,805,207,54),"Voltar p/ cuidar",open_routine,PANEL,CREAM,16,12)
+	refresh_trail()
+
+func refresh_trail()->void:
+	if screen!="trail" or not is_instance_valid(trail_steps_label) or not pet.trail_ours(): return
+	var r:Dictionary=pet.trails.active
+	if is_instance_valid(trail_board) and is_instance_valid(trail_board.marker): trail_board.marker.stage=pet.growth_stage()
+	trail_steps_label.text="%d passos"%int(r.steps)
+	trail_steps_label.add_theme_color_override("font_color",Color("#ffb7a5") if int(r.steps)<5 else GOLD)
+	trail_runes_label.text="%d/3 runas"%Trails.rune_count(r.runes)
+	trail_need_label.text="Energia %d%%  ·  Comida %d%%  ·  Magia %d%%"%[roundi(pet.needs[2]),roundi(pet.needs[0]),roundi(pet.needs[5])]
+	var reason:String=pet.trail_refusal()
+	trail_status_label.text=refusal_phrase(reason)+" A trilha fica salva." if not reason.is_empty() else trails_notice
+	trail_boost_button.text="Magia já usada" if r.boost else "+4 passos · 10 magia"
+	trail_boost_button.disabled=r.boost or pet.needs[5]<10 or not reason.is_empty()
+
+func move_trail(target:int)->void:
+	if screen!="trail" or not app_active: return
+	pet.advance(now())
+	if show_loss(): return
+	var result:Dictionary=pet.trail_move(target)
+	match result.get("status",""):
+		"won","exhausted":
+			trail_result=result
+			pet.save()
+			if result.status=="won": vocalize("win")
+			screen="trail_result"
+			redraw()
+			return
+		"care": trails_notice=refusal_phrase(result.reason)+" A trilha fica salva."
+		"owner": trails_notice="Esta trilha pertence a outro Draco."
+		"adjacent": trails_notice="Escolha uma casa ao lado do Draco."
+		"wall": trails_notice="A rocha bloqueia essa passagem. Procure outro caminho."
+		"closed": trails_notice="O portal abrirá quando você tiver as 3 runas."
+		"budget": trails_notice="Faltam passos. Use a magia ou procure outro caminho."
+		"move":
+			pet.save()
+			if is_instance_valid(trail_board): trail_board.set_run(pet.trails.active)
+			trails_notice=("As três runas! Portal aberto." if int(pet.trails.active.runes)==7 else "Runa coletada! %d restantes."%(3-Trails.rune_count(pet.trails.active.runes))) if result.rune else "Baú encontrado! Chegue ao portal para levar o presente." if result.chest else "Talento elemental! Só 1 passo." if result.affinity else "Portal aberto!" if int(pet.trails.active.runes)==7 else "Continue seguindo a trilha."
+			if result.rune or result.chest: ping()
+	refresh_trail()
+
+func use_trail_boost()->void:
+	if screen!="trail" or not app_active: return
+	if pet.trail_boost():
+		pet.save()
+		trails_notice="O talento mágico de "+pet.pet_name+" recuperou 4 passos!"
+		if is_instance_valid(trail_board): trail_board.set_run(pet.trails.active,false)
+		vocalize("magic")
+	refresh_trail()
+
+func hint_trail()->void:
+	if screen!="trail" or not pet.trail_ours() or not app_active: return
+	var route:=Trails.route(pet.trails.active)
+	if route.is_empty() or route.path.is_empty(): return
+	trail_board.hint=route.path[0]
+	trail_board.queue_redraw()
+	trails_notice="Siga a casa dourada. Rota até o portal: %d passos."%int(route.cost)
+	if int(route.cost)>int(pet.trails.active.steps): trails_notice="A rota pede %d passos. A magia recupera mais 4."%int(route.cost)
+	refresh_trail()
+
+func draw_trail_result()->void:
+	if trail_result.is_empty():
+		draw_trails()
+		return
+	var won:bool=trail_result.status=="won"
+	var region:int=trail_result.region
+	var info:Dictionary=Trails.REGION_DATA[region]
+	var color:=Color(info.color)
+	label(Rect2(26,23,428,62),"Relíquia encontrada!" if won else "Fim da caminhada",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(26,85,428,32),info.name,20,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	art=make_art(Rect2(26,135,428,345),pet.species,"farewell",3)
+	art.stage=pet.growth_stage()
+	panel(Rect2(28,496,424,206),PANEL,18,color.darkened(.4))
+	if won:
+		var tier:int=trail_result.medal
+		label(Rect2(40,507,400,39),["","Bronze","Prata","Ouro"][tier]+"  ·  "+str(info.relic),23,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(40,552,400,34),"+%d moedas  •  +%d XP"%[trail_result.coins,12+tier*5],22,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var chest:Dictionary=Catalog.item(trail_result.item)
+		label(Rect2(40,591,400,29),"Presente: "+str(chest.name) if not chest.is_empty() else "Você pode tentar pegar o baú na próxima vez.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(40,627,400,30),"%d passos restantes • %s"%[trail_result.remaining,"Nova trilha liberada" if trail_result.first and region<5 else "Medalha atualizada" if trail_result.improved else "Relíquia guardada"],14,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(40,660,400,26),"Alegria e vínculo aumentaram!",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		label(Rect2(40,510,400,40),"%d/3 runas encontradas"%int(trail_result.runes),25,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var msg:=world_wrap(Rect2(52,567,376,92),"Os passos acabaram. Seu Draco está a salvo. Planeje outro caminho ou use magia na próxima tentativa.",18,CREAM,BOLD)
+		msg.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var next_region:=region+1 if won and region<5 else region
+	button(Rect2(28,716,424,55),"Próxima trilha" if next_region!=region else "Tentar novamente",func(): screen="trails"; enter_trail(next_region),GOLD,BG,19,13)
+	button(Rect2(28,784,206,67),"Ver o mapa",open_trails,TEAL,BG,18,13)
+	button(Rect2(244,784,208,67),"Cuidar do Draco",home,PANEL,CREAM,17,13)
+
+# A true pause freezes the arena, its timer and touch input without creating
+# a new round. App background automatically pauses instead of burning time.
+func pause_game()->void:
+	if screen!="game" or game_paused: return
+	game_paused=true
+	if is_instance_valid(arcade): arcade.set_process(false)
+	game_pause_overlay=Control.new()
+	game_pause_overlay.size=Vector2(480,900)
+	game_pause_overlay.mouse_filter=Control.MOUSE_FILTER_STOP
+	content.add_child(game_pause_overlay)
+	var previous:=content
+	content=game_pause_overlay
+	var dim:=ColorRect.new()
+	dim.color=Color("#160f28e8")
+	dim.size=Vector2(480,900)
+	dim.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	content.add_child(dim)
+	panel(Rect2(40,270,400,350),PANEL,22,GOLD,true)
+	label(Rect2(52,292,376,52),"Pausa",34,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(52,351,376,30),"%s · %d pontos"%[GAME_INFO[game_kind][0],game_hits],17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(52,391,376,30),"Tempo e tabuleiro pausados.",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(62,445,356,65),"Continuar partida",resume_game,GOLD,BG,20,15)
+	button(Rect2(62,528,356,62),"Encerrar e receber pontos",finish_game,PANEL_DARK,CREAM,17,13)
+	content=previous
+
+func resume_game()->void:
+	if screen!="game" or not game_paused or not app_active: return
+	game_paused=false
+	if is_instance_valid(game_pause_overlay):
+		game_pause_overlay.hide()
+		game_pause_overlay.queue_free()
+	game_pause_overlay=null
+	if is_instance_valid(arcade): arcade.set_process(true)

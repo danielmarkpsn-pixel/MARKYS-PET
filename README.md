@@ -8,7 +8,7 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.31)
+## Estado atual (v0.32)
 
 - Seis Dracos elementais ilustrados, até seis residentes no santuário.
 - Casa com cinco ambientes, 180 novos quadros exclusivos de movimentação (30 formas), passo por distância, virada, preparação de salto e aterrissagem.
@@ -18,6 +18,9 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 - Bocejos espontâneos com sono, suspiros após comer e carinho na cabeça que segue o dedo, com personalidade, idade e vínculo.
 - O Draco anda, pula, segue o toque,
   persegue a bola e reage a carinho, cócegas, comida, banho e sono.
+- Livro da jornada: 4 capítulos permanentes, objetivos reais de cuidados, medalhas, colheitas, exploração e coleção, com acesso direto a cada atividade.
+- Trilhas encantadas: seis regiões e quatro orientações de cada mapa, três runas, baú opcional, portal, relíquias, medalhas, pistas de rota e um impulso mágico. Cada elemento atravessa um terreno por menos passos. A jornada fica salva durante a pausa, inclusive após fechar o jogo; custos de energia, fome e higiene vêm de passos reais.
+- Pausa manual nos dez minijogos e automática quando o aplicativo vai ao fundo; retomada explícita preserva o estado da partida enquanto o processo estiver vivo.
 - Dez minijogos, jardim, despensa/farmácia, clínica, acessórios, decoração,
   missões diárias sem punição, medalhas e álbum de memórias.
 - Personalidade por elemento, voz sintetizada e reação ao inclinar o celular
@@ -60,7 +63,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual: Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.31-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.32-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

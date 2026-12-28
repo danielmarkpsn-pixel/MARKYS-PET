@@ -1,6 +1,7 @@
 extends RefCounted
 class_name PetState
 
+const Trails=preload("res://scripts/trail_catalog.gd")
 const Garden=preload("res://scripts/garden_catalog.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
@@ -99,6 +100,7 @@ var room_decor:="classic"
 var achievement_claimed:Array[String]=[]
 # Prototype-only, per save (not a server-authoritative wallet).
 var world_claimed:Array[String]=[]
+var trails:Dictionary=Trails.empty_progress()
 const WORLD_CLAIM_LIMIT:=128
 
 func level() -> int:
@@ -371,6 +373,7 @@ func start(index: int, given_name: String, now: float) -> void:
 	room_decor="classic"
 	achievement_claimed.clear()
 	world_claimed.clear()
+	trails=Trails.empty_progress()
 	needs = [80.0, 85.0, 85.0, 75.0, 100.0, 40.0]
 	sleeping = false
 	born = true
@@ -486,6 +489,7 @@ func switch_to(index:int,at:float) -> bool:
 
 func depart_active(paused_egg:Dictionary={}) -> bool:
 	if not ready_to_depart(): return false
+	if trail_ours(): trails.active={}
 	sync_current()
 	var options:Array[int]=[]
 	var undiscovered:Array[int]=[]
@@ -608,7 +612,9 @@ func age_snapshot(d:Dictionary, at:float) -> Dictionary:
 	d["last_seen"]=at
 	return d
 
-func archive_loss(d:Dictionary, is_current:bool) -> void:
+func archive_loss(d:Dictionary, is_current:bool, lost_slot:int=-1) -> void:
+	# A trail belongs to its original living companion, never an heir.
+	if not trails.active.is_empty() and int(trails.active.slot)==lost_slot: trails.active={}
 	var memory:=d.duplicate(true)
 	memory["outcome"]="neglect"
 	memory["journey_finished"]=false
@@ -630,7 +636,7 @@ func advance(at: float) -> void:
 				needs=d.needs.duplicate()
 				critical_hours=float(d.critical_hours)
 				last_seen=float(d.last_seen)
-			archive_loss(d,is_current)
+			archive_loss(d,is_current,int(key))
 			collection.erase(key)
 		else:
 			collection[key]=d
@@ -690,6 +696,7 @@ func harvest_crop(slot:int,now:float)->String:
 	if quantity(item)+amount>99: return ""
 	inventory[item]=quantity(item)+amount
 	garden_plots[slot]={}
+	trails.harvests=mini(1000000,int(trails.harvests)+1)
 	return item
 
 func favorite_game(game:String)->bool:
@@ -762,7 +769,7 @@ func claim_world_reward(event:Dictionary) -> bool:
 func export_snapshot() -> Dictionary:
 	# A standalone copy; no account token, audio, or path is part of this format.
 	sync_current()
-	return {"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed}.duplicate(true)
+	return {"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed,"trails":trails}.duplicate(true)
 
 func save() -> bool:
 	if not born and pending_legacy.is_empty() and collection.is_empty() and legacy.is_empty() and pending_loss.is_empty(): return true
@@ -924,6 +931,7 @@ func _load_from(path:String, now: float) -> bool:
 		for id in wc:
 			if WorldFeed.valid_id(id) and not id in world_claimed: world_claimed.append(id)
 			if world_claimed.size()>=WORLD_CLAIM_LIMIT: break
+	trails=Trails.sanitize(data.get("trails",{}))
 	ensure_daily()
 	born = bool(data.get("born",true)) and pending_legacy.is_empty() and pending_loss.is_empty()
 	if child_mode and not pending_loss.is_empty():
@@ -945,4 +953,134 @@ func _load_from(path:String, now: float) -> bool:
 			sync_current()
 	advance(now)
 	if born: sync_current()
+	if not trails.active.is_empty():
+		var owner:Dictionary=collection.get(str(trails.active.slot),{})
+		if owner.is_empty() or int(owner.species)!=int(trails.active.species) or int(owner.generation)!=int(trails.active.generation): trails.active={}
+	return true
+
+# Expedition state lives in the same atomic snapshot as its rewards and needs.
+# Nothing is charged by merely opening or leaving the view.
+func trail_unlocked(region:int)->bool:
+	return region>=0 and region<Trails.REGION_COUNT and (region==0 or int(trails.medals[region-1])>0)
+
+func trail_ours()->bool:
+	var r:Dictionary=trails.active
+	return born and not r.is_empty() and int(r.slot)==slot_id and int(r.species)==species and int(r.generation)==generation
+
+func trail_refusal(starting:bool=false)->String:
+	var reason:=play_refusal()
+	if not reason.is_empty(): return reason
+	if starting and needs[2]<45: return "tired"
+	if starting and needs[0]<30: return "hungry"
+	return ""
+
+func start_trail(region:int,variant:int=-1)->bool:
+	if not born or not trails.active.is_empty() or not trail_unlocked(region) or not trail_refusal(true).is_empty(): return false
+	var mode:=posmod(int(trails.clears[region]),Trails.VARIANTS) if variant<0 else variant
+	var route:=Trails.fresh_run(region,mode,slot_id,generation,species)
+	if route.is_empty(): return false
+	trails.active=route
+	return true
+
+func abandon_trail()->bool:
+	if trails.active.is_empty(): return false
+	trails.active={}
+	return true
+
+func trail_boost()->bool:
+	if not trail_ours() or not trail_refusal().is_empty() or trails.active.boost or needs[5]<10: return false
+	trails.active.boost=true
+	trails.active.steps=int(trails.active.steps)+4
+	needs[5]=maxf(0,float(needs[5])-10)
+	return true
+
+func trail_move(target:int)->Dictionary:
+	if not trail_ours(): return {"status":"owner"}
+	var reason:=trail_refusal()
+	if not reason.is_empty(): return {"status":"care","reason":reason}
+	var r:Dictionary=trails.active
+	var layout:=Trails.board(r.region,r.variant)
+	if not Trails.adjacent(int(r.pos),target): return {"status":"adjacent"}
+	var tile:String=layout[target]
+	var cost:=Trails.tile_cost(tile,species)
+	if cost<=0: return {"status":"wall"}
+	if tile=="O" and int(r.runes)!=7: return {"status":"closed"}
+	if cost>int(r.steps): return {"status":"budget"}
+	r.steps=int(r.steps)-cost
+	r.pos=target
+	r.moves=int(r.moves)+1
+	var bit:=Trails.rune_bit(layout,target)
+	var found:=bit!=0 and (int(r.runes)&bit)==0
+	r.runes=int(r.runes)|bit
+	var chest:bool=tile=="+" and not r.chest
+	if chest: r.chest=true
+	# Every traversed movement costs energy; elemental affinity rewards care
+	# and planning. A pause/back never rerolls or gives resources.
+	needs[2]=maxf(0,float(needs[2])-.44*cost)
+	needs[0]=maxf(0,float(needs[0])-.17*cost)
+	needs[1]=maxf(0,float(needs[1])-.10*cost)
+	if tile=="O" and int(r.runes)==7: return finish_trail()
+	if int(r.steps)==0 and (r.boost or needs[5]<10):
+		trails.active={}
+		return {"status":"exhausted","runes":Trails.rune_count(r.runes),"region":r.region}
+	return {"status":"move","rune":found,"chest":chest,"cost":cost,"affinity":Trails.ELEMENTS.find(tile)==species}
+
+func finish_trail()->Dictionary:
+	if not trail_ours(): return {}
+	var r:Dictionary=trails.active
+	var layout:=Trails.board(r.region,r.variant)
+	if layout[int(r.pos)]!="O" or int(r.runes)!=7: return {}
+	var region:int=r.region
+	var medal:=Trails.medal(r)
+	var first:=int(trails.medals[region])==0
+	var improved:=medal>int(trails.medals[region])
+	var info:Dictionary=Trails.REGION_DATA[region]
+	var prize:int=(int(info.prize) if first else 8+region*2)+(6 if r.chest else 0)
+	var item:String=info.item if r.chest else ""
+	if not item.is_empty() and quantity(item)<99: inventory[item]=quantity(item)+1
+	elif not item.is_empty(): item=""
+	trails.medals[region]=maxi(medal,int(trails.medals[region]))
+	trails.clears[region]=mini(1000000,int(trails.clears[region])+1)
+	trails.active={} # consume before reporting; a second finish cannot pay
+	coins+=prize
+	xp+=12+medal*5
+	needs[3]=minf(100,float(needs[3])+8+medal*3)
+	add_bond(.7+medal*.25)
+	note_daily("joy")
+	sync_current()
+	return {"status":"won","region":region,"medal":medal,"first":first,"improved":improved,
+		"coins":prize,"item":item,"remaining":int(r.steps),"chest":r.chest}
+
+func trail_progress(key:String)->int:
+	match key:
+		"meal": return lifetime_meals
+		"care": return lifetime_care
+		"bond": return achievement_progress("bond")
+		"harvest": return int(trails.harvests)
+		"discovery": return discovered_count()
+		"regions","gold":
+			var count:=0
+			for medal in trails.medals:
+				if int(medal)>=(3 if key=="gold" else 1): count+=1
+			return count
+		"bronze","silver":
+			var count:=0
+			for game in Games.ORDER:
+				if Games.medal(int(records.get(game,0)))>=(2 if key=="silver" else 1): count+=1
+			return count
+	return 0
+
+func chapter_ready()->bool:
+	var chapter:int=trails.chapter
+	if not born or chapter>=Trails.CHAPTERS.size(): return false
+	for goal in Trails.CHAPTERS[chapter].goals:
+		if trail_progress(goal[0])<int(goal[1]): return false
+	return true
+
+func claim_chapter()->bool:
+	if not chapter_ready(): return false
+	var chapter:int=trails.chapter
+	trails.chapter=chapter+1
+	coins+=int(Trails.CHAPTERS[chapter].coins)
+	inventory["valley_fruit"]=mini(99,quantity("valley_fruit")+2)
 	return true

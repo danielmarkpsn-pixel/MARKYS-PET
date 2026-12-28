@@ -850,7 +850,126 @@
               true
             ]
           },
-          {}
+          {
+            "trails": [
+              "obj",
+              {
+                "medals": [
+                  "arr",
+                  6,
+                  6,
+                  [
+                    "n",
+                    0,
+                    3,
+                    true
+                  ],
+                  false
+                ],
+                "clears": [
+                  "arr",
+                  6,
+                  6,
+                  [
+                    "n",
+                    0,
+                    1000000,
+                    true
+                  ],
+                  false
+                ],
+                "chapter": [
+                  "n",
+                  0,
+                  4,
+                  true
+                ],
+                "harvests": [
+                  "n",
+                  0,
+                  1000000,
+                  true
+                ],
+                "active": [
+                  "or",
+                  [
+                    [
+                      "obj",
+                      {},
+                      {}
+                    ],
+                    [
+                      "obj",
+                      {
+                        "region": [
+                          "n",
+                          0,
+                          5,
+                          true
+                        ],
+                        "variant": [
+                          "n",
+                          0,
+                          3,
+                          true
+                        ],
+                        "slot": [
+                          "n",
+                          0,
+                          5,
+                          true
+                        ],
+                        "generation": [
+                          "n",
+                          1,
+                          1000000,
+                          true
+                        ],
+                        "species": [
+                          "n",
+                          0,
+                          5,
+                          true
+                        ],
+                        "pos": [
+                          "n",
+                          0,
+                          35,
+                          true
+                        ],
+                        "steps": [
+                          "n",
+                          0,
+                          33,
+                          true
+                        ],
+                        "runes": [
+                          "n",
+                          0,
+                          7,
+                          true
+                        ],
+                        "moves": [
+                          "n",
+                          0,
+                          33,
+                          true
+                        ],
+                        "chest": [
+                          "bool"
+                        ],
+                        "boost": [
+                          "bool"
+                        ]
+                      },
+                      {}
+                    ]
+                  ]
+                ]
+              },
+              {}
+            ]
+          }
         ]
       ]
     ],
