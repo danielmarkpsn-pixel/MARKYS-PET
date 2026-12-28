@@ -27,6 +27,8 @@ func run()->void:
 		ui.screen="house"; ui.room=1; ui.redraw()
 		var world=ui.art.world
 		world.walk_timer=100
+		world.target_x=world.actor.position.x
+		world.actor.velocity=Vector2.ZERO
 		for stage in range(5):
 			ui.pet.growth_seconds=Pet.GROWTH_THRESHOLDS[stage]
 			ui.refresh_stats()
@@ -104,7 +106,12 @@ func run()->void:
 						contour.append(rig.deformed(p,rig.influences(p)))
 					triangulates=triangulates and Geometry2D.triangulate_polygon(contour).size()>0
 				check(triangulates,"species %d age %d cavity follows the original smile without overlapping itself"%[spec,stage])
-			await frames(2)
+			# Wait for the actual rendered rig rather than counting physics ticks:
+			# first scene setup can batch several ticks before its first draw.
+			world.art_mouth_valid=false
+			for attempt in range(30):
+				await process_frame
+				if world.art_mouth_valid: break
 			check(world.art_mouth_valid and world.mouth_pos().distance_to(world.visual_feet())>20,"species %d age %d care target follows drawn muzzle"%[spec,stage])
 		# The real world supplies a touch target and food; ensure smoothing,
 		# chewing and the existing care reward are tied to the same action.
