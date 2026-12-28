@@ -112,6 +112,8 @@ var mood_current := ""
 var mood_elapsed := 0.0
 var attention_elapsed := 0.0
 var voice_next := 0.0
+var expression_voice_at:=-10.0
+var expression_voice_kind:=""
 var voice_variant:=0
 var emotion_override := ""
 var emotion_until := 0.0
@@ -1065,13 +1067,14 @@ func draw_house() -> void:
 	art.world.interaction.connect(on_world_interaction)
 	art.world.refused.connect(on_care_refusal)
 	art.world.meal_sound.connect(on_meal_sound)
+	art.world.expression_sound.connect(on_expression_sound)
 	art.world.care_authorizer=authorize_care
 	art.world.menu_index=food_menu_index
 	if room==1: art.world.select_prop("fruit")
 	art.world.instruction.connect(func(message): feedback(message,false))
 	art.world.exertion.connect(on_exertion)
 	art.world.set_sleeping(pet.sleeping)
-	var hints:=[str(Personality.profile(pet.species).walk)+" • toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Solte a bola para "+pet.pet_name+" perseguir.","Jogue com "+pet.pet_name+" ou grave sua voz."]
+	var hints:=["Acaricie a cabeça ou toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Solte a bola para "+pet.pet_name+" perseguir.","Jogue com "+pet.pet_name+" ou grave sua voz."]
 	var room_hint:String=Personality.text("sleep",pet.species) if pet.sleeping else hints[room]
 	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else room_hint,16 if pet.child_mode else 14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	warning_button=button(Rect2(26,680,428,34),"",go_to_care,Color("#6c3945"),CREAM,13,10)
@@ -1131,7 +1134,7 @@ func change_room(next_room: int) -> void:
 	add_child(overlay)
 	portal_overlay = overlay
 	var tw := create_tween()
-	tw.tween_property(overlay, "portal_progress", 1.0, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(overlay, "portal_progress", 1.0, 0.31).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func():
 		room = next_room
 		redraw()
@@ -1639,6 +1642,17 @@ func refresh_stats() -> void:
 	if pet.save_error and is_instance_valid(status_label):
 		status_label.text="Não foi possível salvar. Tente novamente."
 
+func on_expression_sound(kind:String)->void:
+	if not app_active or screen!="house" or kind.is_empty(): return
+	# Continuous caresses and their release share a short voice cooldown.
+	# A genuine yawn or after-meal sigh is not swallowed by an unrelated call.
+	var comfort:=kind in ["cuddle","purr"] and expression_voice_kind in ["cuddle","purr"]
+	if comfort and elapsed-expression_voice_at<2.1: return
+	expression_voice_at=elapsed
+	expression_voice_kind=kind
+	vocalize(kind)
+	voice_next=maxf(voice_next,elapsed+3.0)
+
 func feedback(message: String, celebrate := true, effect: String="magic") -> void:
 	status=message
 	if screen=="routine":
@@ -1646,12 +1660,20 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 		routine_notice_until=elapsed+4.0
 		refresh_routine()
 	if is_instance_valid(status_label): status_label.text=message
+	var performed:=false
 	if is_instance_valid(art) and celebrate:
-		art.react(effect,message)
+		if screen=="house" and is_instance_valid(art.world) and effect in ["food","cuddle","tickle"]:
+			var clip:String={"food":"satisfied","cuddle":"pet","tickle":"giggle"}[effect]
+			performed=art.world.begin_expression(clip)
+		if performed:
+			# Use the physical facial expression instead of a second generic
+			# body bounce/floating particle celebration over the same face.
+			art.react(effect,message,art.world.expression_duration)
+		else: art.react(effect,message)
 	if celebrate:
 		attention_elapsed=0
 		var voice_kind: String = {"food":"happy","cuddle":"purr" if pet.bond>=50 else "cuddle","play":"laugh","bath":"bath","health":"relief","magic":"magic","tickle":"laugh"}.get(effect,"happy")
-		express("laugh" if effect in ["play","tickle"] else "cuddle" if effect=="cuddle" else "happy",2.0,voice_kind)
+		express("laugh" if effect in ["play","tickle"] else "cuddle" if effect=="cuddle" else "happy",2.0,"" if performed else voice_kind)
 
 func basic_care(stat:int) -> void:
 	match stat:
@@ -1689,7 +1711,7 @@ func vocalize(kind: String) -> void:
 func express(mood: String,duration:float,sound_kind:String) -> void:
 	emotion_override=mood
 	emotion_until=elapsed+duration
-	vocalize(sound_kind)
+	if not sound_kind.is_empty(): vocalize(sound_kind)
 	voice_next=elapsed+3
 	refresh_stats()
 
@@ -1721,6 +1743,7 @@ func update_mood() -> void:
 	if is_instance_valid(mood_label): mood_label.text=MOOD_LABELS.get(next,"Contente")
 	var changed:=next!=mood_current
 	mood_current=next
+	if is_instance_valid(art) and is_instance_valid(art.world) and (art.world.expression_active() or art.world.meal_active()): return
 	if elapsed<voice_next: return
 	if next in ["tired","angry","cry","attention","sick"]:
 		vocalize(next)
@@ -2299,7 +2322,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Modo criança, cópia de segurança e rede",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir área dos pais  ›",func(): open_parents_gate("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.30")
+	footer("Encantics • Versão 0.31")
 
 func load_child_mode_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -2383,7 +2406,7 @@ func draw_parents()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional, só com um adulto",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar para casa",func(): screen="house" if pet.born else "settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.30")
+	footer("Encantics • Versão 0.31")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]

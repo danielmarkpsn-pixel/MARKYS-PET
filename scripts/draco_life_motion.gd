@@ -66,7 +66,7 @@ static func blink_curve(u:float)->float:
 	if u<.48: return 1.0
 	return 1.0-smoothstep(.48,1.0,u)
 
-func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,activity:float,care:String,progress:float,gesture:float,breath_rate:float,meal:Dictionary={},refusal:float=0.0)->void:
+func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,activity:float,care:String,progress:float,gesture:float,breath_rate:float,meal:Dictionary={},refusal:float=0.0,expression:Dictionary={})->void:
 	if identity!="%d:%d"%[species,stage]: reset(species,stage)
 	var dt:=clampf(delta,0,.10)
 	var pace_factor:=.65 if mood in ["tired","sick"] else 1.0
@@ -97,9 +97,12 @@ func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,a
 	if mood in ["cuddle","laugh","cry"]: squint=.44 if mood=="cuddle" else .52
 	if refusal>0: squint=maxf(squint,.65*refusal)
 	if not meal.is_empty(): squint=maxf(squint,.24*float(meal.get("chew",0)))
+	if not expression.is_empty(): squint=maxf(squint,float(expression.get("eyes",0.0)))
 	if care=="soap" or care=="feather": squint=maxf(squint,.48+.15*sin(progress*TAU*2))
 	eyes=approach(eyes,1.0 if rest else maxf(blink,squint),dt,28 if blink>.1 else 17)
 	var wanted:=look.limit_length(1.0) if not rest else Vector2.ZERO
+	if not expression.is_empty() and not rest:
+		wanted=wanted.lerp(expression.get("look",Vector2.ZERO),clampf(float(expression.get("look_mix",0.0)),0,1))
 	gaze=gaze.lerp(wanted,1.0-exp(-dt*13))
 	head=head.lerp(wanted,1.0-exp(-dt*(5.0 if stage==4 else 8.0)))
 	var mouth_target:=0.0
@@ -107,6 +110,8 @@ func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,a
 		mouth_target=float(meal.jaw)
 	elif refusal>0:
 		mouth_target=-.9*refusal
+	elif not expression.is_empty():
+		mouth_target=lerpf(-.75,.62,float(expression.get("open",0.0)))
 	elif mood=="laugh" or care=="feather":
 		mouth_target=.30+.30*pow(absf(sin(clock*7.5)),2)
 	elif mood=="attention": mouth_target=.25+.20*sin(clock*5)
@@ -114,14 +119,16 @@ func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,a
 	jaw=approach(jaw,mouth_target,dt,38 if not meal.is_empty() else 19)
 	# One aperture channel controls only the existing lip and lower jaw.
 	# Refusals close the mouth; tiny chewing motions never trigger a full bite.
-	var meal_target:=1.0 if not meal.is_empty() else refusal
+	var meal_target:=1.0 if not meal.is_empty() else maxf(refusal,float(expression.get("oral",0.0)))
+	var aperture:=float(meal.get("open",0.0)) if not meal.is_empty() else float(expression.get("open",0.0))
 	meal_strength=approach(meal_strength,meal_target,dt,38 if meal_target>meal_strength else 15)
-	mouth_open=approach(mouth_open,float(meal.get("open",0.0)),dt,48)
-	breath=sin(clock*breath_rate*(.53 if rest else 1.0))*(.75 if rest else 1.0)
+	mouth_open=approach(mouth_open,aperture,dt,48 if not meal.is_empty() else 22)
+	var quiet:=clampf(float(expression.get("quiet",0.0)),0,1)
+	breath=sin(clock*breath_rate*(.53 if rest else 1.0))*(.75 if rest else 1.0)*(1.0-quiet*.45)
 	# Phase offsets and exponential lag give the tips their own inertia.
 	# No rigid translation of ears/horns, and the adult moves more slowly.
 	var pace:float=FLEX_RATE[species]*lerpf(.75,1.0,age)
-	var strength:float=FLEX_STRENGTH[species]*age*(.27 if rest else 1.0)
+	var strength:float=FLEX_STRENGTH[species]*age*(.27 if rest else 1.0)*(1.0-quiet*.67)
 	var excitement:=clampf(activity*.7+gesture*.8,0,1)
 	var pulse:=sin(clock*pace)*(.55+.45*excitement)
 	var flick:=sin(clock*pace*.84-1.05)*(.55+.45*excitement)

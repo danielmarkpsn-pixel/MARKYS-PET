@@ -1,5 +1,13 @@
 # Encantics — Histórico de versões
 
+## v0.31 — Carinho, bocejo e satisfação
+
+- Os Dracos bocejam espontaneamente quando estão acordados, com energia abaixo de 30%, sem necessidade urgente de tratamento e sem outra ação em andamento. A boca original abre, os olhos se fecham, a mandíbula relaxa e a voz acompanha a expiração. O bocejo não altera necessidades, XP ou estado de sono.
+- Depois de finalizar uma alimentação, a reação é um pequeno movimento dos lábios e uma expressão de satisfação, com suspiro vocal próprio; não há mastigação repetida ou partículas encobrindo o rosto.
+- Carinho direto na cabeça reconhece movimentos laterais curtos e inclina o Draco na direção do dedo. O vínculo, a espécie e a idade modificam a intensidade da reação; a alegria é contabilizada uma única vez ao soltar, respeitando o intervalo existente. Arrastar para cima continua levantando o Draco; segurar a barriga mantém as cócegas.
+- Risadas, recolhimento, bocejos e carícias usam o mesmo desenho original da boca e da face. Interações cancelam expressões quando necessário, sem interferir no salto, no equilíbrio, no descanso ou na alimentação.
+- Novos testes das 30 formas, áudio, gestos contínuos, interrupções, pausa e economia. Sem APK automático.
+
 ## v0.30 — Bocão na hora do NHAC!
 
 - Removidas as duas sobreposições de focinho que pareciam bigodes. Trinta medidas próprias de lábio superior, largura, inclinação e mandíbula transformam a ilustração original sem copiar o pelo ou substituir o nariz. A abertura é ampla e intencionalmente cômica no instante antes da mordida.

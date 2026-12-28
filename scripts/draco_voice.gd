@@ -10,6 +10,8 @@ const PHRASES := {
 	"dizzy":[[360,510,.17],[515,335,.22]],
 	"rise":[[250,420,.23],[420,490,.12]],
 	"happy":[[520,760,.14],[720,950,.16]],
+	"yawn":[[290,540,.46],[510,180,.52]],
+	"satisfied":[[330,410,.15],[380,210,.36]],
 	"cuddle":[[430,550,.18],[540,420,.25]],
 	"laugh":[[680,470,.12],[760,510,.12],[810,560,.13],[690,440,.16]],
 	"angry":[[340,190,.28],[260,170,.19]],
@@ -57,6 +59,7 @@ static func voice(kind:String,species:int,stage:int=1,variant:int=0)->AudioStrea
 		var start:=samples.size()
 		samples.resize(start+(count+gap)*2)
 		var phase:=0.0
+		var airy:=0.0
 		for i in range(count):
 			var u:=float(i)/count
 			var tt:=float(i)/RATE
@@ -79,6 +82,15 @@ static func voice(kind:String,species:int,stage:int=1,variant:int=0)->AudioStrea
 			var breathiness:=.035*sin(phase*4.27+sin(tt*37.0)) if species in [1,3] else .012*sin(phase*5.13)
 			var signal_value:=sin(phase)*.57+sin(phase*2)*second+sin(phase*3)*third+sin(phase*.49)*rough+breathiness
 			var emphasis:=.72 if kind in ["sleep","purr","curious"] else .91 if kind in ["tired","sick"] else 1.0
+			if kind in ["yawn","satisfied"]:
+				# Filtered breath, an airy opening and a falling voiced exhale.
+				# Deterministic original non-musical Foley, with elemental timbre.
+				var noise:=fposmod(sin(float(i)*12.9898+float(species)*7.31+float(variant)*31.7)*43758.5453,1.0)*2.0-1.0
+				airy=lerpf(airy,noise,.19)
+				var breath_mix:=.34+.26*sin(PI*u) if kind=="yawn" else .19+.26*u
+				signal_value=signal_value*(1.0-breath_mix)+airy*breath_mix*1.45
+				env=sin(PI*u)*pow(1.0-u,.26)
+				emphasis=.86
 			samples.encode_s16(start+i*2,int(clampf(signal_value*env*tremolo,-1,1)*14000*emphasis))
 	var stream:=AudioStreamWAV.new()
 	stream.format=AudioStreamWAV.FORMAT_16_BITS

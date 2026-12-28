@@ -10,6 +10,8 @@ signal spontaneous(kind: String)
 signal balance_changed(state:String)
 signal refused(reason:String)
 signal meal_sound(kind:String,food:String)
+signal expression_sound(kind:String)
+const FaceMotion=preload("res://scripts/draco_expression.gd")
 const Meal=preload("res://scripts/draco_meal.gd")
 const Balance=preload("res://scripts/balance_reaction.gd")
 var balance=Balance.new()
@@ -31,6 +33,20 @@ var species:=0
 var bond:=0.0
 var idle_allowed:=true
 var gesture_kind:=""
+var expression_kind:=""
+var expression_elapsed:=0.0
+var expression_duration:=0.0
+var expression_voiced:=false
+var yawn_wait:=2.7
+var was_drowsy:=false
+var art_head_offset:=Vector2.ZERO
+var art_head_radii:=Vector2(32,38)
+var art_head_valid:=false
+var head_touch:=false
+var petting_strength:=0.0
+var stroke_distance:=0.0
+var stroke_voice_sent:=false
+
 var gesture_left:=0.0
 var gesture_duration:=0.0
 var idle_count:=0
@@ -223,9 +239,82 @@ func select_prop(kind: String) -> void:
 		prop.sleeping=false
 	if drag=="prop": drag=""
 
+func cancel_expression()->void:
+	expression_kind=""
+	expression_elapsed=0
+	expression_duration=0
+	expression_voiced=false
+
+func expression_active()->bool:
+	return expression_kind!="" or (pressed and head_touch and drag in ["pet_pending","stroke"] and petting_strength>.015)
+
+func expression_possible(kind:String="")->bool:
+	var placed_feather:=kind=="giggle" and drag=="prop" and prop_kind=="feather"
+	return foreground and not sleep_goal and not resting and care_kind=="" and refusal_left<=0 and not balance.holds_body() and not is_airborne() and not jump_queued and land_pulse<=.18 and chase_left<=0 and (drag not in ["pet","prop","walk"] or placed_feather)
+
+func expression_press_ok(kind:String)->bool:
+	return not pressed or (kind=="giggle" and ((drag=="pet_pending" and not head_touch) or (drag=="prop" and prop_kind=="feather")))
+
+func begin_expression(kind:String)->bool:
+	if not expression_possible(kind) or not expression_press_ok(kind): return false
+	var duration:=FaceMotion.duration(kind,species,temperament_stage)
+	if duration<=0: return false
+	if kind=="yawn" and (energy>=30 or unwell): return false
+	if kind=="giggle" and not play_refusal.is_empty(): return false
+	interrupt_gesture()
+	expression_kind=kind
+	expression_duration=duration
+	expression_elapsed=0.0
+	expression_voiced=false
+	active_move=false
+	target_x=actor.position.x
+	walk_timer=maxf(walk_timer,duration+1.1)
+	return true
+
+func expression_frame()->Dictionary:
+	if pressed and head_touch and drag in ["pet_pending","stroke"] and petting_strength>.015:
+		var local:Vector2=(pointer-head_pos())/head_radii()
+		local.x*=visual_facing
+		return FaceMotion.stroking(petting_strength,local,species,temperament_stage,bond)
+	if expression_kind=="" or expression_duration<=0: return {}
+	return FaceMotion.sample(expression_kind,expression_elapsed/expression_duration,species,temperament_stage,bond)
+
+func step_expression(delta:float)->void:
+	var drowsy:=energy<30 and not unwell and not sleep_goal
+	if not drowsy:
+		was_drowsy=false
+		yawn_wait=2.7
+		if expression_kind=="yawn": cancel_expression()
+	elif not was_drowsy:
+		was_drowsy=true
+		yawn_wait=2.2+float(species)*.21
+	if expression_kind!="":
+		if not expression_possible(expression_kind) or not expression_press_ok(expression_kind):
+			cancel_expression()
+		else:
+			expression_elapsed+=delta
+			if not expression_voiced and expression_elapsed>=expression_duration*FaceMotion.sound_moment(expression_kind):
+				expression_voiced=true
+				expression_sound.emit(FaceMotion.sound(expression_kind,bond))
+			if expression_elapsed>=expression_duration: cancel_expression()
+	var stroking:=pressed and head_touch and drag in ["pet_pending","stroke"]
+	var goal:=0.0
+	if stroking:
+		goal=smoothstep(.12,.65,hold_time)
+		if drag=="stroke": goal=maxf(goal,smoothstep(0.0,50.0,stroke_distance))
+	petting_strength=lerpf(petting_strength,goal,1.0-exp(-delta*(5.5 if goal>petting_strength else 9.0)))
+	if stroking and petting_strength>.58 and not stroke_voice_sent:
+		stroke_voice_sent=true
+		expression_sound.emit(FaceMotion.sound("pet",bond))
+	if drowsy and expression_kind=="" and expression_possible() and not pressed and absf(actor.velocity.x)<10 and absf(actor.position.x-target_x)<8:
+		yawn_wait-=delta
+		if yawn_wait<=0 and begin_expression("yawn"):
+			yawn_wait=(14.0+species*1.8)*[.9,1.0,1.06,1.20,1.45][temperament_stage]
+
 func reject(reason:String)->void:
 	if reason.is_empty(): return
 	if refusal_left>.25 and refusal_reason==reason: return
+	cancel_expression()
 	refusal_reason=reason
 	refusal_left=REFUSAL_DURATION
 	refusal_item=false
@@ -250,6 +339,9 @@ func configure_appetite(food:String,play:String)->void:
 func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
 	sleep_goal=value
+	cancel_expression()
+	petting_strength=0.0
+	head_touch=false
 	if value:
 		if care_kind!="":
 			care_kind=""
@@ -290,6 +382,9 @@ func gesture_progress() -> float:
 func suspend_interaction() -> void:
 	if not foreground: return
 	foreground=false
+	cancel_expression()
+	petting_strength=0.0
+	head_touch=false
 	cancel_jump()
 	cancel_balance()
 	interrupt_gesture()
@@ -327,7 +422,7 @@ func resume_interaction() -> void:
 	set_physics_process(true)
 
 func choose_idle() -> void:
-	if care_kind!="" or refusal_left>0 or balance.holds_body() or not foreground or not idle_allowed or sleep_goal or drag!="" or pressed or chase_left>0 or not is_instance_valid(actor) or is_airborne(): return
+	if expression_active() or care_kind!="" or refusal_left>0 or balance.holds_body() or not foreground or not idle_allowed or sleep_goal or drag!="" or pressed or chase_left>0 or not is_instance_valid(actor) or is_airborne(): return
 	if element_profile.is_empty(): element_profile=Personality.profile(species)
 	idle_count+=1
 	# Alternate walks and personal rituals; at the favorite habitat rituals
@@ -428,6 +523,7 @@ func presentation_grounded(delta:float,grounded:bool)->void:
 func walk_to(x: float, manual := true) -> void:
 	if sleep_goal or not foreground or balance.blocked(): return
 	if balance.holds_body(): cancel_balance()
+	cancel_expression()
 	interrupt_gesture()
 	target_x=clamp_destination(x)
 	if manual and temperament_stage==3 and order_cooldown<=0 and absf(target_x-actor.position.x)>24:
@@ -446,6 +542,7 @@ func jump() -> void:
 		reject(play_refusal if not play_refusal.is_empty() else "tired")
 		return
 	if actor.is_on_floor() or actor.position.y>FLOOR_Y-3:
+		cancel_expression()
 		interrupt_gesture()
 		# Brief anticipation before take-off, and no extra impulses while airborne.
 		jump_queued=true
@@ -484,15 +581,18 @@ func _physics_process(delta: float) -> void:
 		update_turn(delta)
 		return
 	update_care(delta)
+	step_expression(delta)
 	gesture_left=maxf(0,gesture_left-delta)
 	if gesture_left<=0 and gesture_kind!="": interrupt_gesture()
 	kick_cooldown=maxf(0,kick_cooldown-delta)
 	stubborn_hold=maxf(0,stubborn_hold-delta)
 	order_cooldown=maxf(0,order_cooldown-delta)
 	feather_cooldown=maxf(0,feather_cooldown-delta)
-	if pressed and drag=="pet_pending" and not held_tickled:
+	if pressed and drag in ["pet_pending","stroke"]:
 		hold_time+=delta
-		if hold_time>.75:
+		# A still or stroked head is comfort, not a forced tickle.
+		# Belly hold retains the original tickle shortcut.
+		if drag=="pet_pending" and not head_touch and not held_tickled and hold_time>.75:
 			held_tickled=true
 			if play_refusal.is_empty(): interaction.emit("tickle")
 			else: interaction.emit("cuddle")
@@ -550,7 +650,7 @@ func _physics_process(delta: float) -> void:
 			ball_squash=.55
 			kick_cooldown=1.0
 			interaction.emit("ball_hit")
-	if care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
+	if not expression_active() and care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
 		# Wait only after arrival. Old behavior immediately re-routed mid-step.
 		if absf(actor.position.x-target_x)<8 and absf(actor.velocity.x)<15:
 			walk_timer-=delta
@@ -566,7 +666,7 @@ func _physics_process(delta: float) -> void:
 	var dist:=target_x-actor.position.x
 	var desired:=0.0
 	var braking:float=float(element_profile.get("accel",480.0))*1.5
-	if not resting and not jump_queued and gesture_kind=="" and stubborn_hold<=0 and absf(dist)>1.5:
+	if not expression_active() and not resting and not jump_queued and gesture_kind=="" and stubborn_hold<=0 and absf(dist)>1.5:
 		var locomotion:float=float(element_profile.get("speed",1.0))
 		var speed:=154.0*speed_scale*locomotion
 		if sleep_goal: speed=maxf(speed,30.0)
@@ -652,6 +752,21 @@ func body_near(p: Vector2) -> bool:
 	var h:=body_height*k
 	return Rect2(foot-Vector2(w*.5,h),Vector2(w,h+8)).has_point(p)
 
+func set_art_head(offset:Vector2,radii:Vector2,valid:bool)->void:
+	art_head_offset=offset
+	art_head_radii=radii
+	art_head_valid=valid
+
+func head_pos()->Vector2:
+	if art_head_valid: return visual_feet()+art_head_offset
+	return visual_feet()-Vector2(0,body_height*.80*visual_scale())
+
+func head_radii()->Vector2:
+	return art_head_radii.clamp(Vector2(21,23),Vector2(70,76)) if art_head_valid else Vector2(body_width*.27,body_height*.23)*visual_scale()
+
+func head_near(p:Vector2,margin:=1.0)->bool:
+	return ((p-head_pos())/(head_radii()*margin)).length()<=1.0
+
 func set_art_mouth_offset(offset:Vector2,valid:bool)->void:
 	art_mouth_offset=offset
 	art_mouth_valid=valid
@@ -668,6 +783,7 @@ func care_progress() -> float:
 
 func start_care(kind:String,from_drag:=false)->bool:
 	if sleep_goal or not foreground or balance.holds_body() or care_kind==kind and care_kind!="": return false
+	cancel_expression()
 	if care_kind!="":
 		care_kind=""
 		meal_pose={}
@@ -760,6 +876,11 @@ func pointer_down(p: Vector2) -> void:
 	if pressed or care_kind!="" or not foreground or not is_instance_valid(actor) or balance.blocked(): return
 	if balance.holds_body(): cancel_balance()
 	cancel_jump()
+	cancel_expression()
+	petting_strength=0.0
+	head_touch=false
+	stroke_distance=0.0
+	stroke_voice_sent=false
 	swing_x=p.x; swing_direction=0; swing_count=0; swing_at=-10; swing_start=0
 	pending_tumble=false
 	interrupt_gesture()
@@ -795,6 +916,7 @@ func pointer_down(p: Vector2) -> void:
 	elif body_near(p):
 		grab_offset=actor.position-p
 		drag="pet_pending"
+		head_touch=head_near(p) and not is_airborne()
 		active_move=false
 		chase_left=0
 		target_x=actor.position.x
@@ -812,9 +934,22 @@ func pointer_move(p: Vector2) -> void:
 	pointer=p
 	last_pointer=p
 	last_motion_time=clock
-	if drag=="pet_pending" and p.distance_to(origin_pointer)>16:
-		drag="pet"
-		instruction.emit("Arraste para mover; solte para aterrissar.")
+	if drag in ["pet_pending","stroke"]:
+		var gesture_delta:=p-origin_pointer
+		# Short lateral strokes inside the face stay grounded. A deliberate
+		# upward pull or leaving the head zone remains the existing lift.
+		var lift:=absf(gesture_delta.y)>24.0 or not head_near(p,1.34)
+		if head_touch and not lift and (drag=="stroke" or absf(gesture_delta.x)>7.5 and absf(gesture_delta.x)>absf(gesture_delta.y)*1.15):
+			if drag!="stroke":
+				drag="stroke"
+				instruction.emit("Faça carinho com movimentos suaves.")
+			stroke_distance+=minf(distance,18.0)
+		elif (drag=="pet_pending" and gesture_delta.length()>16.0) or (drag=="stroke" and lift):
+			drag="pet"
+			head_touch=false
+			petting_strength=0.0
+			# Preserve the original grab offset so a deliberate lift is exact.
+			instruction.emit("Arraste para mover; solte para aterrissar.")
 	if drag=="pet":
 		track_touch_swing(p.x,clock)
 		actor.position=Vector2(clamp_destination(p.x+grab_offset.x),clampf(p.y+grab_offset.y,clampf(body_height+14,105,FLOOR_Y-45),FLOOR_Y-1))
@@ -841,9 +976,10 @@ func pointer_up(p: Vector2) -> void:
 	pressed=false
 	var held:=drag
 	drag=""
+	head_touch=false
 	if held=="wake":
 		interaction.emit("wake")
-	elif held=="pet_pending":
+	elif held in ["pet_pending","stroke"]:
 		if not held_tickled: interaction.emit("cuddle")
 	elif held=="pet":
 		if swing_count>=4 and Time.get_ticks_msec()/1000.0-swing_at<.65 and balance.cooldown<=0 and idle_allowed and not unwell and energy>=10:
@@ -913,6 +1049,7 @@ func cancel_balance()->void:
 
 func on_balance_changed(state:String)->void:
 	if state=="sway" or state=="fall":
+		cancel_expression()
 		cancel_jump()
 		interrupt_gesture()
 		chase_left=0; active_move=false; stubborn_hold=0; moving=false

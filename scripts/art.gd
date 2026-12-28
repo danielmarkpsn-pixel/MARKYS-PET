@@ -12,6 +12,7 @@ var stage := 0
 var growth_fraction := 0.0
 var reaction := ""
 var reaction_until := 0.0
+var reaction_is_face:=false
 var reaction_start := 0.0
 var effect := ""
 var reveal_until := 0.0
@@ -314,11 +315,12 @@ func gradient_rect(rect: Rect2, a: Color, b: Color) -> void:
 		var u := float(i)/35.0
 		draw_rect(Rect2(rect.position.x,rect.position.y+rect.size.y*i/36.0,rect.size.x,rect.size.y/36.0+1),a.lerp(b,u))
 
-func react(kind: String, message: String) -> void:
+func react(kind: String, message: String, face_duration:=0.0) -> void:
 	effect=kind
 	reaction=message
 	reaction_start=t
-	reaction_until=t+2.1
+	reaction_is_face=face_duration>0.0
+	reaction_until=t+(face_duration if reaction_is_face else 2.1)
 
 func heart(p: Vector2, radius: float, color: Color) -> void:
 	var points: Array = []
@@ -505,10 +507,15 @@ func _draw() -> void:
 	if mode=="pet" and is_instance_valid(world):
 		draw_prop(sc)
 		draw_care_effects(sc)
+		if world.pressed and world.head_touch and world.drag in ["pet_pending","stroke"] and world.petting_strength>.02:
+			# Fine tactile feedback right under the real moving finger;
+			# no cloud of generic hearts hiding the face.
+			var strength:float=world.petting_strength
+			draw_arc(world.pointer,9.0+4.0*strength,0,TAU,30,Color(1,.93,.72,.30*strength),1.3,true)
 		if sleeping and world.resting: draw_sleep_ritual(sc)
 	if mode=="pet" and is_instance_valid(world) and world.gesture_kind!="":
 		elemental_trace(world.visual_feet()-Vector2(0,83*growth_scale()),world.gesture_progress(),.75)
-	if mode == "pet" and reaction_until > t:
+	if mode == "pet" and reaction_until > t and not reaction_is_face:
 		effects()
 	if reveal_until>t:
 		var u:=clampf(1.0-(reveal_until-t)/1.4,0,1)
@@ -576,10 +583,12 @@ func advance_life(delta:float)->void:
 	var resting:=sleeping
 	var meal:Dictionary={}
 	var refusal:=0.0
+	var expression:Dictionary={}
 	if is_instance_valid(world):
 		resting=world.resting
 		care=world.care_kind
 		meal=world.meal_pose if world.meal_active() else {}
+		expression=world.expression_frame() if not world.meal_active() and world.refusal_left<=0 else {}
 		if world.refusal_left>0: refusal=sin(PI*world.refusal_pose())
 		progress=world.care_progress()
 		gesture=sin(PI*world.gesture_progress()) if world.gesture_kind!="" else 0.0
@@ -603,7 +612,7 @@ func advance_life(delta:float)->void:
 	if refusal>0:
 		var direction:float=signf(world.prop.position.x-world.mouth_pos().x)*world.visual_facing
 		look=Vector2(-direction*(.72+.27*sin(world.refusal_pose()*TAU*2.0)),-.25)*refusal
-	life.step(delta,species,stage,mood,resting,look,activity,care,progress,gesture,float(Personality.profile(species).breath),meal,refusal)
+	life.step(delta,species,stage,mood,resting,look,activity,care,progress,gesture,float(Personality.profile(species).breath),meal,refusal,expression)
 	var raw:=raw_body_pose()
 	# Balance is already choreographed by physical events; its safety and
 	# recovery timings must stay exact. Other body gestures ease in/out.
@@ -632,8 +641,16 @@ func advance_life(delta:float)->void:
 			var factor:float=body.factor
 			loc=anchor+(loc*shape*factor*Vector2(body.direction,1)).rotated(body.spin)
 			world.set_art_mouth_offset(loc-world.visual_feet(),true)
+			var head_l:Vector4=life.landmarks[3]
+			var hp:=Vector2(head_l.x,head_l.y)
+			var head_uv:=life.deformed(hp,life.influences(hp))
+			var head_local:=Vector2(-w*.5,91-h)+head_uv*Vector2(w,h)
+			var head_world:Vector2=anchor+(head_local*shape*factor*Vector2(body.direction,1)).rotated(body.spin)
+			var radii:=Vector2(head_l.z*w,head_l.w*h)*shape*factor
+			world.set_art_head(head_world-world.visual_feet(),radii,true)
 		else:
 			world.set_art_mouth_offset(Vector2.ZERO,false)
+			world.set_art_head(Vector2.ZERO,Vector2(32,38),false)
 
 func performance_pose()->Dictionary:
 	var pulse:=sin(t*float(Personality.profile(species).breath))
@@ -656,6 +673,9 @@ func performance_pose()->Dictionary:
 	if is_instance_valid(world) and world.care_kind=="soap":
 		var u2:float=world.care_progress()
 		return {"bob":sin(u2*TAU*5.0)*2.4,"tilt":sin(u2*TAU*2.6)*.045,"scale":Vector2(1.0,1.0+breath*.5)}
+	if is_instance_valid(world) and world.expression_active():
+		var face:Dictionary=world.expression_frame()
+		if not face.is_empty(): return face.body
 	if is_instance_valid(world) and world.movement_state()=="walk":
 		var gait_pose:=Personality.gait_pose(species,stage,world.gait)
 		# The illustrated paws do the walking. A small body follow-through
@@ -667,7 +687,7 @@ func performance_pose()->Dictionary:
 		return gait_pose
 	if is_instance_valid(world) and world.gesture_kind!="":
 		return Personality.reaction_pose(species,stage,world.gesture_kind,world.gesture_progress(),trust)
-	if reaction_until>t:
+	if reaction_until>t and not reaction_is_face:
 		return Personality.reaction_pose(species,stage,effect,clampf((t-reaction_start)/2.1,0,1),trust)
 	match mood:
 		"angry": pose.tilt=sin(t*9)*.027
@@ -686,7 +706,7 @@ func sprite_selection()->Dictionary:
 	var source:="growth"
 	# True alternatives always belong to the same species and life stage.
 	var prone:bool=is_instance_valid(world) and world.balance.ground_frame()
-	var receiving_care:bool=is_instance_valid(world) and (world.care_kind!="" or world.refusal_left>0) and not world.balance.holds_body()
+	var receiving_care:bool=is_instance_valid(world) and (world.care_kind!="" or world.refusal_left>0 or world.expression_active()) and not world.balance.holds_body()
 	# A hungry draco can still be grumpy between meals. During actual care,
 	# use the rigged original face (urgent mood tint/symptoms stay visible).
 	var irritated:bool=(mood in ["angry","balance_angry"] and not receiving_care) or (is_instance_valid(world) and world.balance.angry_frame())
@@ -727,7 +747,7 @@ func sprite_selection()->Dictionary:
 			tex=emotion_atlas
 			region=emotion_regions[species*3+1]
 			source="angry"
-		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"] and (not is_instance_valid(world) or (world.care_kind=="" and world.refusal_left<=0)):
+		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"] and (not is_instance_valid(world) or (world.care_kind=="" and world.refusal_left<=0 and not world.expression_active())):
 			tex=emotion_atlas
 			region=emotion_regions[species*3+(0 if mood in ["laugh","attention"] else 2)]
 			source="emotion"
@@ -798,7 +818,7 @@ func motion_pose(id:int)->Dictionary:
 	return {"tex":tex,"region":region,"height":h,"resting":false,"source":key,"ratio":ratio,"size":base}
 
 func motion_plan()->Dictionary:
-	if not is_instance_valid(world) or not world.foreground or world.meal_active() or world.refusal_left>0 or world.balance.holds_body() or world.resting or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
+	if not is_instance_valid(world) or not world.foreground or world.meal_active() or world.refusal_left>0 or world.expression_active() or world.balance.holds_body() or world.resting or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
 		return {}
 	if world.drag=="pet":
 		var lift:=clampf((WorldScript.FLOOR_Y-world.actor.position.y)/36.0,0,1)
@@ -901,7 +921,7 @@ func sprite_pet() -> void:
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
 	if plan.is_empty() or not render_motion(plan,selected,rect,modulate_color):
 		draw_living_sprite(tex,region,rect,modulate_color,selected.source)
-		if selected.source=="growth": draw_meal_mouth(rect,modulate_color)
+		if selected.source=="growth": draw_oral_cavity(rect,modulate_color)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
 	var grime:=clampi(ceili((88-hygiene)/7.0),0,13)
@@ -941,12 +961,9 @@ func sprite_pet() -> void:
 		for i in range(4):
 			var a:=i*PI/2
 			line(p+Vector2.from_angle(a)*4,p+Vector2.from_angle(a)*12,Color("#e88c95"),3)
-	elif mood=="tired":
-		for i in range(2):
-			draw_string(BOLD,Vector2(w*.42+i*8,86-h-i*15),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,17+i*3,Color("#e5dcff"))
 	elif mood=="attention":
 		draw_string(BOLD,Vector2(w*.4,75-h-sin(t*7)*4),"!",HORIZONTAL_ALIGNMENT_LEFT,-1,35,Color("#fbd88e"))
-	elif mood=="laugh":
+	elif mood=="laugh" and (not is_instance_valid(world) or not world.expression_active()):
 		for i in range(3):
 			heart(Vector2(w*.4+i*11,75-h-i*9+sin(t*5+i)*4),7,Color("#fbb5cb"))
 	elif reaction_until>t and effect=="cuddle":
@@ -1022,7 +1039,7 @@ func draw_sleep_ritual(sc: Vector2) -> void:
 			oval(bp+Vector2(10,-6),Vector2(12,15),Color(DATA.SPECIES[species].light,fade))
 	draw_set_transform(Vector2.ZERO,0,sc)
 
-func draw_meal_mouth(rect:Rect2,tint:Color)->void:
+func draw_oral_cavity(rect:Rect2,tint:Color)->void:
 	# Four Dracos use ONLY the original texture, already deformed by the
 	# facial rig. The two whose original mouth is a closed smile reveal
 	# just the inside of their mouth as their own lower jaw moves.
