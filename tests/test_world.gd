@@ -38,8 +38,14 @@ func run() -> void:
 	verify(w.actor.position.x>x+70 and w.actor.position.x<=365,"draco walks to touch destination")
 	var floor_y:float=w.actor.position.y
 	w.jump()
-	await frames(9)
-	verify(w.actor.position.y<floor_y-25,"jump rises against gravity")
+	# The 0.28 anticipation is an intentional grounded visual phase.
+	# Verify preparation separately, then retain the physical rise target
+	# measured relative to launch rather than the touch timestamp.
+	await frames(3)
+	verify(w.jump_queued and absf(w.actor.position.y-floor_y)<3,"jump prepares on grounded paws before impulse")
+	var remaining:=ceili(w.jump_prepare_duration*60.0)-3
+	await frames(maxi(0,remaining)+6)
+	verify(w.actor.position.y<floor_y-25,"jump rises against gravity after the preparation")
 	await frames(75)
 	verify(absf(w.actor.position.y-w.FLOOR_Y)<3,"jump lands on physical floor")
 	var foot:Vector2=w.actor.position

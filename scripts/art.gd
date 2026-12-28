@@ -52,6 +52,8 @@ const WorldScript=preload("res://scripts/pet_world.gd")
 const Motion=preload("res://scripts/draco_motion.gd")
 const MotionFrames=preload("res://scripts/draco_motion_frames.gd")
 const LifeMotion=preload("res://scripts/draco_life_motion.gd")
+const PoseMotion=preload("res://scripts/draco_pose_motion.gd")
+var pose_motion:PoseMotion
 var life:LifeMotion
 var pose_ready:=false
 var smooth_bob:=0.0
@@ -540,6 +542,8 @@ func raw_body_pose()->Dictionary:
 				squash=Vector2(1.0,1.0+breath*.8)
 			"walk":
 				spin+=clampf(world.accel_x/10000.0,-.035,.035)
+		if world.turn_progress<1.0 and not world.is_airborne() and not world.balance.holds_body():
+			spin+=world.turn_to*.038*sin(PI*world.turn_progress)
 		squash.x*=lerpf(.87,1.08,clampf(hunger/100.0,0,1))
 	return {"bob":bob,"spin":spin,"shape":squash}
 
@@ -750,6 +754,73 @@ func sprite_selection()->Dictionary:
 		h=minf(h,(world.room_margin-9.0)*2.0*region.size.y/(maxf(1,region.size.x)*growth_scale()*1.06))
 	return {"tex":tex,"region":region,"height":h,"resting":is_resting,"source":source,"frame_index":frame_index}
 
+# Presentation-only pose IDs: 0 idle, 1–4 stride, 5 preparation/contact,
+# 6 airborne. Existing sprite_selection() continues to describe the actual
+# simulation phase; this sampled drawing adds continuous in-betweens.
+func motion_pose(id:int)->Dictionary:
+	var form:=form_sprite()
+	var tex:Texture2D=form.tex
+	var region:Rect2=form.region
+	var ratio:=1.0
+	var key:="growth"
+	if id in [1,2,3,4] and walk_cycle_regions.size()==20:
+		tex=walk_cycle_tex
+		region=walk_cycle_regions[stage*4+id-1]
+		var mean:=0.0
+		for i in range(4): mean+=walk_cycle_regions[stage*4+i].size.y*.25
+		ratio=clampf(region.size.y/maxf(1,mean),.94,1.06)
+		key="walk_cycle"
+	elif id in [5,6] and jump_cycle_regions.size()==20:
+		tex=jump_cycle_tex
+		region=jump_cycle_regions[stage*4+(species%2)*2+id-5]
+		ratio=.78 if id==5 else .94
+		key="crouch" if id==5 else "airborne"
+	var h:=Motion.height(stage)*ratio
+	if is_instance_valid(world):
+		h=minf(h,(world.room_margin-9.0)*2.0*region.size.y/(maxf(1,region.size.x)*growth_scale()*1.06))
+	var base:=Vector2(h*region.size.x/region.size.y,h)
+	return {"tex":tex,"region":region,"height":h,"resting":false,"source":key,"ratio":ratio,"size":base}
+
+func motion_plan()->Dictionary:
+	if not is_instance_valid(world) or not world.foreground or world.balance.holds_body() or world.resting or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
+		return {}
+	if world.drag=="pet":
+		var lift:=clampf((WorldScript.FLOOR_Y-world.actor.position.y)/36.0,0,1)
+		return PoseMotion.pair_plan(0,6,maxf(lift,clampf(world.drag_pose_time/.12,0,1)))
+	if world.jump_queued:
+		var u:float=1.0-world.jump_windup/maxf(.01,world.jump_prepare_duration)
+		return PoseMotion.pair_plan(0,5,u)
+	if world.is_airborne() or (world.was_airborne and not world.actor.is_on_floor()):
+		var altitude:=maxf(0.0,WorldScript.FLOOR_Y-world.actor.position.y)
+		if world.actor.velocity.y<0:
+			return PoseMotion.pair_plan(5,6,clampf(world.air_time/.10,0,1))
+		# Extend paws BEFORE contact, but never mistake a drawing for a floor
+		# collision. The real body still controls altitude and landing.
+		return PoseMotion.pair_plan(5,6,smoothstep(0.0,42.0,altitude))
+	if world.land_recovery>.001:
+		return PoseMotion.pair_plan(0,5,world.land_recovery)
+	if world.walk_presence>.025:
+		return PoseMotion.cycle_plan(world.gait,world.walk_presence)
+	return {}
+
+func motion_blended_size(plan:Dictionary,base:Vector2)->Vector2:
+	var result:=base
+	for k in range(plan.targets.size()):
+		var target_size:Vector2=motion_pose(int(plan.targets[k])).size
+		result+=(target_size-base)*float(plan.weights[k])
+	return result
+
+func render_motion(plan:Dictionary,selected:Dictionary,rect:Rect2,modulate_color:Color)->bool:
+	if pose_motion==null: pose_motion=PoseMotion.new()
+	if not pose_motion.load_species(species): return false
+	var tex:Texture2D=selected.tex
+	pose_motion.prepare(selected.region,Vector2(tex.get_size()))
+	var base_size:Vector2=selected.size
+	var unit:float=base_size.y/maxf(.01,float(selected.ratio))
+	var mesh:=pose_motion.deform(species,stage,plan,base_size,rect.size,unit)
+	draw_mesh(mesh,tex,Transform2D(0.0,rect.size,0.0,rect.position),modulate_color)
+	return true
+
 var footstep_dust:Array[Dictionary]=[]
 var last_gait_step:=0
 
@@ -783,11 +854,18 @@ func draw_living_sprite(tex:Texture2D,region:Rect2,rect:Rect2,modulate_color:Col
 
 func sprite_pet() -> void:
 	var selected:=sprite_selection()
+	var plan:=motion_plan()
+	if not plan.is_empty():
+		selected=motion_pose(int(plan.pose))
 	var tex:Texture2D=selected.tex
 	var region:Rect2=selected.region
 	var h:float=selected.height
 	var is_resting:bool=selected.resting
 	var w:=h*region.size.x/region.size.y
+	if not plan.is_empty():
+		var blended:=motion_blended_size(plan,Vector2(w,h))
+		w=blended.x
+		h=blended.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
 	if not is_instance_valid(world):
 		for i in range(6):
@@ -805,7 +883,8 @@ func sprite_pet() -> void:
 			var a:=TAU*i/sparks+t*.6
 			light.a=.20+.14*sin(t*3+i)
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
-	draw_living_sprite(tex,region,rect,modulate_color,selected.source)
+	if plan.is_empty() or not render_motion(plan,selected,rect,modulate_color):
+		draw_living_sprite(tex,region,rect,modulate_color,selected.source)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
 	var grime:=clampi(ceili((88-hygiene)/7.0),0,13)

@@ -1,5 +1,13 @@
 # Encantics — Histórico de versões
 
+## v0.28 — Passadas e aterrissagens refinadas
+
+- 330 pares de poses medidos nas 30 formas, em 660 campos direcionais de correspondência. Uma malha de 169 vértices interpola a geometria entre os desenhos originais, com uma única textura por vez, sem patas ou rostos duplicados. O contorno e o apoio no piso são limitados para evitar distorções.
+- Entrada e saída da caminhada proporcionais à velocidade física; a fase das patas depende da distância realmente percorrida. A recuperação ao parar não cria passos ou recompensas.
+- Reversão com desaceleração, apoio das patas e pivô antes de acelerar na direção oposta. Ordens contrárias durante uma virada revertem a mesma transição.
+- Preparação do salto em 100–115 ms, extensão no ar, preparação para pousar e recuperação disparada pelo contato real com o chão; arraste também entra progressivamente na pose suspensa.
+- Preserva as piscadas, olhar, respiração, alimentação, crescimento, modos criança/clássico e progresso. Sem APK automático e sem alteração de infraestrutura.
+
 ## v0.27 — Dracos mais vivos
 
 - Malha contínua 2D com oito pontos anatômicos específicos para cada uma das 30 formas originais. Respiração do peito, piscadas de ritmo variável (inclusive duplas), olhar com atraso natural, flexão do focinho ao mastigar e movimento secundário independente de asas, orelhas, barbatanas ou cauda.

@@ -21,14 +21,14 @@ func run()->void:
 		ui.redraw()
 		var w=ui.art.world
 		w.walk_timer=100.0
-		await frames(8)
+		await frames(16)
 		w.walk_to(400)
-		await frames(28)
+		await frames(32)
 		w.walk_to(40)
-		await frames(40)
+		await frames(45)
 		ui.feedback("Salto, pouso e recuperação",false)
 		w.jump()
-		await frames(38)
+		await frames(43)
 		ui.feedback("Arraste e solte: acompanha o dedo",false)
 		var start:Vector2=w.actor.position-Vector2(0,75)
 		w.pointer_down(start)

@@ -47,6 +47,12 @@ var turn_progress:=1.0
 var turn_from:=1.0
 var turn_to:=1.0
 var jump_windup:=0.0
+var jump_prepare_duration:=.10
+var air_time:=0.0
+var land_recovery:=0.0
+var land_duration:=.22
+var walk_presence:=0.0
+var drag_pose_time:=0.0
 var jump_queued:=false
 var jump_strength:=0.0
 var grab_offset:=Vector2.ZERO
@@ -252,6 +258,10 @@ func suspend_interaction() -> void:
 		actor.velocity=Vector2.ZERO
 		moving=false
 		land_pulse=0
+		land_recovery=0
+		air_time=0
+		walk_presence=0
+		drag_pose_time=0
 		accel_x=0
 	if is_instance_valid(prop):
 		resume_prop_frozen=prop.freeze
@@ -343,14 +353,27 @@ func facing_width()->float:
 	return Motion.turn_scale(turn_progress)
 
 func update_turn(delta:float)->void:
+	if turn_progress<1.0 and facing!=turn_to:
+		# A fresh ball/touch direction reverses the same turn instead of
+		# finishing an obsolete turn then snapping back again.
+		var old_to:=turn_to
+		turn_to=turn_from
+		turn_from=old_to
+		turn_progress=1.0-turn_progress
 	if turn_progress>=1.0 and visual_facing!=facing:
 		turn_from=visual_facing
 		turn_to=facing
 		turn_progress=0.0
 	if turn_progress<1.0:
-		turn_progress=minf(1.0,turn_progress+delta/([.15,.16,.18,.13,.15,.20][species]))
+		turn_progress=minf(1.0,turn_progress+delta/([.16,.18,.20,.15,.17,.22][species]))
 		visual_facing=turn_to if turn_progress>=.5 else turn_from
 	facing_blend=visual_facing*facing_width()
+
+func presentation_grounded(delta:float,grounded:bool)->void:
+	# Response is based on real speed, not an independent repeating timer.
+	# Remaining gait settles naturally after physical movement stops.
+	var target:=smoothstep(0.0,55.0,absf(actor.velocity.x)) if grounded and moving and not resting and not jump_queued and land_recovery<=.15 else 0.0
+	walk_presence=move_toward(walk_presence,target,delta*(9.5 if target>walk_presence else 7.5))
 
 
 func walk_to(x: float, manual := true) -> void:
@@ -377,7 +400,10 @@ func jump() -> void:
 		interrupt_gesture()
 		# Brief anticipation before take-off, and no extra impulses while airborne.
 		jump_queued=true
-		jump_windup=.05 if temperament_stage<=2 else .07
+		jump_prepare_duration=.10 if temperament_stage<=2 else .115
+		jump_windup=jump_prepare_duration
+		land_recovery=0
+		air_time=0
 		jump_strength=360.0*[1.04,.88,.84,1.17,1.03,.78][species]*[.90,1.0,.98,.90,.76][temperament_stage]
 		walk_timer=3.4
 		land_pulse=0.0
@@ -393,6 +419,9 @@ func _physics_process(delta: float) -> void:
 		cancel_jump()
 		moving=false
 		land_pulse=0
+		land_recovery=0
+		walk_presence=0
+		air_time=0
 		accel_x=0
 		actor.velocity.x=move_toward(actor.velocity.x,0,delta*850)
 		actor.velocity.y+=GRAVITY*delta
@@ -427,9 +456,13 @@ func _physics_process(delta: float) -> void:
 		cancel_jump()
 		moving=false
 		land_pulse=0
+		land_recovery=0
+		walk_presence=0
+		drag_pose_time+=delta
 		was_airborne=true
 		actor.velocity=Vector2.ZERO
 		return
+	drag_pose_time=0
 	# Ball life: trail, bounce squash and a draco that watches it even at rest.
 	if prop_kind=="ball" and is_instance_valid(prop):
 		if prop.linear_velocity.length()>90.0:
@@ -442,7 +475,7 @@ func _physics_process(delta: float) -> void:
 		ball_prev_vy=prop.linear_velocity.y
 		ball_squash=maxf(0.0,ball_squash-delta*5.5)
 		watch_ball=not sleep_goal and drag!="prop" and prop.linear_velocity.length()>55.0
-		if watch_ball and absf(prop.position.x-actor.position.x)>24.0:
+		if watch_ball and absf(prop.position.x-actor.position.x)>24.0 and absf(actor.velocity.x)<12.0 and chase_left<=0:
 			facing=signf(prop.position.x-actor.position.x)
 		# A moving ball keeps the chase alive; a still ball lets it end.
 		if chase_left>0 and prop.linear_velocity.length()>120.0:
@@ -485,6 +518,14 @@ func _physics_process(delta: float) -> void:
 		if sleep_goal: speed=maxf(speed,106.0)
 		if chase_left>0 and prop_kind=="ball": speed*=1.55
 		desired=Motion.desired_speed(dist,speed,braking)
+	# A quadruped brakes and plants its feet before reversing. Near standstill,
+	# let the body turn past the midpoint before running in the new direction.
+	if not is_airborne() and desired!=0 and signf(desired)!=visual_facing:
+		if absf(actor.velocity.x)>10 and signf(actor.velocity.x)!=signf(desired):
+			desired=0.0
+		elif absf(actor.velocity.x)<=10:
+			facing=signf(desired)
+			desired=0.0
 	var prev_vx:=actor.velocity.x
 	if is_airborne():
 		# Air momentum follows through the jump; do not run in mid-air.
@@ -508,9 +549,18 @@ func _physics_process(delta: float) -> void:
 	# Actual floor contact sets a landing pulse once; no fake landing in air.
 	if was_airborne and grounded and prev_velocity_y>95.0:
 		land_pulse=clampf(prev_velocity_y/460.0,.35,1)
+		land_duration=.16+.09*land_pulse
+		land_recovery=1.0
 		airborne_now=false
+		air_time=0.0
 	else:
 		land_pulse=maxf(0.0,land_pulse-delta*3.8)
+		land_recovery=maxf(0.0,land_recovery-delta/maxf(.01,land_duration))
+	if airborne_now:
+		air_time+=delta
+		land_recovery=0
+	elif not was_airborne:
+		air_time=0
 	was_airborne=airborne_now
 	var travelled:=absf(actor.position.x-old)
 	if absf(actor.velocity.x)>8 and not airborne_now and not jump_queued and not resting:
@@ -522,6 +572,7 @@ func _physics_process(delta: float) -> void:
 			footsteps+=step-last_step
 			last_step=step
 	else: moving=false
+	presentation_grounded(delta,grounded)
 	update_turn(delta)
 	# Ground steps use the existing care cost; autonomous and airborne motion do not farm rewards.
 	if active_move and moving and travelled>0:
