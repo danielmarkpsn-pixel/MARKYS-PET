@@ -28,16 +28,16 @@ static func sample(time:float,liquid:bool)->Dictionary:
 	var phase:=fposmod(elapsed,cycle)/cycle
 	result.bites=index+(1 if phase>=BITE_AT else 0)
 	if phase<BITE_AT:
-		var opening:=smoothstep(0.0,.18,phase)*(1.0-smoothstep(.26,BITE_AT,phase))
+		var opening:=smoothstep(0.0,.13,phase)*(1.0-smoothstep(.28,BITE_AT,phase))
 		result.open=opening*(.56 if liquid else 1.0)
 		result.jaw=lerpf(-.78,.92,opening)
-		result.contact=smoothstep(.07,.29,phase)
+		result.contact=smoothstep(.18,.34,phase)
 	else:
 		result.contact=1.0-smoothstep(BITE_AT,.49,phase)
 		var chew_time:=clampf((phase-.45)/.50,0,1)
 		var chew:=pow(maxf(0.0,sin(chew_time*TAU*2.0)),1.6)
 		result.chew=chew if not liquid else 0.0
-		result.open=chew*.32 if not liquid else 0.0
+		result.open=chew*.19 if not liquid else 0.0
 		result.jaw=lerpf(-.88,-.08,chew) if not liquid else -.7
 		result.crumb=maxf(0.0,1.0-(phase-BITE_AT)/.30) if not liquid else 0.0
 	result.visible=liquid or result.bites<count

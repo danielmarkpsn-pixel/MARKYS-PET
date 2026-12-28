@@ -2,7 +2,8 @@ extends RefCounted
 # Continuous, visual-only performance. No changes to movement physics,
 # exhaustion, care rewards, growth, or the save format.
 const Profiles=preload("res://scripts/draco_rig_profiles.gd")
-const CHANNELS:=8
+const Mouth=preload("res://scripts/draco_mouth_motion.gd")
+const CHANNELS:=10
 const BLINK_PERIOD:=[3.3,4.6,4.1,2.9,3.7,5.3]
 const FLEX_RATE:=[4.0,2.6,1.8,3.8,2.9,1.65]
 const FLEX_STRENGTH:=[.8,1.0,.78,1.15,.88,.65]
@@ -16,6 +17,9 @@ var blink:=0.0
 var eyes:=0.0
 var gaze:=Vector2.ZERO
 var jaw:=0.0
+var meal_strength:=0.0
+var mouth_open:=0.0
+var mouth_profile:Dictionary={}
 var breath:=0.0
 var head:=Vector2.ZERO
 var tip_a:=0.0
@@ -45,6 +49,8 @@ func reset(species:int,stage:int)->void:
 	eyes=0
 	gaze=Vector2.ZERO
 	jaw=0
+	meal_strength=0
+	mouth_open=0
 	head=Vector2.ZERO
 	tip_a=0
 	tip_b=0
@@ -106,6 +112,11 @@ func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,a
 	elif mood=="attention": mouth_target=.25+.20*sin(clock*5)
 	elif mood=="tired": mouth_target=.15*pow(maxf(0.0,sin(clock*1.7)),5)
 	jaw=approach(jaw,mouth_target,dt,38 if not meal.is_empty() else 19)
+	# One aperture channel controls only the existing lip and lower jaw.
+	# Refusals close the mouth; tiny chewing motions never trigger a full bite.
+	var meal_target:=1.0 if not meal.is_empty() else refusal
+	meal_strength=approach(meal_strength,meal_target,dt,38 if meal_target>meal_strength else 15)
+	mouth_open=approach(mouth_open,float(meal.get("open",0.0)),dt,48)
 	breath=sin(clock*breath_rate*(.53 if rest else 1.0))*(.75 if rest else 1.0)
 	# Phase offsets and exponential lag give the tips their own inertia.
 	# No rigid translation of ears/horns, and the adult moves more slowly.
@@ -153,14 +164,20 @@ func influences(p:Vector2)->Array[Vector2]:
 	var fa:=Vector2(-minf(.027,a.z*.25),minf(.040,a.w*.25))*weight(p,a,.35,1.30)*ground
 	var fb:=Vector2(minf(.027,b.z*.25),minf(.039,b.w*.25))*weight(p,b,.35,1.30)*ground
 	var ft:=Vector2(minf(.043,t.z*.27),-minf(.029,t.w*.27))*weight(p,t,.35,1.36)*ground
-	return [chest,displacement,eyelid,pupil,mouth_deform,fa,fb,ft]
+	var oral:Array[Vector2]=[Vector2.ZERO,Vector2.ZERO]
+	if not mouth_profile.is_empty(): oral=Mouth.displacement(p,mouth_profile)
+	return [chest,displacement,eyelid,pupil,mouth_deform,fa,fb,ft,oral[0],oral[1]]
 
 func deformed(p:Vector2,w:Array[Vector2])->Vector2:
-	return p+w[0]*breath+w[1]*head+w[2]*eyes+w[3]*gaze*(1.0-eyes*.85)+w[4]*jaw+w[5]*tip_a+w[6]*tip_b+w[7]*tail
+	return p+w[0]*breath+w[1]*head+w[2]*eyes+w[3]*gaze*(1.0-eyes*.85)+w[4]*jaw*(1.0-meal_strength)+w[5]*tip_a+w[6]*tip_b+w[7]*tail+(w[8]*(1.0-mouth_open)+w[9]*mouth_open)*meal_strength
 
 func mouth_uv()->Vector2:
 	if landmarks.size()!=8: return Vector2(.5,.47)
 	var p:=Vector2(landmarks[2].x,landmarks[2].y)
+	if not mouth_profile.is_empty():
+		var lip:Vector2=mouth_profile.center
+		var mid:=lip+Vector2(0,float(mouth_profile.depth)*.55)
+		p=p.lerp(mid,meal_strength)
 	return deformed(p,influences(p))
 
 func prepare(species:int,stage:int,region:Rect2,texture_size:Vector2)->void:
@@ -168,6 +185,7 @@ func prepare(species:int,stage:int,region:Rect2,texture_size:Vector2)->void:
 	if key==geometry_key: return
 	geometry_key=key
 	landmarks=Profiles.landmarks(species,stage,region,texture_size.x)
+	mouth_profile=Mouth.profile(species,stage,region,texture_size.x)
 	# Add sample lines around the eyes and muzzle for eyelid and jaw detail.
 	# Shared vertices + single atlas sample: no ghosting, seams or overdraw.
 	var xs:Array[float]=[]; var ys:Array[float]=[]
@@ -178,6 +196,14 @@ func prepare(species:int,stage:int,region:Rect2,texture_size:Vector2)->void:
 		for n in [-1.5,-1.0,-.5,0.0,.5,1.0,1.5]:
 			xs.append(clampf(l.x+l.z*n,0,1))
 			ys.append(clampf(l.y+l.w*n,0,1))
+	var lip:Vector2=mouth_profile.center
+	var radius:float=mouth_profile.radius
+	var depth:float=mouth_profile.depth
+	for n in [-1.0,0.0,1.0]:
+		xs.append(clampf(lip.x+radius*n,0,1))
+		ys.append(clampf(lip.y+radius*n*float(mouth_profile.slope),0,1))
+		ys.append(clampf(lip.y+radius*n*float(mouth_profile.slope)+depth,0,1))
+	ys.append(clampf(lip.y+depth+float(mouth_profile.support),0,1))
 	xs.sort(); ys.sort()
 	var unique_x:Array[float]=[]; var unique_y:Array[float]=[]
 	for x in xs:
@@ -211,6 +237,6 @@ func update_mesh()->ArrayMesh:
 	# Reuse UVs, index buffer and GPU mesh; one vertex upload per visual frame.
 	# 2D vertices consist of two float32 components (8 bytes per vertex).
 	for i in range(points.size()):
-		frame[i]=points[i]+weights[0][i]*breath+weights[1][i]*head+weights[2][i]*eyes+weights[3][i]*gaze*(1.0-eyes*.85)+weights[4][i]*jaw+weights[5][i]*tip_a+weights[6][i]*tip_b+weights[7][i]*tail
+		frame[i]=points[i]+weights[0][i]*breath+weights[1][i]*head+weights[2][i]*eyes+weights[3][i]*gaze*(1.0-eyes*.85)+weights[4][i]*jaw*(1.0-meal_strength)+weights[5][i]*tip_a+weights[6][i]*tip_b+weights[7][i]*tail+(weights[8][i]*(1.0-mouth_open)+weights[9][i]*mouth_open)*meal_strength
 	if mesh.get_surface_count()>0: mesh.surface_update_vertex_region(0,0,frame.to_byte_array())
 	return mesh

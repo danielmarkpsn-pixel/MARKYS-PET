@@ -27,12 +27,8 @@ const ITEM_INDEX := {"ball":0,"fruit":1,"banquet":1,"soap":2,"potion":3,"feather
 const FRUIT_BITES := preload("res://assets/fruit_bites.webp")
 const MEAL_FOOD_1:=preload("res://assets/meal_food_1.webp")
 const MEAL_FOOD_2:=preload("res://assets/meal_food_2.webp")
-const MEAL_MOUTHS:=preload("res://assets/meal_mouths.webp")
-const MEAL_CLOSED_MOUTHS:=preload("res://assets/meal_closed_mouths.webp")
 const Meal=preload("res://scripts/draco_meal.gd")
-# Tight source regions from the authored mouths, including their feathered lips.
-const CLOSED_REGIONS:=[Rect2(29,93,216,104),Rect2(279,98,211,98),Rect2(523,93,216,103),Rect2(29,326,215,98),Rect2(269,322,228,103),Rect2(522,325,220,100)]
-const MOUTH_REGIONS:=[Rect2(31,97,211,96),Rect2(281,102,207,89),Rect2(525,97,212,94),Rect2(31,329,213,90),Rect2(271,326,225,94),Rect2(524,330,218,89)]
+const Mouth=preload("res://scripts/draco_mouth_motion.gd")
 
 const Supplies=preload("res://scripts/care_catalog.gd")
 var atlas: Texture2D
@@ -1027,26 +1023,40 @@ func draw_sleep_ritual(sc: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO,0,sc)
 
 func draw_meal_mouth(rect:Rect2,tint:Color)->void:
-	if not is_instance_valid(world) or life==null or life.landmarks.size()!=8: return
-	if not world.meal_active() and world.refusal_left<=0: return
-	var opening:float=world.meal_pose.get("open",0.0) if world.meal_active() else 0.0
-	var l:Vector4=life.landmarks[2]
-	var center:=rect.position+life.mouth_uv()*rect.size
-	# Small matched pieces of painted muzzle cover the original mouth only.
-	# Closed lips are real art; dark cavity, tongue and teeth become visible
-	# on opening. Each tracks the same anatomical rig through all life stages.
-	var width:=l.z*rect.size.x*(2.65 if stage<2 else 2.48)
-	var height:=l.w*rect.size.y
-	var closed:=Vector2(width,height*1.75)
-	var fade:=smoothstep(0.0,.12,world.care_progress()) if world.meal_active() else sin(PI*world.refusal_pose())
-	var closed_tint:=tint
-	closed_tint.a=fade
-	draw_texture_rect_region(MEAL_CLOSED_MOUTHS,Rect2(center-closed*.5,closed),CLOSED_REGIONS[species],closed_tint)
-	if opening<=.025: return
-	var extent:=Vector2(width,height*lerpf(.7,2.13,opening))
-	center.y+=extent.y*.10
-	tint.a=smoothstep(.025,.25,opening)*fade
-	draw_texture_rect_region(MEAL_MOUTHS,Rect2(center-extent*.5,extent),MOUTH_REGIONS[species],tint)
+	# Four Dracos use ONLY the original texture, already deformed by the
+	# facial rig. The two whose original mouth is a closed smile reveal
+	# just the inside of their mouth as their own lower jaw moves.
+	if life==null or life.mouth_profile.is_empty() or species not in [2,5]: return
+	var aperture:float=life.mouth_open*life.meal_strength
+	if aperture<.035: return
+	var outline:=Mouth.cavity_points(life.mouth_profile,aperture)
+	if outline.size()!=34: return
+	var points:=PackedVector2Array()
+	for p in outline:
+		points.append(rect.position+life.deformed(p,life.influences(p))*rect.size)
+	# The cavity is drawn without any skin, fur, lips or nose texture.
+	var dark:=Color("#391b22") if species==2 else Color("#2d142f")
+	var inner:=Color("#6d3339") if species==2 else Color("#54233f")
+	var colors:=PackedColorArray()
+	for i in range(points.size()):
+		var shade:Color=dark if i<17 else dark.lerp(inner,.52)
+		colors.append(shade*tint)
+	draw_polygon(points,colors)
+	if aperture>.18:
+		# Tiny tongue follows the curved inner lower jaw, never the cheeks.
+		var tongue:=PackedVector2Array()
+		for i in range(4,13):
+			var center:float=1.0-absf(float(i)-8.0)/4.0
+			tongue.append(points[i].lerp(points[33-i],.97-.40*sqrt(center)))
+		for i in range(12,3,-1): tongue.append(points[i].lerp(points[33-i],.98))
+		var tc:=PackedColorArray()
+		for j in range(tongue.size()): tc.append((Color("#e48691") if j<9 else Color("#ad4a68"))*tint)
+		draw_polygon(tongue,tc)
+	if aperture>.48:
+		# Small playful canine tips are inside the cavity only.
+		for i in [4,12]:
+			var tooth:=PackedVector2Array([points[i-1],points[i+1],points[i].lerp(points[33-i],.13)])
+			draw_colored_polygon(tooth,Color("#fff3de")*tint)
 
 func paint_fruit(side:float,food:String)->void:
 	var bite:=0

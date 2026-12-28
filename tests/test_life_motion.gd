@@ -2,6 +2,7 @@ extends SceneTree
 const Scene=preload("res://main.tscn")
 const Pet=preload("res://scripts/pet_state.gd")
 const Rig=preload("res://scripts/draco_life_motion.gd")
+const Mouth=preload("res://scripts/draco_mouth_motion.gd")
 var failures:=0
 func _initialize()->void: call_deferred("run")
 func check(ok:bool,msg:String)->void:
@@ -68,6 +69,41 @@ func run()->void:
 			var mouth:=rig.mouth_uv()
 			rig.jaw=.85
 			check(rig.mouth_uv().distance_to(mouth)>.002,"species %d age %d original muzzle moves during chewing"%[spec,stage])
+			# v0.30: aperture stretches ORIGINAL lip pixels, not a removable
+			# face patch. Verify the maximum funny bite and closed pose.
+			rig.reset(spec,stage)
+			rig.meal_strength=1
+			var m:Dictionary=rig.mouth_profile
+			var lip:Vector2=m.center
+			var lower:=lip+Vector2(0,float(m.depth))
+			rig.mouth_open=0
+			var closed_gap:=rig.deformed(lower,rig.influences(lower)).y-rig.deformed(lip,rig.influences(lip)).y
+			rig.mouth_open=1
+			var open_gap:=rig.deformed(lower,rig.influences(lower)).y-rig.deformed(lip,rig.influences(lip)).y
+			check(open_gap>float(m.depth)*1.45 and open_gap>closed_gap*2.5,"species %d age %d wide comic opening and real closure"%[spec,stage])
+			var oral_min:=100.0
+			var oral_max:=0.0
+			rig.eyes=.45; rig.head=Vector2(.55,-.35); rig.gaze=Vector2(.5,-.2); rig.breath=.55
+			for aperture in [0.0,.19,.5,1.0]:
+				rig.mouth_open=aperture
+				rig.update_mesh()
+				for i in range(0,rig.indices.size(),3):
+					var a:=rig.indices[i]; var b:=rig.indices[i+1]; var c:=rig.indices[i+2]
+					var area:float=(rig.points[b]-rig.points[a]).cross(rig.points[c]-rig.points[a])
+					var moved:float=(rig.frame[b]-rig.frame[a]).cross(rig.frame[c]-rig.frame[a])
+					oral_min=minf(oral_min,moved/maxf(.0000001,area))
+				for i in range(rig.points.size()):
+					oral_max=maxf(oral_max,rig.frame[i].distance_to(rig.points[i]))
+			check(oral_min>.015 and oral_max<.18,"species %d age %d aperture mesh unfolded across bite (min %.3f max %.3f)"%[spec,stage,oral_min,oral_max])
+			if spec in [2,5]:
+				var triangulates:=true
+				for aperture in [.08,.19,.5,1.0]:
+					rig.mouth_open=aperture
+					var contour:=PackedVector2Array()
+					for p in Mouth.cavity_points(m,aperture):
+						contour.append(rig.deformed(p,rig.influences(p)))
+					triangulates=triangulates and Geometry2D.triangulate_polygon(contour).size()>0
+				check(triangulates,"species %d age %d cavity follows the original smile without overlapping itself"%[spec,stage])
 			await frames(2)
 			check(world.art_mouth_valid and world.mouth_pos().distance_to(world.visual_feet())>20,"species %d age %d care target follows drawn muzzle"%[spec,stage])
 		# The real world supplies a touch target and food; ensure smoothing,

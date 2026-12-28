@@ -1,5 +1,12 @@
 # Encantics — Histórico de versões
 
+## v0.30 — Bocão na hora do NHAC!
+
+- Removidas as duas sobreposições de focinho que pareciam bigodes. Trinta medidas próprias de lábio superior, largura, inclinação e mandíbula transformam a ilustração original sem copiar o pelo ou substituir o nariz. A abertura é ampla e intencionalmente cômica no instante antes da mordida.
+- Quatro espécies expandem a boca, língua e dentes que já existem nos próprios desenhos. Leafy e Shadow, que têm um sorriso fechado, exibem somente a cavidade interna, com língua e pequenos dentes, sem nenhum aplique de focinho.
+- A comida aguarda a abertura e aproxima-se no instante da mordida; o pet mastiga com uma abertura menor e fecha a boca ao recusar. Sons, recompensas e necessidades da v0.29 preservados.
+- Validação da geometria entre a boca fechada e aberta nas 30 formas, além das verificações existentes. Sem geração automática de APK.
+
 ## v0.29 — Refeições e cuidados naturais
 
 - Uma sequência compartilhada de aproximação, três mordidas, mastigadas e deglutição (ou dois goles e deglutição). A boca tem arte aberta e fechada própria das seis espécies, ajustada aos pontos anatômicos das 30 formas. O alimento se afasta a cada mordida para deixar o focinho visível.
