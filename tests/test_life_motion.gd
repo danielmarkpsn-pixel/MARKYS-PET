@@ -88,7 +88,7 @@ func run()->void:
 			await physics_frame
 			chewing=chewing or ui.art.life.jaw>.20
 		check(chewing,"species %d jaw flexes during actual care animation"%spec)
-		await frames(30)
+		await frames(90)
 		check(world.care_kind=="" and ui.pet.needs[0]>65,"species %d care still completes and updates hunger"%spec)
 	var last_world=ui.art.world
 	ui.art.mood="angry"

@@ -60,10 +60,11 @@ static func blink_curve(u:float)->float:
 	if u<.48: return 1.0
 	return 1.0-smoothstep(.48,1.0,u)
 
-func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,activity:float,care:String,progress:float,gesture:float,breath_rate:float)->void:
+func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,activity:float,care:String,progress:float,gesture:float,breath_rate:float,meal:Dictionary={},refusal:float=0.0)->void:
 	if identity!="%d:%d"%[species,stage]: reset(species,stage)
 	var dt:=clampf(delta,0,.10)
-	clock+=dt
+	var pace_factor:=.65 if mood in ["tired","sick"] else 1.0
+	clock+=dt*pace_factor
 	var age:float=[.90,1.0,.90,.76,.55][stage]
 	var sleepy:=mood=="tired" or mood=="sick"
 	if rest:
@@ -88,20 +89,23 @@ func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,a
 				blink_wait=.13 if double_pending else BLINK_PERIOD[species]*rng.randf_range(.72,1.35)*(1.2 if stage==4 else 1.0)
 	var squint:=.34 if sleepy else .0
 	if mood in ["cuddle","laugh","cry"]: squint=.44 if mood=="cuddle" else .52
+	if refusal>0: squint=maxf(squint,.65*refusal)
+	if not meal.is_empty(): squint=maxf(squint,.24*float(meal.get("chew",0)))
 	if care=="soap" or care=="feather": squint=maxf(squint,.48+.15*sin(progress*TAU*2))
 	eyes=approach(eyes,1.0 if rest else maxf(blink,squint),dt,28 if blink>.1 else 17)
 	var wanted:=look.limit_length(1.0) if not rest else Vector2.ZERO
 	gaze=gaze.lerp(wanted,1.0-exp(-dt*13))
 	head=head.lerp(wanted,1.0-exp(-dt*(5.0 if stage==4 else 8.0)))
 	var mouth_target:=0.0
-	if care in ["fruit","banquet","potion"] and progress>=.25:
-		var phase:=fposmod(maxf(0.0,(progress-.32)/.68)*3.0,1.0)
-		mouth_target=clampf(.55*sin(PI*phase)+.23*(.5+.5*sin(phase*TAU*2)),0,1)
+	if not meal.is_empty():
+		mouth_target=float(meal.jaw)
+	elif refusal>0:
+		mouth_target=-.9*refusal
 	elif mood=="laugh" or care=="feather":
 		mouth_target=.30+.30*pow(absf(sin(clock*7.5)),2)
 	elif mood=="attention": mouth_target=.25+.20*sin(clock*5)
 	elif mood=="tired": mouth_target=.15*pow(maxf(0.0,sin(clock*1.7)),5)
-	jaw=approach(jaw,mouth_target,dt,19)
+	jaw=approach(jaw,mouth_target,dt,38 if not meal.is_empty() else 19)
 	breath=sin(clock*breath_rate*(.53 if rest else 1.0))*(.75 if rest else 1.0)
 	# Phase offsets and exponential lag give the tips their own inertia.
 	# No rigid translation of ears/horns, and the adult moves more slowly.

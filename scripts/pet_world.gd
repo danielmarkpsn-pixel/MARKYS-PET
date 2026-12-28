@@ -8,6 +8,9 @@ signal instruction(message: String)
 signal exertion(amount: float)
 signal spontaneous(kind: String)
 signal balance_changed(state:String)
+signal refused(reason:String)
+signal meal_sound(kind:String,food:String)
+const Meal=preload("res://scripts/draco_meal.gd")
 const Balance=preload("res://scripts/balance_reaction.gd")
 var balance=Balance.new()
 var swing_x:=0.0
@@ -96,6 +99,23 @@ var ball_prev_vy := 0.0
 var ball_trail: Array[Vector2] = []
 var watch_ball := false
 var care_kind := ""
+var food_refusal:=""
+var play_refusal:=""
+var refusal_reason:=""
+var refusal_from:=Vector2.ZERO
+var refusal_item:=false
+var refusal_left:=0.0
+const REFUSAL_DURATION:=1.55
+var meal_food:="valley_fruit"
+var meal_liquid:=false
+var meal_pose:Dictionary={}
+var menu_index:=0
+var stock_food:="valley_fruit"
+var stock_liquid:=false
+var meal_side:=1.0
+var menu_foods:=["valley_fruit","spring_berry","forest_fruit","cloud_peach","moon_berry","solar_pepper","gold_honey"]
+var care_authorizer:Callable
+
 var care_t := 0.0
 var care_dur := 0.0
 var care_from := Vector2.ZERO
@@ -169,6 +189,11 @@ func make_wall(at: Vector2, extent: Vector2) -> void:
 
 func select_prop(kind: String) -> void:
 	prop_kind=kind
+	if kind=="fruit": meal_food=menu_foods[menu_index%menu_foods.size()]
+	elif kind=="banquet": meal_food=Meal.FOODS[species]
+	elif kind in ["stock_food","stock_treatment"]: meal_food=stock_food
+	elif kind=="potion": meal_food="potion"
+
 	if not is_instance_valid(prop): return
 	scrub=0
 	chase_left=0
@@ -197,6 +222,30 @@ func select_prop(kind: String) -> void:
 		prop.freeze=false
 		prop.sleeping=false
 	if drag=="prop": drag=""
+
+func reject(reason:String)->void:
+	if reason.is_empty(): return
+	if refusal_left>.25 and refusal_reason==reason: return
+	refusal_reason=reason
+	refusal_left=REFUSAL_DURATION
+	refusal_item=false
+	cancel_jump()
+	interrupt_gesture()
+	chase_left=0
+	active_move=false
+	target_x=actor.position.x
+	walk_timer=REFUSAL_DURATION+1.0
+	refused.emit(reason)
+
+func refusal_pose()->float:
+	return clampf(1.0-refusal_left/REFUSAL_DURATION,0,1)
+
+func meal_active()->bool:
+	return care_kind in ["fruit","banquet","potion","stock_food","stock_treatment"]
+
+func configure_appetite(food:String,play:String)->void:
+	food_refusal=food
+	play_refusal=play
 
 func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
@@ -278,7 +327,7 @@ func resume_interaction() -> void:
 	set_physics_process(true)
 
 func choose_idle() -> void:
-	if balance.holds_body() or not foreground or not idle_allowed or sleep_goal or drag!="" or pressed or chase_left>0 or not is_instance_valid(actor) or is_airborne(): return
+	if care_kind!="" or refusal_left>0 or balance.holds_body() or not foreground or not idle_allowed or sleep_goal or drag!="" or pressed or chase_left>0 or not is_instance_valid(actor) or is_airborne(): return
 	if element_profile.is_empty(): element_profile=Personality.profile(species)
 	idle_count+=1
 	# Alternate walks and personal rituals; at the favorite habitat rituals
@@ -393,8 +442,8 @@ func walk_to(x: float, manual := true) -> void:
 func jump() -> void:
 	if sleep_goal or not foreground or balance.blocked() or not is_instance_valid(actor) or jump_queued or is_airborne() or drag!="": return
 	if balance.holds_body(): cancel_balance()
-	if energy<5 or unwell:
-		instruction.emit("Seu Draco está cansado. Hora de descansar!")
+	if not play_refusal.is_empty() or energy<30 or unwell:
+		reject(play_refusal if not play_refusal.is_empty() else "tired")
 		return
 	if actor.is_on_floor() or actor.position.y>FLOOR_Y-3:
 		interrupt_gesture()
@@ -411,6 +460,10 @@ func jump() -> void:
 func _physics_process(delta: float) -> void:
 	if not foreground or not is_instance_valid(actor): return
 	motion_clock+=delta
+	refusal_left=maxf(0,refusal_left-delta)
+	if refusal_item:
+		prop.position=refusal_from.lerp(prop_home,smoothstep(.12,.70,refusal_pose()))
+		if refusal_left<=0: refusal_item=false
 	if pending_tumble and not is_airborne() and not pressed and land_pulse<=.18:
 		pending_tumble=false
 		request_balance_demo()
@@ -441,13 +494,14 @@ func _physics_process(delta: float) -> void:
 		hold_time+=delta
 		if hold_time>.75:
 			held_tickled=true
-			interaction.emit("tickle")
+			if play_refusal.is_empty(): interaction.emit("tickle")
+			else: interaction.emit("cuddle")
 	chase_left=maxf(0,chase_left-delta)
-	if (energy<5 or unwell) and chase_left>0:
+	if (not play_refusal.is_empty() or energy<30 or unwell) and chase_left>0:
 		chase_left=0
 		active_move=false
 		target_x=actor.position.x
-		instruction.emit("Seu Draco está cansado. Hora de descansar!")
+		reject(play_refusal if not play_refusal.is_empty() else "tired")
 	if sleep_goal and not resting and absf(actor.position.x-target_x)<7 and actor.position.y>=FLOOR_Y-5:
 		resting=true
 		interaction.emit("settled")
@@ -474,7 +528,7 @@ func _physics_process(delta: float) -> void:
 			ball_squash=clampf(ball_prev_vy/900.0,.25,.8)
 		ball_prev_vy=prop.linear_velocity.y
 		ball_squash=maxf(0.0,ball_squash-delta*5.5)
-		watch_ball=not sleep_goal and drag!="prop" and prop.linear_velocity.length()>55.0
+		watch_ball=play_refusal.is_empty() and not sleep_goal and drag!="prop" and prop.linear_velocity.length()>55.0
 		if watch_ball and absf(prop.position.x-actor.position.x)>24.0 and absf(actor.velocity.x)<12.0 and chase_left<=0:
 			facing=signf(prop.position.x-actor.position.x)
 		# A moving ball keeps the chase alive; a still ball lets it end.
@@ -496,7 +550,7 @@ func _physics_process(delta: float) -> void:
 			ball_squash=.55
 			kick_cooldown=1.0
 			interaction.emit("ball_hit")
-	if not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
+	if care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
 		# Wait only after arrival. Old behavior immediately re-routed mid-step.
 		if absf(actor.position.x-target_x)<8 and absf(actor.velocity.x)<15:
 			walk_timer-=delta
@@ -504,7 +558,7 @@ func _physics_process(delta: float) -> void:
 	# A jump uses an anticipation pose and then one physical impulse.
 	if jump_queued:
 		jump_windup-=delta
-		if sleep_goal or energy<5 or unwell: cancel_jump()
+		if sleep_goal or not play_refusal.is_empty() or energy<30 or unwell: cancel_jump()
 		elif jump_windup<=0:
 			cancel_jump()
 			actor.velocity.y=-jump_strength
@@ -515,7 +569,7 @@ func _physics_process(delta: float) -> void:
 	if not resting and not jump_queued and gesture_kind=="" and stubborn_hold<=0 and absf(dist)>1.5:
 		var locomotion:float=float(element_profile.get("speed",1.0))
 		var speed:=154.0*speed_scale*locomotion
-		if sleep_goal: speed=maxf(speed,106.0)
+		if sleep_goal: speed=maxf(speed,30.0)
 		if chase_left>0 and prop_kind=="ball": speed*=1.55
 		desired=Motion.desired_speed(dist,speed,braking)
 	# A quadruped brakes and plants its feet before reversing. Near standstill,
@@ -612,50 +666,66 @@ func mouth_pos() -> Vector2:
 func care_progress() -> float:
 	return clampf(care_t/maxf(.001,care_dur),0,1) if care_kind!="" else 0.0
 
-func start_care(kind: String) -> void:
-	# Tapping the care button performs the action, animated: the item flies
-	# to the mouth and is eaten in bites, the soap scrubs with foam, the
-	# feather tickles and the crystal glows. Dragging by hand still works.
-	if sleep_goal or not foreground or balance.holds_body(): return
-	if care_kind==kind and care_kind!="": return
-	care_kind=""
-	care_t=0
-	select_prop(kind)
-	if kind not in ["fruit","banquet","potion","soap","feather","magic"]:
-		return
+func start_care(kind:String,from_drag:=false)->bool:
+	if sleep_goal or not foreground or balance.holds_body() or care_kind==kind and care_kind!="": return false
+	if care_kind!="":
+		care_kind=""
+		meal_pose={}
+		care_t=0
+	var presented:=prop.position
+	if not from_drag: select_prop(kind)
+	var reason:=""
+	if kind in ["fruit","banquet","stock_food"]: reason=food_refusal
+	if kind in ["ball","magic","feather"]: reason=play_refusal
+	if care_authorizer.is_valid(): reason=str(care_authorizer.call(kind))
+	if not reason.is_empty():
+		select_prop(kind)
+		reject(reason)
+		if reason=="full" and kind in ["fruit","banquet","stock_food"]:
+			refusal_item=true
+			refusal_from=presented if from_drag else mouth_pos()+Vector2(32*visual_facing,6)
+			prop.position=refusal_from
+		return false
+	if kind=="ball": return true
+	if kind not in ["fruit","banquet","potion","stock_food","stock_treatment","soap","feather","magic"]: return false
+	refusal_left=0
+	interrupt_gesture()
+	cancel_jump()
 	care_kind=kind
 	care_t=0.0
-	care_dur=2.6 if kind in ["fruit","banquet"] else 2.2 if kind=="potion" else 3.0 if kind=="soap" else 1.7
-	care_from=prop.position
+	meal_liquid=kind=="potion" or (kind in ["stock_food","stock_treatment"] and stock_liquid)
+	meal_pose=Meal.sample(0,meal_liquid) if meal_active() else {}
+	care_dur=Meal.duration(meal_liquid) if meal_active() else 3.0 if kind=="soap" else 1.7
+	care_from=presented if from_drag else prop.position
+	meal_side=signf(care_from.x-mouth_pos().x)
+	if meal_side==0: meal_side=visual_facing
 	prop.freeze=true
 	prop.linear_velocity=Vector2.ZERO
 	target_x=actor.position.x
 	active_move=false
 	chase_left=0
 	walk_timer=care_dur+1.5
+	return true
 
 func update_care(delta: float) -> void:
 	if care_kind=="":
 		return
+	var previous:=care_t
 	care_t+=delta
 	var u:float=care_progress()
 	var foot:=visual_feet()
 	var k:=visual_scale()
 	match care_kind:
-		"fruit","banquet","potion":
+		"fruit","banquet","potion","stock_food","stock_treatment":
+			meal_pose=Meal.sample(care_t,meal_liquid)
+			for sound in Meal.events_between(previous,care_t,meal_liquid):
+				meal_sound.emit(sound,meal_food)
 			var mouth:=mouth_pos()
-			if u<.32:
-				var f:=smoothstep(0.0,1.0,u/.32)
-				var arc:=sin(f*PI)*46.0
-				prop.position=care_from.lerp(mouth,f)+Vector2(0,-arc)
-				prop.rotation=sin(f*PI)*.35
-			else:
-				# Held in front of the mouth: pushed in at the bite, pulled
-				# back while chewing, chunk gone each time.
-				var bite:=fposmod((u-.32)/.68*3.0,1.0)
-				var push:=sin(bite*PI)
-				prop.position=mouth+Vector2(visual_facing*lerpf(24.0,4.0,push),5.0-6.0*push)
-				prop.rotation=visual_facing*(-.18+.30*push)
+			var away:=lerpf(27.0,8.0,float(meal_pose.contact))*clampf(k,.7,1.25)
+			var held:=mouth+Vector2(meal_side*away,4.0-4.0*float(meal_pose.contact))
+			var f:float=meal_pose.approach
+			prop.position=care_from.lerp(held,f)+Vector2(0,-sin(f*PI)*22.0)
+			prop.rotation=meal_side*(-.10+.18*float(meal_pose.contact))
 		"soap":
 			# Scrubbing orbit around the body, foam handled by the art layer.
 			var a:=u*TAU*2.6
@@ -675,6 +745,8 @@ func update_care(delta: float) -> void:
 	if u>=1.0:
 		var done:=care_kind
 		care_kind=""
+		meal_pose={}
+		if done=="fruit": menu_index+=1
 		care_t=0.0
 		interaction.emit("bath" if done=="soap" else "tickle" if done=="feather" else done)
 		if prop_kind==done:
@@ -685,7 +757,7 @@ func mouth_near(p: Vector2) -> bool:
 	return p.distance_to(mouth_pos())<71*maxf(.85,k*age_scale)
 
 func pointer_down(p: Vector2) -> void:
-	if pressed or not foreground or not is_instance_valid(actor) or balance.blocked(): return
+	if pressed or care_kind!="" or not foreground or not is_instance_valid(actor) or balance.blocked(): return
 	if balance.holds_body(): cancel_balance()
 	cancel_jump()
 	swing_x=p.x; swing_direction=0; swing_count=0; swing_at=-10; swing_start=0
@@ -752,7 +824,8 @@ func pointer_move(p: Vector2) -> void:
 		prop.position=Vector2(clampf(p.x,19,421),clampf(p.y,20,FLOOR_Y-15))
 		if prop_kind=="feather" and body_near(p) and distance>3 and feather_cooldown<=0:
 			feather_cooldown=1.6
-			interaction.emit("tickle")
+			if play_refusal.is_empty(): interaction.emit("tickle")
+			else: reject(play_refusal)
 		if prop_kind in ["soap","stock_wash"] and body_near(p):
 			scrub=minf(160,scrub+minf(distance,32))
 			if scrub>=160:
@@ -787,11 +860,9 @@ func pointer_up(p: Vector2) -> void:
 	elif held=="prop":
 		var kind:=prop_kind
 		if kind in ["fruit","banquet","potion","stock_food","stock_treatment"] and mouth_near(p):
-			interaction.emit(kind)
-			if prop_kind==kind: select_prop(kind)
+			start_care(kind,true)
 		elif kind=="magic" and body_near(p):
-			interaction.emit("magic")
-			select_prop(kind)
+			start_care(kind,true)
 		elif kind=="feather":
 			prop.freeze=true
 			prop.position=prop_home
@@ -805,7 +876,9 @@ func pointer_up(p: Vector2) -> void:
 			prop.sleeping=false
 			prop.linear_velocity=throw_velocity.limit_length(550)
 			prop.angular_velocity=throw_velocity.x/24
-			if kind=="ball":
+			if kind=="ball" and not play_refusal.is_empty():
+				reject(play_refusal)
+			elif kind=="ball":
 				chase_left=Personality.chase_seconds(species,temperament_stage)
 				instruction.emit("Só uma voltinha com a bola." if temperament_stage==4 else "Olha a bola! Vou atrás dela!")
 			else: instruction.emit("O objeto caiu. Pegue-o novamente.")

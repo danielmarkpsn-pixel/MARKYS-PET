@@ -117,6 +117,10 @@ var emotion_override := ""
 var emotion_until := 0.0
 var tickle_ready := 0.0
 var voice_player: AudioStreamPlayer
+var meal_player:AudioStreamPlayer
+var meal_variant:=0
+var food_menu_index:=0
+const MealSound=preload("res://scripts/draco_meal_sound.gd")
 var echo_session
 var network
 var network_return := "settings"
@@ -234,6 +238,9 @@ func _ready() -> void:
 	voice_player=AudioStreamPlayer.new()
 	voice_player.volume_db=-5
 	add_child(voice_player)
+	meal_player=AudioStreamPlayer.new()
+	meal_player.volume_db=-1.5
+	add_child(meal_player)
 	echo_session=EchoSession.new()
 	add_child(echo_session)
 	echo_session.changed.connect(refresh_echo)
@@ -317,6 +324,7 @@ func _notification(what: int) -> void:
 		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend()
 		if is_instance_valid(arcade): arcade.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
+		if is_instance_valid(meal_player): meal_player.stop()
 		if is_instance_valid(sound_player): sound_player.stop()
 		if is_instance_valid(art):
 			art.set_process(false)
@@ -650,6 +658,7 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	if is_instance_valid(meal_player): meal_player.stop()
 	motion.reset()
 	if screen!="coop":
 		coop_preview.clear()
@@ -1054,6 +1063,11 @@ func draw_house() -> void:
 	art.world.spontaneous.connect(on_world_spontaneous)
 	art.world.balance_changed.connect(on_world_balance)
 	art.world.interaction.connect(on_world_interaction)
+	art.world.refused.connect(on_care_refusal)
+	art.world.meal_sound.connect(on_meal_sound)
+	art.world.care_authorizer=authorize_care
+	art.world.menu_index=food_menu_index
+	if room==1: art.world.select_prop("fruit")
 	art.world.instruction.connect(func(message): feedback(message,false))
 	art.world.exertion.connect(on_exertion)
 	art.world.set_sleeping(pet.sleeping)
@@ -1360,6 +1374,8 @@ func market_use(key:String) -> void:
 	redraw()
 	stock_selected=key
 	art.stock_key=key
+	art.world.stock_food=key
+	art.world.stock_liquid=d.form in ["bottle","bowl"]
 	art.world.select_prop("stock_food" if d.group=="food" else "stock_wash" if d.form=="soap" else "stock_treatment")
 	feedback("Esfregue o sabonete no Draco." if d.form=="soap" else "Arraste "+str(d.name)+" até a boca.",false)
 
@@ -1448,21 +1464,61 @@ func go_to_care() -> void:
 	status=""
 	redraw()
 
+func authorize_care(kind:String)->String:
+	if kind in ["fruit","banquet","stock_food"]:
+		var reason:String=pet.food_refusal()
+		if not reason.is_empty(): return reason
+	if kind in ["ball","feather","magic"]:
+		var reason:String=pet.play_refusal()
+		if not reason.is_empty(): return reason
+	if kind=="banquet" and pet.coins<12: return "coins"
+	if kind=="fruit" and pet.coins<pet.food_cost(): return "coins"
+	if kind=="potion" and pet.coins<pet.potion_cost(): return "coins"
+	if kind in ["stock_food","stock_treatment","stock_wash"] and pet.quantity(stock_selected)<=0: return "stock"
+	return ""
+
+func refusal_phrase(reason:String)->String:
+	match reason:
+		"full": return ["Buf! Barriguinha cheia.","Já estou satisfeito!","Chega, minha barriga está cheia.","Não cabe mais nada!","Nhão... guarde para depois.","Agora não. Estou satisfeito."][pet.species]
+		"sick": return "Não estou bem... preciso de cuidados."
+		"tired": return "Estou cansado... vamos descansar?"
+		"hungry": return "Estou com fome. Primeiro, comida?"
+		"sleep": return "Shhh... deixe seu Draco dormir."
+		"coins": return "Moedas insuficientes."
+		"stock": return "Esse item acabou."
+		_: return "Agora não."
+
+func on_care_refusal(reason:String)->void:
+	feedback(refusal_phrase(reason),false)
+	if is_instance_valid(warning_button): warning_button.hide()
+	if reason in ["full","sick","tired","hungry"]:
+		vocalize("sick" if reason=="sick" else "tired" if reason=="tired" else "angry" if reason=="hungry" else "curious")
+		voice_next=elapsed+4
+
+func on_meal_sound(kind:String,food:String)->void:
+	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(meal_player): return
+	meal_variant=(meal_variant+1)%4
+	meal_player.stream=MealSound.sound(kind,food,meal_variant)
+	meal_player.play()
+
 func choose_object(kind: String) -> void:
 	if not is_instance_valid(art) or not is_instance_valid(art.world): return
 	if pet.sleeping:
 		feedback("Acorde seu Draco antes de cuidar dele.",false)
 		return
+	if art.world.care_kind==kind and kind!="": return
 	stock_selected=""
 	art.stock_key=""
 	# Tapping performs the action animated; dragging by hand also works.
-	art.world.start_care(kind)
+	refresh_stats()
+	if not art.world.start_care(kind): return
+	if is_instance_valid(warning_button): warning_button.hide()
 	match kind:
 		"soap": feedback("Hora do banho! Espuma pra todo lado.",false)
 		"ball": feedback("Arraste a bola e solte para arremessar.",false)
 		"feather": feedback("Cócegas!",false)
 		"magic": feedback("O cristal desperta a magia.",false)
-		_: feedback("Nhac! Comendo com vontade.",false)
+		_: feedback("Hora de comer..." if kind!="potion" else "Um golinho de poção...",false)
 
 func on_exertion(distance: float) -> void:
 	if not pet.born or pet.sleeping: return
@@ -1487,7 +1543,9 @@ func on_world_interaction(kind: String) -> void:
 	attention_elapsed=0
 	match kind:
 		"stock_food","stock_treatment","stock_wash": use_selected_stock()
-		"fruit": basic_care(0)
+		"fruit":
+			food_menu_index=art.world.menu_index
+			basic_care(0)
 		"banquet": care(0,55,12,Personality.text("favorite",pet.species))
 		"bath": basic_care(1)
 		"potion": basic_care(4)
@@ -1562,17 +1620,20 @@ func refresh_stats() -> void:
 			art.world.configure_life(pet.growth_stage(),pet.bond,Personality.can_idle(pet.needs,pet.sleeping,pet.diagnosis()))
 			art.sync_movement_metrics()
 			art.world.energy=pet.needs[2]
-			art.world.unwell=pet.needs[4]<25 or pet.needs[0]<10
-			art.world.speed_scale=lerpf(.46,1.0,clampf(float(pet.needs[2])/75.0,0,1))*(.73 if pet.growth_stage()==4 else 1.0)*(.6 if pet.needs[4]<60 else 1.0)
+			art.world.unwell=pet.needs[4]<60 or pet.diagnosis()!="healthy" or pet.needs[0]<18
+			art.world.configure_appetite(pet.food_refusal(),pet.play_refusal())
+			art.world.speed_scale=pet.movement_factor()
 			art.world.set_sleeping(pet.sleeping)
 	if is_instance_valid(mood_label) and is_instance_valid(art):
 		mood_label.text=MOOD_LABELS.get(art.mood,"Contente")
 		mood_label.add_theme_color_override("font_color",Color("#ff9595") if pet.needs[4]<60 else TEAL)
 	if is_instance_valid(warning_button):
 		var warning:String=pet.care_warning()
-		warning_button.visible=not warning.is_empty()
+		warning_button.visible=not warning.is_empty() and (not is_instance_valid(art.world) or (art.world.refusal_left<=0 and not art.world.meal_active()))
 		warning_button.text=warning+"  ›"
-	if is_instance_valid(fruit_button): fruit_button.text="Fruta • 5 M" if pet.food_cost()>0 else "Ração grátis"
+	if is_instance_valid(fruit_button):
+		var names:=["Maçã","Baga azul","Pera","Pêssego","Amora","Pimenta","Favo"]
+		fruit_button.text="%s • 5 M"%names[food_menu_index%names.size()] if pet.food_cost()>0 else "Fruta grátis"
 	if is_instance_valid(potion_button): potion_button.text="Poção • 8 M" if pet.potion_cost()>0 else "Poção grátis"
 	if is_instance_valid(sleep_button): sleep_button.text="Acordar" if pet.sleeping else "Dormir"
 	if pet.save_error and is_instance_valid(status_label):
@@ -1589,7 +1650,7 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 		art.react(effect,message)
 	if celebrate:
 		attention_elapsed=0
-		var voice_kind: String = {"food":"eat","cuddle":"purr" if pet.bond>=50 else "cuddle","play":"laugh","bath":"bath","health":"relief","magic":"magic","tickle":"laugh"}.get(effect,"happy")
+		var voice_kind: String = {"food":"happy","cuddle":"purr" if pet.bond>=50 else "cuddle","play":"laugh","bath":"bath","health":"relief","magic":"magic","tickle":"laugh"}.get(effect,"happy")
 		express("laugh" if effect in ["play","tickle"] else "cuddle" if effect=="cuddle" else "happy",2.0,voice_kind)
 
 func basic_care(stat:int) -> void:
@@ -1635,7 +1696,7 @@ func express(mood: String,duration:float,sound_kind:String) -> void:
 func display_mood()->String:
 	var actual:String=pet.current_mood(attention_elapsed)
 	# A celebration cannot hide an urgent need, sickness or sleep.
-	if pet.sleeping or pet.needs[4]<60 or pet.needs[0]<15 or pet.needs[1]<15 or pet.needs[2]<10 or pet.diagnosis()!="healthy": return actual
+	if pet.sleeping or pet.needs[4]<60 or pet.needs[0]<15 or pet.needs[1]<15 or pet.needs[2]<30 or pet.diagnosis()!="healthy": return actual
 	if screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
 		var phase:String=art.world.balance.state
 		if phase!="idle": return "balance_angry" if phase=="angry" else phase
@@ -1664,14 +1725,17 @@ func update_mood() -> void:
 	if next in ["tired","angry","cry","attention","sick"]:
 		vocalize(next)
 		var message:=mood_phrase(next)
-		if not message.is_empty() and is_instance_valid(status_label): status_label.text=message
+		if not message.is_empty() and is_instance_valid(status_label) and (not is_instance_valid(art.world) or (art.world.refusal_left<=0 and not art.world.meal_active())): status_label.text=message
 		voice_next=elapsed+maxf(14.0,attention*(.58 if changed else .95))
 	elif next=="sleep" and is_instance_valid(art.world) and art.world.resting:
 		vocalize("sleep")
 		voice_next=elapsed+maxf(32,attention)
 
 func tickle() -> void:
-	if not pet.can_play() or elapsed<tickle_ready: return
+	if not pet.can_play():
+		if is_instance_valid(art) and is_instance_valid(art.world): art.world.reject(pet.play_refusal())
+		return
+	if elapsed<tickle_ready: return
 	tickle_ready=elapsed+2.8
 	pet.care(3,4,0,2)
 	pet.needs[2]=maxf(0,float(pet.needs[2])-.4)
@@ -2055,7 +2119,8 @@ func start_game(kind: String="stars") -> void:
 		screen="house"
 		room=0 if pet.sleeping else pet.care_room()
 		redraw()
-		feedback("Acorde seu Draco para jogar." if pet.sleeping else "Cuide da saúde antes de jogar." if pet.needs[4]<25 else "Alimente seu Draco antes de jogar." if pet.needs[0]<10 else "Seu Draco precisa descansar.",false)
+		if is_instance_valid(art.world): art.world.reject(pet.play_refusal())
+		else: on_care_refusal(pet.play_refusal())
 		return
 	game_session+=1
 	game_kind=kind if GAME_INFO.has(kind) else "stars"
@@ -2234,7 +2299,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Modo criança, cópia de segurança e rede",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir área dos pais  ›",func(): open_parents_gate("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.28")
+	footer("Encantics • Versão 0.29")
 
 func load_child_mode_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -2318,7 +2383,7 @@ func draw_parents()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional, só com um adulto",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("parents"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar para casa",func(): screen="house" if pet.born else "settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.28")
+	footer("Encantics • Versão 0.29")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -3060,6 +3125,10 @@ func leave_ranking()->void:
 
 func train_rank(game:String)->void:
 	if screen!="ranking": return
+	if not pet.can_play():
+		rank_notice=refusal_phrase(pet.play_refusal())
+		redraw()
+		return
 	rank_notice=""
 	if rank_practice.start(game,Time.get_ticks_msec()): redraw()
 

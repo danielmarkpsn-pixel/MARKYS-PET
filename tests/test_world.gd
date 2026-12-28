@@ -57,7 +57,7 @@ func run() -> void:
 	verify(absf(w.actor.position.y-w.FLOOR_Y)<4,"released draco falls and lands")
 	ui.pet.needs[2]=20
 	ui.toggle_sleep()
-	await frames(200)
+	await frames(440)
 	verify(w.resting and w.rest_progress>.9,"walk to bed and settle into sleeping pose")
 	var energy:float=ui.pet.needs[2]
 	await frames(80)
@@ -68,11 +68,14 @@ func run() -> void:
 	await frames(3)
 	w=ui.art.world
 	ui.pet.needs[0]=42
+	ui.refresh_stats()
 	var coins:int=ui.pet.coins
 	var mouth:Vector2=w.visual_feet()-Vector2(0,110)
 	w.pointer_down(w.prop.position)
 	w.pointer_move(mouth)
 	w.pointer_up(mouth)
+	verify(w.meal_active() and ui.pet.coins==coins,"drag starts animated meal without premature charge")
+	await frames(240)
 	verify(ui.pet.needs[0]>63 and ui.pet.coins==coins-5,"drag food to mouth actually feeds")
 	w.pointer_down(w.prop.position)
 	w.pointer_move(Vector2(380,180))
@@ -91,6 +94,7 @@ func run() -> void:
 		w.pointer_move(center+Vector2(-45 if i%2==0 else 45,0))
 	verify(ui.pet.needs[1]>71 and ui.art.hygiene>71,"soap rub cleans and updates visible dirt")
 	ui.room=3
+	ui.pet.needs[2]=70
 	ui.redraw()
 	await frames(4)
 	w=ui.art.world

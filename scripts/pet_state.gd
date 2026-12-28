@@ -163,7 +163,28 @@ func profile() -> Dictionary:
 	return PROFILES[species]
 
 func can_play() -> bool:
-	return born and not sleeping and needs[2]>=10 and needs[0]>=10 and needs[4]>=25
+	return play_refusal().is_empty()
+
+func food_refusal()->String:
+	if not born or needs[4]<=0: return "unavailable"
+	if sleeping: return "sleep"
+	if needs[0]>=95: return "full"
+	return ""
+
+func play_refusal()->String:
+	if not born or needs[4]<=0: return "unavailable"
+	if sleeping: return "sleep"
+	if needs[4]<60 or diagnosis()!="healthy": return "sick"
+	if needs[2]<30: return "tired"
+	if needs[0]<18: return "hungry"
+	return ""
+
+func movement_factor()->float:
+	var e:=float(needs[2])
+	var pace:=lerpf(.19,.46,e/30.0) if e<30 else lerpf(.46,1.0,clampf((e-30.0)/45.0,0,1))
+	if needs[4]<60 or diagnosis()!="healthy": pace*=.58
+	if needs[0]<18: pace*=.8
+	return pace*(.73 if growth_stage()==4 else 1.0)
 
 func diagnosis() -> String:
 	return Catalog.diagnosis(needs,condition)
@@ -191,6 +212,7 @@ func buy_item(key:String,count:int=1) -> bool:
 func use_item(key:String) -> Dictionary:
 	var d:=Catalog.item(key)
 	if not born or sleeping or needs[4]<=0 or d.is_empty() or quantity(key)<=0: return {}
+	if d.group=="food" and not food_refusal().is_empty(): return {}
 	var changes:Dictionary=d.effects.duplicate()
 	var taste:=Catalog.taste(d,species)
 	if taste==1:
@@ -617,6 +639,8 @@ func advance(at: float) -> void:
 func care(stat: int, amount: float, cost: int, reward_xp: int = 12) -> bool:
 	if not born or needs[4]<=0 or stat < 0 or stat >= needs.size() or coins < cost or needs[stat] >= 99.5 or amount <= 0.0 or cost < 0:
 		return false
+	if stat==0 and not food_refusal().is_empty(): return false
+	if stat==5 and not can_play(): return false
 	coins -= cost
 	var actual:=minf(amount,100.0-float(needs[stat]))
 	needs[stat] = minf(100.0, needs[stat] + amount)

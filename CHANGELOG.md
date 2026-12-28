@@ -1,5 +1,13 @@
 # Encantics — Histórico de versões
 
+## v0.29 — Refeições e cuidados naturais
+
+- Uma sequência compartilhada de aproximação, três mordidas, mastigadas e deglutição (ou dois goles e deglutição). A boca tem arte aberta e fechada própria das seis espécies, ajustada aos pontos anatômicos das 30 formas. O alimento se afasta a cada mordida para deixar o focinho visível.
+- Maçã e seis alimentos elementais ilustrados, com porções mordidas. A refeição comum alterna visualmente as opções na sessão; o prato favorito usa a ilustração do elemento. Caldos, néctares e poções são bebidos, sem partículas de comida sólida.
+- Sons originais de mordida crocante ou macia, mastigação, gole e deglutição seguem exatamente o relógio da refeição. Arrastar comida ou tocar no botão usa a mesma sequência; moedas e estoque só são debitados na conclusão, sem recompensa em caso de interrupção.
+- Saciedade a partir de 95%: recusa com boca fechada, olhar desviado, movimento de negativa e devolução do alimento. Doença, energia abaixo de 30% ou fome abaixo de 18% bloqueiam brincadeiras intensas; carinho e tratamentos continuam. Caminhada, respiração e gestos ficam mais contidos com sono, e a velocidade volta ao normal com a recuperação.
+- Testes de sincronização, 6 espécies, recursos, arraste, interrupções, recusa, recuperação e variedade. Sem alterações de rede ou APK automático.
+
 ## v0.28 — Passadas e aterrissagens refinadas
 
 - 330 pares de poses medidos nas 30 formas, em 660 campos direcionais de correspondência. Uma malha de 169 vértices interpola a geometria entre os desenhos originais, com uma única textura por vez, sem patas ou rostos duplicados. O contorno e o apoio no piso são limitados para evitar distorções.

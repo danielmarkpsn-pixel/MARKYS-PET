@@ -123,6 +123,8 @@ func run()->void:
 	w.pointer_down(w.prop.position)
 	w.pointer_move(mouth)
 	w.pointer_up(mouth)
+	check(w.meal_active() and ui.pet.quantity("forest_fruit")==1,"stock remains intact until eating finishes")
+	for i in range(240): await physics_frame
 	check(ui.pet.quantity("forest_fruit")==0 and ui.pet.needs[0]>75 and ui.art.world.prop_kind=="fruit","drag to mouth uses one item and returns empty stock to regular food")
 	ui.open_market("care")
 	ui.market_use("flower_soap")

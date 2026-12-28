@@ -25,6 +25,15 @@ const StockIcon=preload("res://scripts/supply_icon.gd")
 const ITEMS_ATLAS := preload("res://assets/items.webp")
 const ITEM_INDEX := {"ball":0,"fruit":1,"banquet":1,"soap":2,"potion":3,"feather":4,"magic":5}
 const FRUIT_BITES := preload("res://assets/fruit_bites.webp")
+const MEAL_FOOD_1:=preload("res://assets/meal_food_1.webp")
+const MEAL_FOOD_2:=preload("res://assets/meal_food_2.webp")
+const MEAL_MOUTHS:=preload("res://assets/meal_mouths.webp")
+const MEAL_CLOSED_MOUTHS:=preload("res://assets/meal_closed_mouths.webp")
+const Meal=preload("res://scripts/draco_meal.gd")
+# Tight source regions from the authored mouths, including their feathered lips.
+const CLOSED_REGIONS:=[Rect2(29,93,216,104),Rect2(279,98,211,98),Rect2(523,93,216,103),Rect2(29,326,215,98),Rect2(269,322,228,103),Rect2(522,325,220,100)]
+const MOUTH_REGIONS:=[Rect2(31,97,211,96),Rect2(281,102,207,89),Rect2(525,97,212,94),Rect2(31,329,213,90),Rect2(271,326,225,94),Rect2(524,330,218,89)]
+
 const Supplies=preload("res://scripts/care_catalog.gd")
 var atlas: Texture2D
 var pet_atlas: Texture2D
@@ -569,9 +578,13 @@ func advance_life(delta:float)->void:
 	var gesture:=0.0
 	var activity:=0.0
 	var resting:=sleeping
+	var meal:Dictionary={}
+	var refusal:=0.0
 	if is_instance_valid(world):
 		resting=world.resting
 		care=world.care_kind
+		meal=world.meal_pose if world.meal_active() else {}
+		if world.refusal_left>0: refusal=sin(PI*world.refusal_pose())
 		progress=world.care_progress()
 		gesture=sin(PI*world.gesture_progress()) if world.gesture_kind!="" else 0.0
 		activity=clampf(absf(world.actor.velocity.x)/180.0,0,1)
@@ -591,7 +604,10 @@ func advance_life(delta:float)->void:
 			# A quiet curious glance, with long pauses instead of a metronome.
 			var glance:=pow(maxf(0.0,sin(t*.63+species)),5)
 			look=Vector2(sin(t*.89+species)*.38,-.13)*glance
-	life.step(delta,species,stage,mood,resting,look,activity,care,progress,gesture,float(Personality.profile(species).breath))
+	if refusal>0:
+		var direction:float=signf(world.prop.position.x-world.mouth_pos().x)*world.visual_facing
+		look=Vector2(-direction*(.72+.27*sin(world.refusal_pose()*TAU*2.0)),-.25)*refusal
+	life.step(delta,species,stage,mood,resting,look,activity,care,progress,gesture,float(Personality.profile(species).breath),meal,refusal)
 	var raw:=raw_body_pose()
 	# Balance is already choreographed by physical events; its safety and
 	# recovery timings must stay exact. Other body gestures ease in/out.
@@ -630,13 +646,17 @@ func performance_pose()->Dictionary:
 		return world.balance.pose(species,stage)
 	if sleeping and (not is_instance_valid(world) or world.resting):
 		return {"bob":0.0,"tilt":0.0,"scale":Vector2(1.0,1.0+breath*.65)}
-	if is_instance_valid(world) and world.care_kind in ["fruit","banquet","potion"]:
-		var u:float=world.care_progress()
-		if u>=.32:
-			var bite_phase:=fposmod((u-.32)/.68*3.0,1.0)
-			var lunge:=sin(bite_phase*PI)
-			# The jaw and cheeks do the chewing, not the entire body.
-			return {"bob":1.0*lunge,"tilt":world.visual_facing*.028*lunge,"scale":Vector2(1.0,1.0+breath*.55)}
+	if is_instance_valid(world) and world.refusal_left>0:
+		var u:float=world.refusal_pose()
+		var strength:=sin(PI*u)
+		var turn:float=sin(u*TAU*2.0)*strength
+		return {"bob":1.5*strength,"tilt":.075*turn,"scale":Vector2(1.0-.035*strength,1.0-.012*strength)}
+	if is_instance_valid(world) and world.meal_active():
+		var m:Dictionary=world.meal_pose
+		var chew:float=m.get("chew",0.0)
+		var contact:float=m.get("contact",0.0)
+		var swallow:float=m.get("swallow",0.0)
+		return {"bob":1.8*chew-2.0*swallow,"tilt":world.meal_side*(.035*contact-.024*swallow),"scale":Vector2(1.0+.012*chew,1.0+.018*swallow)}
 	if is_instance_valid(world) and world.care_kind=="soap":
 		var u2:float=world.care_progress()
 		return {"bob":sin(u2*TAU*5.0)*2.4,"tilt":sin(u2*TAU*2.6)*.045,"scale":Vector2(1.0,1.0+breath*.5)}
@@ -670,7 +690,7 @@ func sprite_selection()->Dictionary:
 	var source:="growth"
 	# True alternatives always belong to the same species and life stage.
 	var prone:bool=is_instance_valid(world) and world.balance.ground_frame()
-	var receiving_care:bool=is_instance_valid(world) and world.care_kind!="" and not world.balance.holds_body()
+	var receiving_care:bool=is_instance_valid(world) and (world.care_kind!="" or world.refusal_left>0) and not world.balance.holds_body()
 	# A hungry draco can still be grumpy between meals. During actual care,
 	# use the rigged original face (urgent mood tint/symptoms stay visible).
 	var irritated:bool=(mood in ["angry","balance_angry"] and not receiving_care) or (is_instance_valid(world) and world.balance.angry_frame())
@@ -711,14 +731,14 @@ func sprite_selection()->Dictionary:
 			tex=emotion_atlas
 			region=emotion_regions[species*3+1]
 			source="angry"
-		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"] and (not is_instance_valid(world) or world.care_kind==""):
+		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"] and (not is_instance_valid(world) or (world.care_kind=="" and world.refusal_left<=0)):
 			tex=emotion_atlas
 			region=emotion_regions[species*3+(0 if mood in ["laugh","attention"] else 2)]
 			source="emotion"
 	# Locomotion is selected by the actual actor phase, never by elapsed time.
 	# Balance and sleeping still take precedence. The five rows are five ages.
 	var frame_index:=-1
-	if is_instance_valid(world) and not is_resting and not prone and not world.balance.holds_body():
+	if is_instance_valid(world) and not receiving_care and not is_resting and not prone and not world.balance.holds_body():
 		var phase:String=world.movement_state()
 		if phase=="walk" and walk_cycle_regions.size()==20:
 			frame_index=stage*4+Motion.frame_index(world.gait)
@@ -782,7 +802,7 @@ func motion_pose(id:int)->Dictionary:
 	return {"tex":tex,"region":region,"height":h,"resting":false,"source":key,"ratio":ratio,"size":base}
 
 func motion_plan()->Dictionary:
-	if not is_instance_valid(world) or not world.foreground or world.balance.holds_body() or world.resting or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
+	if not is_instance_valid(world) or not world.foreground or world.meal_active() or world.refusal_left>0 or world.balance.holds_body() or world.resting or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
 		return {}
 	if world.drag=="pet":
 		var lift:=clampf((WorldScript.FLOOR_Y-world.actor.position.y)/36.0,0,1)
@@ -885,6 +905,7 @@ func sprite_pet() -> void:
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
 	if plan.is_empty() or not render_motion(plan,selected,rect,modulate_color):
 		draw_living_sprite(tex,region,rect,modulate_color,selected.source)
+		if selected.source=="growth": draw_meal_mouth(rect,modulate_color)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
 	var grime:=clampi(ceili((88-hygiene)/7.0),0,13)
@@ -1005,27 +1026,44 @@ func draw_sleep_ritual(sc: Vector2) -> void:
 			oval(bp+Vector2(10,-6),Vector2(12,15),Color(DATA.SPECIES[species].light,fade))
 	draw_set_transform(Vector2.ZERO,0,sc)
 
-func paint_fruit(side: float) -> void:
-	# Real bites: the fruit loses a chunk at each bite, it does not just shrink.
-	var stage:=0
-	if is_instance_valid(world) and world.care_kind in ["fruit","banquet"]:
-		var u:float=world.care_progress()
-		if u>=.32:
-			stage=clampi(1+int((u-.32)/.68*3.0),1,3)
-	var region:=Rect2(Vector2(stage*256,0),Vector2(256,256))
-	var shrink:=1.0-0.13*float(stage)
-	var w:=side*shrink
-	draw_texture_rect_region(FRUIT_BITES,Rect2(Vector2(-w,-w)/2.0,Vector2(w,w)),region)
+func draw_meal_mouth(rect:Rect2,tint:Color)->void:
+	if not is_instance_valid(world) or life==null or life.landmarks.size()!=8: return
+	if not world.meal_active() and world.refusal_left<=0: return
+	var opening:float=world.meal_pose.get("open",0.0) if world.meal_active() else 0.0
+	var l:Vector4=life.landmarks[2]
+	var center:=rect.position+life.mouth_uv()*rect.size
+	# Small matched pieces of painted muzzle cover the original mouth only.
+	# Closed lips are real art; dark cavity, tongue and teeth become visible
+	# on opening. Each tracks the same anatomical rig through all life stages.
+	var width:=l.z*rect.size.x*(2.65 if stage<2 else 2.48)
+	var height:=l.w*rect.size.y
+	var closed:=Vector2(width,height*1.75)
+	var fade:=smoothstep(0.0,.12,world.care_progress()) if world.meal_active() else sin(PI*world.refusal_pose())
+	var closed_tint:=tint
+	closed_tint.a=fade
+	draw_texture_rect_region(MEAL_CLOSED_MOUTHS,Rect2(center-closed*.5,closed),CLOSED_REGIONS[species],closed_tint)
+	if opening<=.025: return
+	var extent:=Vector2(width,height*lerpf(.7,2.13,opening))
+	center.y+=extent.y*.10
+	tint.a=smoothstep(.025,.25,opening)*fade
+	draw_texture_rect_region(MEAL_MOUTHS,Rect2(center-extent*.5,extent),MOUTH_REGIONS[species],tint)
 
-func care_item_scale() -> float:
-	# The food shrinks bite by bite while the care animation runs.
-	if not is_instance_valid(world) or world.care_kind not in ["fruit","banquet","potion"]:
-		return 1.0
-	var u:float=world.care_progress()
-	if u<.32:
-		return 1.0
-	var bites:=clampf((u-.32)/.68,0,1)
-	return maxf(.18,1.0-bites*.82)
+func paint_fruit(side:float,food:String)->void:
+	var bite:=0
+	if is_instance_valid(world) and world.meal_active(): bite=clampi(int(world.meal_pose.get("bites",0)),0,3)
+	var index:=Meal.FOODS.find(food)
+	if index>=0:
+		var tex:Texture2D=MEAL_FOOD_1 if index<3 else MEAL_FOOD_2
+		var region:=Rect2(Vector2(bite,index%3)*181.0,Vector2(181,181))
+		draw_texture_rect_region(tex,Rect2(Vector2(-side,-side)*.5,Vector2(side,side)),region)
+	else:
+		var region:=Rect2(Vector2(bite*256,0),Vector2(256,256))
+		draw_texture_rect_region(FRUIT_BITES,Rect2(Vector2(-side,-side)*.5,Vector2(side,side)),region)
+
+func care_item_scale()->float:
+	if not is_instance_valid(world) or not world.meal_active(): return 1.0
+	# An appropriately sized serving does not hide the face between bites.
+	return clampf(world.visual_scale(),.70,1.12)*.76
 
 func draw_care_effects(sc: Vector2) -> void:
 	if not is_instance_valid(world) or world.care_kind=="":
@@ -1049,19 +1087,16 @@ func draw_care_effects(sc: Vector2) -> void:
 				for i in range(10):
 					var p:=foot+Vector2(-70+float(i)*15.0,-130.0+sin(t*4.0+i)*8.0)
 					star(p,5.0,Color(1,.92,.55,(u-.8)*5.0),4)
-		"fruit","banquet","potion":
-			if u>.32:
+		"fruit","banquet","stock_food":
+			var crumb:float=world.meal_pose.get("crumb",0.0)
+			if crumb>0.0:
 				var mouth:Vector2=world.mouth_pos()
-				# The actual illustrated muzzle is animated in the local rig;
-				# crumbs emerge at the mapped muzzle, not at a generic oval.
-				for i in range(7):
-					var phase:=fposmod(u*3.0+i/7.0,1.0)
-					var p:=mouth+Vector2(sin(i*2.7)*22.0*phase,phase*38.0)
-					draw_circle(p,2.6*(1.0-phase)+.8,Color(.98,.62,.30,.9*(1.0-phase)))
-				for i in range(3):
-					var phase:=fposmod(t*.8+i/3.0,1.0)
-					var p:=foot+Vector2(44.0+phase*16.0,-118.0-phase*42.0)
-					star(p,5.0+phase*3.0,Color(1,.55,.65,(1.0-phase)*.9),4)
+				var age:=1.0-crumb
+				var col:=Color(DATA.SPECIES[species].light) if world.meal_food in Meal.FOODS else Color("#edb570")
+				col.a=crumb*.92
+				for i in range(5):
+					var p:=mouth+Vector2(sin(i*2.7)*18.0*age,age*22.0)
+					draw_circle(p,1.1+float(i%3)*.55,col)
 		"magic":
 			var top:=foot+Vector2(0,-150.0)
 			for i in range(14):
@@ -1079,6 +1114,7 @@ func paint_item(kind: String, side: float, squash := 0.0) -> void:
 
 func draw_prop(sc: Vector2) -> void:
 	if world.prop_kind=="": return
+	if world.meal_active() and not world.meal_pose.get("visible",true): return
 	var p:Vector2=world.prop.position
 	var dragging:bool=world.drag=="prop"
 	var kind:String=world.prop_kind
@@ -1089,18 +1125,23 @@ func draw_prop(sc: Vector2) -> void:
 			var fade:=1.0-float(j)/maxf(1.0,float(world.ball_trail.size()))
 			star(tp,3.0+5.0*fade,Color(1,.88,.48,.55*fade),4)
 	oval(Vector2(p.x,WorldScript.FLOOR_Y),Vector2(19*maxf(.3,1-alt/220),5),Color(.1,.14,.13,.19))
-	if world.prop.freeze and not dragging:
+	if world.prop.freeze and not dragging and not world.meal_active() and world.refusal_left<=0:
 		draw_arc(p,24+sin(t*3)*2,0,TAU,32,Color("#ffebbbbd"),2.2,true)
-	draw_set_transform(p*sc,world.prop.rotation,sc)
+	var item_scale:=sc
+	if world.meal_active() and not world.meal_liquid and world.meal_side<0: item_scale.x=-item_scale.x
+	draw_set_transform(p*sc,world.prop.rotation,item_scale)
 	match kind:
 		"stock_food","stock_treatment","stock_wash":
-			StockIcon.paint(self,Vector2.ZERO,22,Supplies.item(stock_key))
+			if kind=="stock_food" and (world.meal_food=="valley_fruit" or world.meal_food in Meal.FOODS) and not world.stock_liquid:
+				paint_fruit(48.0*care_item_scale(),world.meal_food)
+			else:
+				StockIcon.paint(self,Vector2.ZERO,22*care_item_scale(),Supplies.item(stock_key))
 		"ball":
 			paint_item("ball",46.0,world.ball_squash)
 		"fruit":
-			paint_fruit(48.0)
+			paint_fruit(48.0*care_item_scale(),world.meal_food)
 		"banquet":
-			paint_fruit(60.0)
+			paint_fruit(54.0*care_item_scale(),world.meal_food)
 		"soap":
 			paint_item("soap",48.0)
 		"potion":
