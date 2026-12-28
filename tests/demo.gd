@@ -43,29 +43,17 @@ func run() -> void:
 	ui.feedback("Lance a bola para brincar.",false)
 	await drag_to(w,Vector2(258,176),12)
 	await frames(76)
-	ui.room=1
-	ui.status="Arraste a fruta até a boca."
-	ui.redraw()
-	await frames(12)
-	w=ui.art.world
-	await drag_to(w,w.visual_feet()-Vector2(0,110),18)
-	await frames(36)
-	ui.room=2
-	ui.status="Esfregue o sabonete para limpar."
-	ui.redraw()
-	await frames(10)
-	w=ui.art.world
-	w.pointer_down(w.prop.position)
-	for i in range(6):
-		var p:Vector2=w.visual_feet()-Vector2(-42 if i%2==0 else 42,88)
-		w.pointer_move(p)
-		await frames(4)
-	w.pointer_up(w.visual_feet()-Vector2(0,88))
-	await frames(35)
-	ui.room=0
+	ui.change_room(1)
+	await frames(40)
+	ui.choose_object("fruit")
+	await frames(95)
+	ui.change_room(2)
+	await frames(40)
+	ui.choose_object("soap")
+	await frames(110)
+	ui.change_room(0)
+	await frames(40)
 	ui.status="Hora de dormir e recuperar energia."
-	ui.redraw()
-	await frames(10)
 	ui.toggle_sleep()
 	await frames(120)
 	var path:String=ui.pet.save_path

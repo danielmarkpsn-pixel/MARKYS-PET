@@ -1,5 +1,47 @@
 # Encantics — Histórico de versões
 
+## v0.26 — Comer e banho acontecem ao tocar
+
+- Tocar em **Fruta** (ou no prato favorito e na poção) faz a ação: o item
+  voa até a boca, o Draco come em três mordidas com farelos e corações, e
+  a comida encolhe a cada mordida.
+- Tocar em **Sabonete** dá o banho: o sabonete esfrega em volta do corpo,
+  a espuma cobre o Draco e o brilho de limpo fecha a cena.
+- **Cócegas** e **Cristal mágico** também acontecem ao tocar, com a pena
+  dançando na barriga e o cristal girando brilhos sobre a cabeça.
+- Arrastar os itens com a mão continua funcionando como antes.
+
+## v0.25 — Itens vivos, portal e ritual do sono
+
+- **Itens gerados:** bola-orbe, fruta, sabonete, poção, pena e cristal
+  ilustrados no padrão do reino, no lugar dos desenhos em código.
+- **Bola com física de verdade:** maior, quica mais, rola com atrito baixo,
+  amassa ao bater no chão, deixa rastro de brilhos e sombra que encolhe
+  com a altura. O Draco corre de verdade atrás dela (ritmo de corrida,
+  mirando onde ela vai estar), pula pra alcançar bola voando perto, chuta
+  com força variada e fica olhando pra onde ela vai mesmo parado; a
+  perseguição dura enquanto a bola se move.
+- **Troca de cômodo pelo portal:** as portas do reino com arco dourado e
+  escamas se fecham, o emblema e o nome do cômodo brilham no meio e as
+  portas se abrem no cenário novo — sem transição genérica.
+- **Dormir com ritual:** ele anda até a cama, a luz baixa aos poucos,
+  vaga-lumes acendem, Zzz sobem flutuando e um balão de sonho mostra a
+  bola, uma estrela ou a cor do elemento dele.
+
+## v0.24 — Menus com emblemas e fluidez
+
+- **Ícones gerados do reino:** conjunto próprio de 16 emblemas em esmalte
+  roxo/verde-água com ouro e gemas (cama/lua, tigela, banheira, muda,
+  controle, coração alado, ovo, livro, pincel, câmera, engrenagem-gema,
+  troféu, moeda do dragão, escudo da clínica, cesta de poções e cristal
+  do eco), substituindo os glifos de linha desenhados em código nos menus:
+  navegação dos cômodos, ações de cada cômodo, Coleção/Diário/Foto,
+  moedas, ajustes, necessidades, rotina, Troféus, Ateliê e Preferências.
+- **Fluidez:** toda tela entra com subida e fade curtos em vez de corte
+  seco; botões respondem ao toque com amasso e retorno elástico; cômodo
+  selecionado na navegação fica levantado; barras de necessidades e de
+  crescimento deslizam até o novo valor em vez de pular.
+
 ## v0.23 — Passos de verdade
 
 - **180 quadros de movimento:** quatro passos e duas poses de salto/pouso para

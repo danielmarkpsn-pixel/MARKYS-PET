@@ -85,6 +85,14 @@ var throw_velocity := Vector2.ZERO
 var scrub := 0.0
 var chase_left := 0.0
 var kick_cooldown := 0.0
+var ball_squash := 0.0
+var ball_prev_vy := 0.0
+var ball_trail: Array[Vector2] = []
+var watch_ball := false
+var care_kind := ""
+var care_t := 0.0
+var care_dur := 0.0
+var care_from := Vector2.ZERO
 var exertion_distance := 0.0
 var hold_time := 0.0
 var held_tickled := false
@@ -169,8 +177,14 @@ func select_prop(kind: String) -> void:
 		"potion","stock_treatment": prop_home=Vector2(366,268)
 	prop.position=prop_home
 	var mat:=prop.physics_material_override
-	mat.bounce=.76 if kind=="ball" else .24
-	mat.friction=.22 if kind=="ball" else .65
+	mat.bounce=.84 if kind=="ball" else .24
+	mat.friction=.16 if kind=="ball" else .65
+	prop.linear_damp=.12 if kind=="ball" else .55
+	prop.angular_damp=.25 if kind=="ball" else .75
+	prop.mass=.16 if kind=="ball" else .20
+	(prop_shape.shape as CircleShape2D).radius=21.0 if kind=="ball" else 17.0
+	ball_trail.clear()
+	ball_squash=0.0
 	if kind=="ball":
 		prop.freeze=false
 		prop.sleeping=false
@@ -381,6 +395,7 @@ func _physics_process(delta: float) -> void:
 		target_x=actor.position.x
 		update_turn(delta)
 		return
+	update_care(delta)
 	gesture_left=maxf(0,gesture_left-delta)
 	if gesture_left<=0 and gesture_kind!="": interrupt_gesture()
 	kick_cooldown=maxf(0,kick_cooldown-delta)
@@ -409,14 +424,38 @@ func _physics_process(delta: float) -> void:
 		was_airborne=true
 		actor.velocity=Vector2.ZERO
 		return
+	# Ball life: trail, bounce squash and a draco that watches it even at rest.
+	if prop_kind=="ball" and is_instance_valid(prop):
+		if prop.linear_velocity.length()>90.0:
+			ball_trail.push_front(prop.position)
+			if ball_trail.size()>14: ball_trail.pop_back()
+		elif not ball_trail.is_empty():
+			ball_trail.pop_back()
+		if ball_prev_vy>260.0 and prop.linear_velocity.y<40.0 and prop.position.y>FLOOR_Y-46.0:
+			ball_squash=clampf(ball_prev_vy/900.0,.25,.8)
+		ball_prev_vy=prop.linear_velocity.y
+		ball_squash=maxf(0.0,ball_squash-delta*5.5)
+		watch_ball=not sleep_goal and drag!="prop" and prop.linear_velocity.length()>55.0
+		if watch_ball and absf(prop.position.x-actor.position.x)>24.0:
+			facing=signf(prop.position.x-actor.position.x)
+		# A moving ball keeps the chase alive; a still ball lets it end.
+		if chase_left>0 and prop.linear_velocity.length()>120.0:
+			chase_left=maxf(chase_left,1.6)
 	if prop_kind=="ball" and not sleep_goal and drag!="prop" and chase_left>0:
-		target_x=clamp_destination(prop.position.x)
-		if absf(actor.position.x-prop.position.x)<51 and prop.position.y>actor.position.y-60 and kick_cooldown<=0:
+		# Run to where the ball will be, not where it was.
+		target_x=clamp_destination(prop.position.x+prop.linear_velocity.x*.38)
+		# Pounce when the ball flies close overhead.
+		if not is_airborne() and not jump_queued and kick_cooldown<=0 and absf(actor.position.x-prop.position.x)<64.0 and prop.position.y<actor.position.y-95.0 and prop.linear_velocity.y>-60.0:
+			jump()
+			kick_cooldown=.8
+		if absf(actor.position.x-prop.position.x)<54 and prop.position.y>actor.position.y-64 and kick_cooldown<=0:
 			var kick_dir:=facing
 			if absf(prop.position.x-actor.position.x)>5: kick_dir=signf(prop.position.x-actor.position.x)
-			prop.apply_central_impulse(Vector2(kick_dir*49,-43))
-			prop.apply_torque_impulse(kick_dir*90)
-			kick_cooldown=1.1
+			var power:=rng.randf_range(.85,1.25)
+			prop.apply_central_impulse(Vector2(kick_dir*58.0*power,-52.0*power))
+			prop.apply_torque_impulse(kick_dir*120.0)
+			ball_squash=.55
+			kick_cooldown=1.0
 			interaction.emit("ball_hit")
 	if not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
 		# Wait only after arrival. Old behavior immediately re-routed mid-step.
@@ -438,7 +477,7 @@ func _physics_process(delta: float) -> void:
 		var locomotion:float=float(element_profile.get("speed",1.0))
 		var speed:=154.0*speed_scale*locomotion
 		if sleep_goal: speed=maxf(speed,106.0)
-		if chase_left>0 and prop_kind=="ball": speed*=1.19
+		if chase_left>0 and prop_kind=="ball": speed*=1.55
 		desired=Motion.desired_speed(dist,speed,braking)
 	var prev_vx:=actor.velocity.x
 	if is_airborne():
@@ -502,11 +541,84 @@ func body_near(p: Vector2) -> bool:
 	var h:=body_height*k
 	return Rect2(foot-Vector2(w*.5,h),Vector2(w,h+8)).has_point(p)
 
+func mouth_pos() -> Vector2:
+	var foot:=visual_feet()
+	var k:=visual_scale()
+	var x_offset:=body_width*.13*visual_facing*k if moving or temperament_stage>=2 else 0.0
+	return foot+Vector2(x_offset,-body_height*.38*k)
+
+func care_progress() -> float:
+	return clampf(care_t/maxf(.001,care_dur),0,1) if care_kind!="" else 0.0
+
+func start_care(kind: String) -> void:
+	# Tapping the care button performs the action, animated: the item flies
+	# to the mouth and is eaten in bites, the soap scrubs with foam, the
+	# feather tickles and the crystal glows. Dragging by hand still works.
+	select_prop(kind)
+	if kind not in ["fruit","banquet","potion","soap","feather","magic"]:
+		return
+	care_kind=kind
+	care_t=0.0
+	care_dur=2.6 if kind in ["fruit","banquet"] else 2.2 if kind=="potion" else 3.0 if kind=="soap" else 1.7
+	care_from=prop.position
+	prop.freeze=true
+	prop.linear_velocity=Vector2.ZERO
+	target_x=actor.position.x
+	active_move=false
+	chase_left=0
+	walk_timer=care_dur+1.5
+
+func update_care(delta: float) -> void:
+	if care_kind=="":
+		return
+	care_t+=delta
+	var u:float=care_progress()
+	var foot:=visual_feet()
+	var k:=visual_scale()
+	match care_kind:
+		"fruit","banquet","potion":
+			var mouth:=mouth_pos()
+			if u<.32:
+				var f:=u/.32
+				var arc:=sin(f*PI)*46.0
+				prop.position=care_from.lerp(mouth,f)+Vector2(0,-arc)
+				prop.rotation=sin(f*PI)*.35
+			else:
+				# Held in front of the mouth: pushed in at the bite, pulled
+				# back while chewing, chunk gone each time.
+				var bite:=fposmod((u-.32)/.68*3.0,1.0)
+				var push:=sin(bite*PI)
+				prop.position=mouth+Vector2(visual_facing*(34.0-24.0*push),6.0-8.0*push)
+				prop.rotation=visual_facing*(-.18+.30*push)
+		"soap":
+			# Scrubbing orbit around the body, foam handled by the art layer.
+			var a:=u*TAU*2.6
+			var center:=foot+Vector2(0,-body_height*.52*k)
+			prop.position=center+Vector2(cos(a)*body_width*.42*k,sin(a)*body_height*.34*k)
+			prop.rotation=sin(a)*.5
+			scrub=160.0*u
+		"feather":
+			var center:=foot+Vector2(visual_facing*body_width*.30*k,-body_height*.42*k)
+			prop.position=center+Vector2(sin(u*TAU*5.0)*16.0,cos(u*TAU*5.0)*10.0)
+			prop.rotation=sin(u*TAU*5.0)*.6
+		"magic":
+			var top:=foot+Vector2(0,-body_height*1.08*k)
+			var f:=clampf(u/.4,0,1)
+			prop.position=care_from.lerp(top,f)+Vector2(0,-sin(f*PI)*30.0+sin(u*TAU*2.0)*5.0)
+			prop.rotation=sin(u*TAU)*.2
+	if u>=1.0:
+		var done:=care_kind
+		care_kind=""
+		care_t=0.0
+		interaction.emit("bath" if done=="soap" else "tickle" if done=="feather" else done)
+		if prop_kind==done:
+			select_prop(done)
+
 func mouth_near(p: Vector2) -> bool:
 	var foot:=visual_feet()
 	var k:=visual_scale()
 	var x_offset:=body_width*.13*visual_facing*k if moving or temperament_stage>=2 else 0.0
-	return p.distance_to(foot+Vector2(x_offset,-body_height*.61*k))<71*maxf(.85,k*age_scale)
+	return p.distance_to(foot+Vector2(x_offset,-body_height*.38*k))<71*maxf(.85,k*age_scale)
 
 func pointer_down(p: Vector2) -> void:
 	if pressed or not foreground or not is_instance_valid(actor) or balance.blocked(): return
@@ -526,6 +638,7 @@ func pointer_down(p: Vector2) -> void:
 	if sleep_goal:
 		drag="wake" if body_near(p) else ""
 		return
+	care_kind=""
 	if prop_near(p):
 		drag="prop"
 		# A presented fruit, soap or crystal captures attention instead of
