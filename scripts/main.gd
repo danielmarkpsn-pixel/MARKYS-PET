@@ -457,6 +457,7 @@ func tick_growth(delta:float) -> void:
 	if not app_active or not pet.born or not screen in ["house","game","garden","echo","routine","trail"]: return
 	if screen=="game" and game_paused: return
 	if delta<=0 or not is_finite(delta): return
+	var journey_was_ready:bool=pet.ready_to_depart()
 	if pet.grow_active(minf(delta,1.0)):
 		growth_announcement=pet.pet_name+" cresceu! Nova fase: "+pet.stage()+"."
 		pet.save()
@@ -468,7 +469,12 @@ func tick_growth(delta:float) -> void:
 		elif screen=="routine":
 			feedback(growth_announcement,not pet.sleeping,"magic")
 			growth_announcement=""
-	# At 200h the growth screen unlocks a voluntary celebration; no forced
+	if not journey_was_ready and pet.ready_to_depart():
+		pet.save()
+		if screen=="house":
+			refresh_stats()
+			feedback("Jornada completa! Vocês podem continuar juntos.",false)
+	# At 100h the growth screen unlocks a voluntary celebration; no forced
 	# departure interrupts care, a minigame or the player's attachment.
 
 func ask_departure()->void:
@@ -1573,11 +1579,14 @@ func on_exertion(distance: float) -> void:
 func on_world_spontaneous(kind:String)->void:
 	if screen!="house" or not app_active or not pet.born or not Personality.can_idle(pet.needs,pet.sleeping,pet.diagnosis()): return
 	var profile:Dictionary=Personality.profile(pet.species)
-	if kind!=str(profile.motion): return
-	# Rituals show character and never grant coins, XP, happiness or age.
+	var signature:bool=kind==str(profile.motion)
+	var text:String=str(profile.idle) if signature else Personality.text(kind,pet.species)
+	if text.is_empty(): return
+	# Small spontaneous behaviors never change care or rewards. Expressions
+	# own their sound timing, avoiding a second voice over the same action.
 	if attention_elapsed>4 and elapsed>=voice_next:
-		feedback(str(profile.idle),false)
-		vocalize("curious")
+		feedback(text,false)
+		if signature: vocalize("curious")
 		voice_next=elapsed+maxf(18,Personality.attention_seconds(pet.species,pet.growth_stage(),pet.bond)*.7)
 
 func on_world_interaction(kind: String) -> void:
@@ -2398,7 +2407,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.34")
+	footer("Encantics • Versão 0.35")
 
 func load_legacy_growth_preference()->void:
 	# Read the former choice only to preserve the phase of old v7-v9 saves.
@@ -2490,7 +2499,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.34")
+	footer("Encantics • Versão 0.35")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -2879,7 +2888,7 @@ func draw_growth() -> void:
 	if pet.ready_to_depart():
 		button(Rect2(28,750,424,35),"Celebrar a jornada (opcional)  ›",ask_departure,GOLD,BG,14,9)
 	else:
-		label(Rect2(25,752,430,28),"Às 200h você pode celebrar uma nova jornada.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(25,752,430,28),"Às 100h você pode celebrar uma nova jornada.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,792,424,57),"Voltar para casa",home,TEAL,BG,19)
 	footer("O tempo de crescimento pausa fora do jogo.")
 

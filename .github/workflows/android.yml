@@ -71,6 +71,7 @@ jobs:
           godot --headless --path . --script res://tests/test_care_system.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_routine.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_personality.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_draco_intent.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_motion.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_locomotion.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_life_motion.gd --fixed-fps 60 | tee -a build/test-results.txt
@@ -177,18 +178,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.34-debug.apk"
-          test -s build/Encantics-v0.34-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.34-debug.apk
-          (cd build && sha256sum Encantics-v0.34-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.35-debug.apk"
+          test -s build/Encantics-v0.35-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.35-debug.apk
+          (cd build && sha256sum Encantics-v0.35-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.34-ANDROID
+          name: ENCANTICS-v0.35-ANDROID
           path: |
-            build/Encantics-v0.34-debug.apk
+            build/Encantics-v0.35-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png

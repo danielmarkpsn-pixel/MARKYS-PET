@@ -11,9 +11,11 @@ const WorldFeed=preload("res://scripts/world_feed.gd")
 const SAVE_PATH := "user://encantics_prototype_09.json"
 # Elapsed foreground play/care time per creature, never XP or calendar time.
 const GROWTH_STAGES := ["Recém-nascido","Filhote","Jovem","Adolescente","Adulto"]
-const GROWTH_THRESHOLDS := [0.0,10800.0,72000.0,198000.0,432000.0]
-const DEPARTURE_SECONDS := 720000.0
-const GROWTH_MILESTONES := ["Nascimento","3 horas","20 horas","55 horas","120 horas"]
+const GROWTH_THRESHOLDS := [0.0,5400.0,36000.0,99000.0,216000.0]
+const DEPARTURE_SECONDS := 360000.0
+# Preserve actual elapsed ages from v0.34, including adults above 100h.
+const MAX_RECORDED_AGE := 720000.0
+const GROWTH_MILESTONES := ["Nascimento","1h 30min","10 horas","27h 30min","60 horas"]
 # One care rhythm: needs can fall and mild illness is reversible; no
 # neglect ever removes a companion. The old fast timeline is migration only.
 const SAVE_VERSION:=10
@@ -112,14 +114,14 @@ func milestones() -> Array:
 	return GROWTH_MILESTONES
 
 static func migrated_age(age:float,fast:bool)->float:
-	age=clampf(age,0,DEPARTURE_SECONDS)
+	age=clampf(age,0,MAX_RECORDED_AGE)
 	if not fast: return age
 	for i in range(LEGACY_FAST_THRESHOLDS.size()-1):
 		if age<float(LEGACY_FAST_THRESHOLDS[i+1]):
 			var fraction:=inverse_lerp(LEGACY_FAST_THRESHOLDS[i],LEGACY_FAST_THRESHOLDS[i+1],age)
 			return lerpf(GROWTH_THRESHOLDS[i],GROWTH_THRESHOLDS[i+1],fraction)
 	# An already-adult friend remains adult. The optional journey still
-	# needs its own 200h equivalent milestone.
+	# needs its own 100h equivalent milestone.
 	return maxf(age,float(GROWTH_THRESHOLDS[-1]))
 
 func growth_stage_for(age:float) -> int:
@@ -152,7 +154,7 @@ func growth_progress() -> float:
 func grow_active(seconds:float) -> bool:
 	if not born or not is_finite(seconds) or seconds<=0.0: return false
 	var previous:=growth_stage()
-	growth_seconds=minf(DEPARTURE_SECONDS,growth_seconds+seconds)
+	growth_seconds=minf(MAX_RECORDED_AGE,growth_seconds+seconds)
 	return growth_stage()!=previous
 
 func ready_to_depart() -> bool:
@@ -644,7 +646,7 @@ func recover_legacy_loss(at:float)->bool:
 			break
 	pending_loss.clear()
 	initialize_individual(int(rescued.get("species",0)),str(rescued.get("name","Draco")),at,slot,int(rescued.get("generation",1)))
-	growth_seconds=clampf(float(rescued.get("growth_seconds",0)),0,DEPARTURE_SECONDS)
+	growth_seconds=clampf(float(rescued.get("growth_seconds",0)),0,MAX_RECORDED_AGE)
 	xp=maxi(0,int(rescued.get("xp",0)))
 	bond=clampf(float(rescued.get("bond",0)),0,100)
 	worn=str(rescued.get("worn","none"))

@@ -3,6 +3,7 @@ extends SceneTree
 # Optional visual smoke test for a graphical environment (not headless).
 # Output files are intended for review, not part of the APK.
 const Scene = preload("res://main.tscn")
+const Pet=preload("res://scripts/pet_state.gd")
 const CoopPractice=preload("res://scripts/coop_preview.gd")
 const Personality=preload("res://scripts/draco_personality.gd")
 
@@ -93,7 +94,7 @@ func run() -> void:
 	ui.open_growth()
 	await capture("16-crescimento")
 	ui.screen="house"
-	ui.pet.growth_seconds=719999.5
+	ui.pet.growth_seconds=Pet.DEPARTURE_SECONDS-.5
 	ui.redraw()
 	ui.tick_growth(1.0)
 	ui.open_growth()

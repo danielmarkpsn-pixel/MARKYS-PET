@@ -598,7 +598,7 @@ func advance_life(delta:float)->void:
 		if world.pressed:
 			target=world.pointer
 			attentive=true
-		elif care!="" or world.watch_ball:
+		elif care!="" or world.watch_ball or world.inspection_pending:
 			target=world.prop.position
 			attentive=true
 		if attentive and not resting:

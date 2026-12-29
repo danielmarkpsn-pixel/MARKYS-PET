@@ -8,7 +8,7 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.34)
+## Estado atual (v0.35)
 
 - Seis Dracos elementais ilustrados, até seis residentes no santuário.
 - Casa com cinco ambientes, 180 novos quadros exclusivos de movimentação (30 formas), passo por distância, virada, preparação de salto e aterrissagem.
@@ -16,6 +16,7 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 - Passada contínua baseada na distância, geometria interpolada de 330 pares de poses (660 campos direcionais), frenagem e pivô antes da reversão, antecipação e recuperação de aterrissagem. A malha mantém uma única ilustração por vez; a animação do rosto segue ativa em repouso.
 - Refeições em etapas, com abertura cômica do próprio focinho (sem sobreposição de pelos), três mordidas reais, sons sincronizados e alimentos variados; o Draco cheio recusa comida, doente ou cansado recusa brincadeiras intensas e caminha mais devagar.
 - Bocejos espontâneos com sono, suspiros após comer e carinho na cabeça que segue o dedo, com personalidade, idade e vínculo.
+- Intenções espontâneas ponderadas por espécie, fase, vínculo e ambiente: andar, assinatura elemental, investigar um objeto sem consumi-lo, farejar, se espreguiçar, observar o ambiente ou cumprimentar. O jogador pode interromper a qualquer momento.
 - O Draco anda, pula, segue o toque,
   persegue a bola e reage a carinho, cócegas, comida, banho e sono.
 - Livro da jornada: 4 capítulos permanentes, objetivos reais de cuidados, medalhas, colheitas, exploração e coleção, com acesso direto a cada atividade.
@@ -33,10 +34,10 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 ## Uma única experiência de cuidado
 
 - Todos jogam com as mesmas regras; não há escolha de modo por idade.
-- Ovo em **3 minutos**, com o jogo aberto; fases em **3/20/55/120 horas de convivência ativa**. A idade não avança enquanto fechado nem pelo salvamento periódico.
+- Ovo em **3 minutos**, com o jogo aberto; fases em **1h30/10h/27h30/60h de convivência ativa**. A idade não avança enquanto fechado nem pelo salvamento periódico. Saves existentes preservam as horas registradas, podendo alcançar a fase seguinte mais cedo pelos novos marcos.
 - O Draco sente fome, sujeira, cansaço e indisposição e pode recusar comida ou brincadeiras. Nunca morre nem perde vínculo por falta de cuidado. Banho, alimento básico, repouso e tratamento de emergência permitem recuperação mesmo sem moedas.
 - O guardião cuida dos demais residentes e do Draco ativo após uma pausa real de pelo menos cinco minutos; no retorno as necessidades ficam em níveis recuperáveis e a saúde em pelo menos 80%.
-- Às **200 horas** a celebração da jornada fica disponível na tela de crescimento. Somente uma escolha explícita inicia a viagem ao Mundo Encantado e reserva um novo ovo. É possível continuar com o mesmo companheiro indefinidamente.
+- Às **100 horas** a celebração da jornada fica disponível na tela de crescimento. Somente uma escolha explícita inicia a viagem ao Mundo Encantado e reserva um novo ovo. É possível continuar com o mesmo companheiro indefinidamente.
 - O microfone, a rede e o compartilhamento externo pedem autorização pontual, sem alterar a jogabilidade. Sair da atividade ou colocar o app em segundo plano revoga a autorização.
 - Preferências → Progresso e privacidade: backup local, restauração com confirmação e rede opcional. Os saves v7–v9 locais são migrados para v10; quando a configuração antiga indica o ritmo rápido, a fase e sua fração são preservadas na nova escala. O ovo mantém a fração de incubação. Arquivos antigos sem a preferência correspondente podem ter origem ambígua. Perdas pendentes antigas são convertidas em reencontro seguro quando há vaga disponível.
 
@@ -58,7 +59,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual: Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.34-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.35-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

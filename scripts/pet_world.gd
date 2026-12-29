@@ -24,6 +24,7 @@ var pending_tumble:=false
 
 const Personality=preload("res://scripts/draco_personality.gd")
 const Motion=preload("res://scripts/draco_motion.gd")
+const Intent=preload("res://scripts/draco_intent.gd")
 
 const FLOOR_Y := 338.0
 const ROOM_WIDTH := 440.0
@@ -50,6 +51,10 @@ var stroke_voice_sent:=false
 var gesture_left:=0.0
 var gesture_duration:=0.0
 var idle_count:=0
+var last_intent:=""
+var inspection_pending:=false
+var inspection_prop:=""
+const AUTONOMOUS_EXPRESSIONS:=["sniff","stretch","scan","greet"]
 var element_profile:Dictionary={}
 var foreground:=true
 var resume_prop_frozen:=true
@@ -204,6 +209,8 @@ func make_wall(at: Vector2, extent: Vector2) -> void:
 	add_child(wall)
 
 func select_prop(kind: String) -> void:
+	inspection_pending=false
+	inspection_prop=""
 	prop_kind=kind
 	if kind=="fruit": meal_food=menu_foods[menu_index%menu_foods.size()]
 	elif kind=="banquet": meal_food=Meal.FOODS[species]
@@ -367,11 +374,14 @@ func configure_life(stage:int, trust:float, allowed:bool) -> void:
 	idle_allowed=allowed
 	if not idle_allowed:
 		cancel_balance()
+		if expression_kind in AUTONOMOUS_EXPRESSIONS: cancel_expression()
 		interrupt_gesture()
 		if not active_move and not sleep_goal and chase_left<=0 and is_instance_valid(actor):
 			target_x=actor.position.x
 
 func interrupt_gesture() -> void:
+	inspection_pending=false
+	inspection_prop=""
 	gesture_kind=""
 	gesture_left=0
 	gesture_duration=0
@@ -421,34 +431,79 @@ func resume_interaction() -> void:
 	walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,.5)
 	set_physics_process(true)
 
+func can_inspect()->bool:
+	return is_instance_valid(prop) and prop_kind!="" and not prop_kind in ["stock_treatment","potion"] and prop.linear_velocity.length()<30.0 and prop.position.y>=FLOOR_Y-145.0
+
+func idle_possible()->bool:
+	return not expression_active() and care_kind=="" and refusal_left<=0 and not balance.holds_body() and foreground and idle_allowed and not sleep_goal and drag=="" and not pressed and chase_left<=0 and is_instance_valid(actor) and not is_airborne() and not jump_queued
+
+func start_idle_intent(kind:String)->bool:
+	if not idle_possible() or inspection_pending or gesture_kind!="": return false
+	if element_profile.is_empty(): element_profile=Personality.profile(species)
+	match kind:
+		"element":
+			gesture_kind=str(element_profile.motion)
+			gesture_duration=float(element_profile.gesture)*lerpf(1.12,.94,bond/100.0)
+			gesture_left=gesture_duration
+			target_x=actor.position.x
+			active_move=false
+			spontaneous.emit(gesture_kind)
+		"inspect":
+			if not can_inspect(): return false
+			inspection_pending=true
+			inspection_prop=prop_kind
+			var side:=signf(prop.position.x-actor.position.x)
+			if side==0: side=visual_facing
+			var distance:=maxf(43.0,body_width*.33)
+			target_x=clamp_destination(prop.position.x-side*distance)
+			active_move=false
+		"stretch","scan","greet":
+			if kind=="greet" and bond<25: return false
+			if not begin_expression(kind): return false
+			spontaneous.emit(kind)
+		"walk":
+			var travel:float=float(element_profile.range)*[.78,1.05,1.0,.91,.60][temperament_stage]
+			var direction:float=-1.0 if rng.randf()<.5 else 1.0
+			if actor.position.x<135: direction=1
+			elif actor.position.x>305: direction=-1
+			if bond>=70 and rng.randf()<.42 and absf(actor.position.x-220)>28:
+				direction=signf(220-actor.position.x)
+				travel=minf(travel,absf(actor.position.x-220))
+			target_x=clamp_destination(actor.position.x+direction*travel*rng.randf_range(.60,1.0))
+			active_move=false
+		_: return false
+	last_intent=kind
+	walk_timer=maxf(walk_timer,Personality.idle_seconds(species,temperament_stage,bond,room,rng.randf())) if kind in ["stretch","scan","greet"] else Personality.idle_seconds(species,temperament_stage,bond,room,rng.randf())
+	return true
+
 func choose_idle() -> void:
-	if expression_active() or care_kind!="" or refusal_left>0 or balance.holds_body() or not foreground or not idle_allowed or sleep_goal or drag!="" or pressed or chase_left>0 or not is_instance_valid(actor) or is_airborne(): return
+	if not idle_possible() or inspection_pending or gesture_kind!="": return
 	if element_profile.is_empty(): element_profile=Personality.profile(species)
 	idle_count+=1
-	# Alternate walks and personal rituals; at the favorite habitat rituals
-	# happen sooner, while older or reserved Dracos move less frequently.
 	var favorite:=room==int(element_profile.room)
-	var ritual:=idle_count%2==0 or (favorite and idle_count%3==1)
-	if ritual:
-		gesture_kind=str(element_profile.motion)
-		gesture_duration=float(element_profile.gesture)*lerpf(1.12,.94,bond/100.0)
-		gesture_left=gesture_duration
+	# On entry into the favorite room the signature is recognisable. Later
+	# behavior uses a contextual distribution, not a fixed repeating loop.
+	var action:String="element" if favorite and idle_count==1 else Intent.pick(species,temperament_stage,bond,room,favorite,can_inspect(),last_intent,rng.randf())
+	if not start_idle_intent(action): walk_timer=1.2
+
+func finish_inspection()->void:
+	if not inspection_pending: return
+	if not idle_possible() or not can_inspect() or prop_kind!=inspection_prop:
+		inspection_pending=false
+		inspection_prop=""
 		target_x=actor.position.x
-		active_move=false
-		spontaneous.emit(gesture_kind)
-	else:
-		var travel:float=float(element_profile.range)*[.78,1.05,1.0,.91,.60][temperament_stage]
-		var direction:float=-1.0 if rng.randf()<.5 else 1.0
-		if actor.position.x<135: direction=1
-		elif actor.position.x>305: direction=-1
-		# A close bond makes a resting visit tend toward the center instead of
-		# constantly pacing to the edges; no forced touch or fabricated rewards.
-		if bond>=70 and rng.randf()<.42 and absf(actor.position.x-220)>28:
-			direction=signf(220-actor.position.x)
-			travel=minf(travel,absf(actor.position.x-220))
-		target_x=clamp_destination(actor.position.x+direction*travel*rng.randf_range(.60,1.0))
-		active_move=false
-	walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,rng.randf())
+		return
+	if absf(actor.position.x-target_x)>=8 or absf(actor.velocity.x)>=15: return
+	if absf(prop.position.x-actor.position.x)>maxf(95.0,body_width*.70):
+		inspection_pending=false
+		inspection_prop=""
+		return
+	inspection_pending=false
+	inspection_prop=""
+	var side:=signf(prop.position.x-actor.position.x)
+	if side!=0: facing=side
+	if begin_expression("sniff"):
+		spontaneous.emit("sniff")
 
 func visual_feet() -> Vector2:
 	if not is_instance_valid(actor): return Vector2(220,FLOOR_Y)
@@ -650,7 +705,8 @@ func _physics_process(delta: float) -> void:
 			ball_squash=.55
 			kick_cooldown=1.0
 			interaction.emit("ball_hit")
-	if not expression_active() and care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
+	if inspection_pending: finish_inspection()
+	if not inspection_pending and not expression_active() and care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
 		# Wait only after arrival. Old behavior immediately re-routed mid-step.
 		if absf(actor.position.x-target_x)<8 and absf(actor.velocity.x)<15:
 			walk_timer-=delta

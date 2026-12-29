@@ -23,16 +23,16 @@ func run()->void:
 	p.save_path="user://encantics_unified_test.json"
 	clean(p.save_path)
 	p.start(0,"Brasa",100)
-	p.growth_seconds=198000
+	p.growth_seconds=99000
 	p.bond=42
 	p.coins=55
 	p.advance(100+30*24*H,true)
 	check(p.born and p.pending_loss.is_empty() and p.legacy.is_empty(),"guardian keeps the same living Draco during month away")
 	check(p.needs[0]>=45 and p.needs[1]>=45 and p.needs[2]>=45 and p.needs[3]>=45 and p.needs[4]>=80 and p.diagnosis()=="healthy" and p.current_mood()=="happy","guardian returns a recoverable healthy companion")
-	check(p.growth_seconds==198000 and p.stage()=="Adolescente" and p.bond==42 and p.coins==55,"absence grants no age, no penalty to bond or wallet")
+	check(p.growth_seconds==99000 and p.stage()=="Adolescente" and p.bond==42 and p.coins==55,"absence grants no age, no penalty to bond or wallet")
 	p.grow_active(10)
 	p.advance(p.last_seen+10)
-	check(p.growth_seconds==198010,"autosave never duplicates active growth")
+	check(p.growth_seconds==99010,"autosave never duplicates active growth")
 	# A v9 fast-growth adult must never be demoted on upgrade. Include an
 	# inactive resident and fractional progression, and verify v10 idempotence.
 	p.start(0,"Brasa",100)
@@ -48,13 +48,20 @@ func run()->void:
 	var upgraded=Pet.new()
 	upgraded.save_path=p.save_path
 	upgraded.legacy_fast_growth=true
-	check(upgraded.load_save(100) and upgraded.stage()=="Jovem" and upgraded.growth_seconds==135000 and upgraded.owned_count()==2,"v9 former fast timeline preserves phase and fractional growth")
-	check(upgraded.switch_slot(0,100) and upgraded.stage()=="Adulto" and upgraded.growth_seconds==432000 and upgraded.xp==350 and upgraded.bond==30,"inactive adult and data survive upgrade")
+	check(upgraded.load_save(100) and upgraded.stage()=="Jovem" and upgraded.growth_seconds==67500 and upgraded.owned_count()==2,"v9 former fast timeline preserves phase and fractional growth")
+	check(upgraded.switch_slot(0,100) and upgraded.stage()=="Adulto" and upgraded.growth_seconds==216000 and upgraded.xp==350 and upgraded.bond==30,"inactive adult and data survive upgrade")
 	check(upgraded.save() and upgraded.export_snapshot().version==10,"v10 written with single rules")
 	var loaded=Pet.new()
 	loaded.save_path=p.save_path
 	loaded.legacy_fast_growth=true
-	check(loaded.load_save(100) and loaded.growth_seconds==432000,"migration does not repeat on v10")
+	check(loaded.load_save(100) and loaded.growth_seconds==216000,"migration does not repeat on v10")
+	loaded.growth_seconds=432000
+	check(loaded.save(),"old adult with 120 real hours saves")
+	var mature=Pet.new()
+	mature.save_path=p.save_path
+	check(mature.load_save(100) and mature.growth_seconds==432000 and mature.ready_to_depart(),"v0.34 adult retains actual time and qualifies for voluntary journey")
+	mature.grow_active(10)
+	check(mature.growth_seconds==432010,"clock never regresses after old adult passes new 100-hour milestone")
 	# Previous classic save with identical time retains its original timeline.
 	old.version=9
 	write(p.save_path,old)

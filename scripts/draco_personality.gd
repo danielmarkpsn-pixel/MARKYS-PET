@@ -16,6 +16,10 @@ const ELEMENTS := [
 	 "idle":"Observa uma lua pequenina.","walk":"Passo silencioso","stages":["Espia antes de se aproximar.","Brinca nos cantos mais calmos.","Gosta de investigar a penumbra.","Precisa de espaço às vezes.","Aprecia a quietude do luar."]}
 ]
 const REQUESTS := {
+	"sniff":["Fareja com o focinho quentinho.","Inspeciona o objeto com calma.","Aproxima o nariz, muito curioso.","Investiga com as asas bem quietas.","Espia de pertinho, curioso.","Fareja de mansinho."],
+	"stretch":["Estica as patinhas de brasa.","Se alonga como uma onda.","Desperta o corpo entre as folhas.","Se espreguiça e abre as asas.","Estica o corpo para o alto.","Se alonga sem pressa."],
+	"scan":["Observa o cantinho ao redor.","Segue os detalhes com os olhos.","Investiga o ambiente.","Olha de um lado para o outro.","Espia os brilhos do lar.","Observa tudo em silêncio."],
+	"greet":["Reconheceu você e se aconchega.","Faz um aceno carinhoso.","Inclina a cabeça com carinho.","Cumprimenta com alegria.","Se alegra com sua companhia.","Faz um pequeno cumprimento."],
 	"sway":["Opa! Minha chama está balançando!","Que ondulação é essa?","Minhas folhas estão bambas!","Nem minhas asas seguram!","Minha luz está oscilando!","O chão está se mexendo?"],
 	"fall":["Ai, minhas patinhas!","Ops, escorreguei!","Tombinho entre as folhas!","Ui! Pousei de bumbum!","Opa! Caí!","Que susto!"],
 	"dizzy":["Estou vendo faíscas girando...","Até as ondas estão girando...","As flores estão rodando...","O céu deu uma volta...","Quantas estrelinhas!","Duas luas? Três?"],

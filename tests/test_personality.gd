@@ -41,9 +41,9 @@ func run()->void:
 		p.start(spec,"Vida",100)
 		var at:=100.0
 		var survived:=true
-		# Representative 200-hour care cycle, without accelerated stage thresholds,
+		# Representative 100-hour care cycle, without accelerated stage thresholds,
 		# artificial coin grants or direct stat resets.
-		for hour in range(200):
+		for hour in range(100):
 			if p.needs[0]<55:
 				p.care(0,22 if p.food_cost()>0 else 16,p.food_cost())
 			if p.needs[1]<55: p.care(1,32,0)
@@ -54,7 +54,7 @@ func run()->void:
 			p.advance(at)
 			p.grow_active(3600)
 			if not p.born or p.needs[4]<25 or p.coins<0: survived=false; break
-		check(survived and p.ready_to_depart() and p.growth_seconds==Pet.DEPARTURE_SECONDS and p.depart_active() and p.pending_legacy.species!=spec,"element %d cared-for 200h life completes with different inherited egg" % spec)
+		check(survived and p.ready_to_depart() and p.growth_seconds==Pet.DEPARTURE_SECONDS and p.depart_active() and p.pending_legacy.species!=spec,"element %d cared-for 100h life completes with different inherited egg" % spec)
 	check(motions.size()==6 and voice_hashes.size()==30,"six distinctive signatures and thirty species/age vocal timbres")
 	check(Voice.cache.size()<=96,"voice cache bounded for mobile")
 	var ui=Scene.instantiate()

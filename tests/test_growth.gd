@@ -26,14 +26,14 @@ func run()->void:
 		check(p.growth_stage()==i-1,"stage %d does not unlock early" % i)
 		p.grow_active(1)
 		check(p.growth_stage()==i and p.growth_progress()==0,"stage %d unlocks at exact active-time milestone" % i)
-	check(p.stage()=="Adulto" and p.growth_seconds==432000,"adult only at 120 active hours")
+	check(p.stage()=="Adulto" and p.growth_seconds==216000,"adult only at 60 active hours")
 	check(p.play_drive()<0.5,"adult much less playful")
 	check(not p.depart_active(),"adult remains until end of journey")
 	p.grow_active(Pet.DEPARTURE_SECONDS-p.growth_seconds-1)
-	check(not p.ready_to_depart(),"departure cannot occur before 200 hours")
+	check(not p.ready_to_depart(),"departure cannot occur before 100 hours")
 	p.grow_active(1)
 	var balance:int=p.coins
-	check(p.ready_to_depart() and p.depart_active(),"200-hour journey completes")
+	check(p.ready_to_depart() and p.depart_active(),"100-hour journey completes")
 	check(not p.born and p.legacy.size()==1 and p.free_slot()==0 and int(p.pending_legacy.species)!=0,"departure archives parent and reserves a different inherited egg")
 	var next_species:int=p.pending_legacy.species
 	check(not p.depart_active() and p.save(),"pending legacy persists without duplicate departure")
@@ -100,7 +100,7 @@ func run()->void:
 	check(w.temperament_stage==4 and w.chase_left>0 and w.chase_left<=3.2,"adult plays for a shorter time")
 	ui.pet.growth_seconds=Pet.DEPARTURE_SECONDS-0.25
 	ui.tick_growth(.5)
-	check(ui.screen=="house" and ui.pet.born and ui.pet.ready_to_depart() and ui.pet.legacy.is_empty(),"200 hours unlocks optional journey without removing companion")
+	check(ui.screen=="house" and ui.pet.born and ui.pet.ready_to_depart() and ui.pet.legacy.is_empty(),"100 hours unlocks optional journey without removing companion")
 	ui.open_growth()
 	ui.ask_departure()
 	check(ui.screen=="journey_choice" and ui.pet.born,"celebration asks before changing generation")

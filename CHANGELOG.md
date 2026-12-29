@@ -1,3 +1,11 @@
+# v0.35 — Evolução 50% mais rápida e intenções naturais
+
+- Marcos de crescimento reduzidos à metade: 1h30, 10h, 27h30 e 60h de convivência ativa. Jornada voluntária após 100h. Incubação permanece em três minutos.
+- Idades antigas não são reduzidas; a nova escala apenas muda a fase alcançada. A migração v7–v9 de ritmo rápido preserva a fase e sua fração na escala atual. Contagem de horas reais mantém o limite histórico de 200h; atingir 100h não interrompe a convivência.
+- Planejador autônomo ponderado por espécie, idade, vínculo, ambiente e objeto presente. Caminhar, assinatura elemental, investigar/farejar, se alongar, olhar ao redor e cumprimentar, sem repetição imediata.
+- Aproximação do objeto pelo chão e olhar dirigidos ao objeto real. Expressões de farejo, alongamento, observação e saudação usam a malha facial/corporal e os sons existentes; interação, cansaço, sono e pausas as interrompem. Não consomem itens nem concedem recompensas.
+- Sem mudança de permissões, servidor, progressão por XP ou segurança dos cuidados. Nenhum APK gerado.
+
 # v0.34 — Convivência única e segura (29/12/2026)
 
 - Removidas as opções de modo criança/clássico. Incubação única de três minutos e fases de crescimento em 3/20/55/120 horas ativas; sem crédito por ausência ou autosave.

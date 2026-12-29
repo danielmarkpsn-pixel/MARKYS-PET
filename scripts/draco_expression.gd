@@ -1,7 +1,7 @@
 extends RefCounted
 # Small, interruptible facial performances, sampled by the real room clock.
 # These curves never change needs, currency, sleep or any saved data.
-const BASE_DURATIONS:={"satisfied":1.55,"yawn":2.05,"pet":1.38,"giggle":1.15}
+const BASE_DURATIONS:={"satisfied":1.55,"yawn":2.05,"pet":1.38,"giggle":1.15,"sniff":1.50,"stretch":2.15,"scan":1.75,"greet":1.45}
 const CHARACTER:=[1.0,1.12,1.16,.88,.96,1.24]
 const AGE:=[.92,1.0,1.02,1.10,1.21]
 
@@ -62,6 +62,41 @@ static func sample(kind:String,u:float,species:int,stage:int,bond:float)->Dictio
 			result.look_mix=env
 			result.quiet=env*.16
 			result.body={"bob":-4.5*age*laugh,"tilt":direction*.045*env*sin(u*TAU*2),"scale":Vector2(1.0+.021*laugh,1.0-.024*laugh)}
+		"sniff":
+			# Two quick little sniffs, then an inquisitive, relaxed head tilt.
+			var sniff:float=pow(absf(sin(u*TAU*2.0)),3)*pulse(u,.04,.18,.58,.82)
+			var investigate:=pulse(u,0,.22,.68,1)
+			result.eyes=sniff*.55
+			result.look=Vector2(.80,.38+.16*sniff)
+			result.look_mix=investigate
+			result.quiet=investigate*.38
+			result.body={"bob":1.7*sniff*age,"tilt":.065*investigate+.023*sniff,"scale":Vector2(1.0+.018*sniff,1.0-.025*sniff)}
+		"stretch":
+			# Settle down onto the planted feet, stretch up and slowly relax.
+			var crouch:=pulse(u,0,.15,.28,.48)
+			var raise:=pulse(u,.25,.5,.7,1)
+			result.eyes=env*.75
+			result.look=Vector2(direction*.18,-.64)*raise
+			result.look_mix=env
+			result.quiet=env*.48
+			result.body={"bob":2.5*crouch-3.0*raise*age,"tilt":direction*.032*raise,"scale":Vector2(1.0+.06*crouch-.04*raise,1.0-.055*crouch+.085*raise)}
+		"scan":
+			# Eyes lead the head across two distinct points, rather than random shaking.
+			var sweep:=lerpf(-.82,.82,smoothstep(.26,.72,u))*direction
+			result.look=Vector2(sweep,-.18-.30*sin(PI*u))
+			result.look_mix=env
+			result.eyes=.24*pulse(u,.38,.46,.48,.57)
+			result.body={"bob":0.0,"tilt":sweep*.055*env,"scale":Vector2.ONE}
+		"greet":
+			var nod:float=sin(u*TAU*1.5)*env
+			var smile:=pulse(u,.12,.30,.65,.97)*lerpf(.55,1.,trust)
+			result.oral=smile*.8
+			result.open=smile*.30
+			result.eyes=smile*.48
+			result.look=Vector2(.12*direction,-.42)*env
+			result.look_mix=env
+			result.body={"bob":2.0*nod*age,"tilt":direction*.04*smile,"scale":Vector2(1.0+.025*smile,1.0-.028*smile)}
+
 	return result
 
 static func stroking(intensity:float,local_finger:Vector2,species:int,stage:int,bond:float)->Dictionary:
@@ -82,6 +117,8 @@ static func sound(kind:String,bond:float)->String:
 		"yawn": return "yawn"
 		"pet": return "purr" if bond>=50 else "cuddle"
 		"giggle": return "laugh"
+		"greet": return "purr" if bond>=65 else "curious"
+		"sniff": return "curious"
 	return ""
 
 static func sound_moment(kind:String)->float:
