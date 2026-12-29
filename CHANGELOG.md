@@ -1,5 +1,14 @@
 # Encantics — Histórico de versões
 
+## v0.33 — Disparada dos Cristais
+
+- Novo minijogo de corrida infinita em três pistas, com perspectiva 2.5D e arte original de Encantics. O Draco da espécie, idade e fase reais corre, troca de pista, salta e se abaixa usando quadros existentes e malhas de interpolação.
+- Cristais no chão e no ar, rochas, fogo, espinhos, arcos baixos, escudo e ímã. Geração contínua com passagem segura a cada onda, três biomas cromáticos e velocidade crescente limitada. Três vidas por partida; os danos são apenas da corrida, não matam o Draco.
+- Gestos de arrastar nos quatro sentidos, botões grandes e teclado. Contagem regressiva, pausa manual/automática e retomada da mesma tentativa quando o app permanece aberto.
+- Pontuação bruta sem teto de 20, distância, combo, recordes individuais por elemento e medalhas integradas a todos os onze jogos. Recompensa de uma moeda por cristal até 100, XP limitado a 150 por tentativa; desgaste real durante o jogo e retorno para cuidar se cansado ou com fome.
+- Migração dos saves antigos com campos opcionais; validadores de backup local/servidor compatíveis. Rede permanece desativada conforme as condições existentes.
+- Sem geração automática de APK.
+
 ## v0.32 — Livro da jornada e Trilhas Encantadas
 
 - Novo livro acessível no lar: quatro capítulos permanentes e recompensas únicas (moedas e frutas). Objetivos usam cuidados, refeições, medalhas, vínculo, colheitas, exploração e descoberta de elementos. Cada objetivo leva à atividade correspondente; não há prazo ou punição por ausência.

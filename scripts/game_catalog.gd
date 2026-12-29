@@ -1,6 +1,6 @@
 extends RefCounted
 # All the arcade stations, including the daily rotation and medal album.
-const ORDER := ["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals"]
+const ORDER := ["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash"]
 const CLASSICS := ["stars","catch","runner","memory","rhythm"]
 const NEW_GAMES := ["runes","alchemy","mosaic","fusion","portals"]
 # Name, category & duration, actionable instruction, original icon, time, color.
@@ -15,6 +15,7 @@ const INFO := {
 	"mosaic":["Mosaico Celeste","Estratégia · sem pressa","Escolha uma peça e complete santuários 2×2.","▦",0,"#efbd65"],
 	"fusion":["Fusão de Cristais","Combinação · 60 s","Una dois cristais iguais que se tocam.","◇",60,"#ab91ca"],
 	"portals":["Dança dos Portais","Precisão · 40 s","Toque quando os anéis se encontrarem.","◎",40,"#f2964e"],
+	"dash":["Disparada dos Cristais","Corrida infinita","Deslize, pule e recolha cristais!","◇",0,"#8fe3c0"],
 }
 static func medal(points:int)->int:
 	return 3 if points>=20 else 2 if points>=12 else 1 if points>=5 else 0
@@ -22,3 +23,8 @@ static func medal_name(points:int)->String:
 	return ["Sem medalha","Bronze","Prata","Ouro"][medal(points)]
 static func medal_color(points:int)->Color:
 	return [Color("#95b8bc"),Color("#d5a37a"),Color("#c3d8e5"),Color("#f8d983")][medal(points)]
+
+# The endless run has raw crystal/distance scores; medals stay compatible
+# with the original 20-point economy and the book of quests.
+static func dash_points(crystals:int)->int:
+	return clampi(floori(float(crystals)/3.0),0,20)

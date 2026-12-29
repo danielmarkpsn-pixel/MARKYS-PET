@@ -72,6 +72,7 @@ var child_mode := true
 var save_path := SAVE_PATH
 var save_error := false
 var records: Dictionary = {}
+var dash_records:Dictionary={}
 var games_played := 0
 var element_records:Dictionary={}
 var medal_claimed:Array[String]=[]
@@ -346,6 +347,7 @@ func start(index: int, given_name: String, now: float) -> void:
 	xp = 0
 	growth_seconds=0.0
 	records.clear()
+	dash_records.clear()
 	element_records.clear()
 	medal_claimed.clear()
 	garden_plots=[{},{},{}]
@@ -769,7 +771,7 @@ func claim_world_reward(event:Dictionary) -> bool:
 func export_snapshot() -> Dictionary:
 	# A standalone copy; no account token, audio, or path is part of this format.
 	sync_current()
-	return {"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed,"trails":trails}.duplicate(true)
+	return {"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"dash_records":dash_records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed,"trails":trails}.duplicate(true)
 
 func save() -> bool:
 	if not born and pending_legacy.is_empty() and collection.is_empty() and legacy.is_empty() and pending_loss.is_empty(): return true
@@ -830,6 +832,16 @@ func _load_from(path:String, now: float) -> bool:
 	if stored_records is Dictionary:
 		for key in Games.ORDER:
 			if stored_records.has(key): records[key]=clampi(int(stored_records.get(key,0)),0,20)
+	dash_records={}
+	var stored_dash:Variant=data.get("dash_records",{})
+	if stored_dash is Dictionary:
+		for i in range(SPECIES.size()):
+			var row:Variant=stored_dash.get(str(i),{})
+			if row is Dictionary and not row.is_empty():
+				var crystals:Variant=row.get("crystals",0)
+				var meters:Variant=row.get("meters",0)
+				if (crystals is int or crystals is float) and (meters is int or meters is float) and is_finite(float(crystals)) and is_finite(float(meters)):
+					dash_records[str(i)]={"crystals":clampi(int(crystals),0,1000000),"meters":clampi(int(meters),0,1000000)}
 	element_records={}
 	var er=data.get("element_records",{})
 	if er is Dictionary:
@@ -1084,3 +1096,34 @@ func claim_chapter()->bool:
 	coins+=int(Trails.CHAPTERS[chapter].coins)
 	inventory["valley_fruit"]=mini(99,quantity("valley_fruit")+2)
 	return true
+
+
+func dash_best(which:int)->Dictionary:
+	return dash_records.get(str(which),{"crystals":0,"meters":0}).duplicate()
+
+func reward_dash(crystal_count:int,distance_m:int)->Dictionary:
+	if not born or needs[4]<=0: return {}
+	var crystals:=clampi(crystal_count,0,1000000)
+	var meters:=clampi(distance_m,0,1000000)
+	var best:=dash_best(species)
+	var improved:bool=crystals>int(best.crystals) or meters>int(best.meters)
+	dash_records[str(species)]={"crystals":maxi(crystals,int(best.crystals)),"meters":maxi(meters,int(best.meters))}
+	var points:=Games.dash_points(crystals)
+	records["dash"]=maxi(points,int(records.get("dash",0)))
+	var sheet:Dictionary=element_records.get(str(species),{})
+	sheet["dash"]=maxi(points,int(sheet.get("dash",0)))
+	element_records[str(species)]=sheet
+	# One crystal is one coin, bounded per run; records never stop at 20.
+	# Exertion is already charged during the run; do not charge a second time.
+	var prize:=mini(100,crystals)
+	var earned_xp:=mini(150,crystals*2)
+	coins+=prize
+	xp+=earned_xp
+	games_played+=1
+	if crystals>0:
+		note_daily("joy")
+		add_bond(minf(1.4,float(crystals)*.025))
+		needs[3]=minf(100,float(needs[3])+minf(38,float(crystals)*.65)*play_drive())
+	if points>=10 and daily_game()=="dash": note_daily("challenge")
+	sync_current()
+	return {"coins":prize,"xp":earned_xp,"points":points,"record":improved,"best":dash_best(species)}
