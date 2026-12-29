@@ -10,7 +10,7 @@ func run()->void:
 	ui.pet.save_path="user://encantics_v032_movie.json"
 	for path in [ui.pet.save_path,ui.pet.save_path+".bak",ui.pet.save_path+".egg"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	root.add_child(ui)
-	ui.pet.child_mode=false
+
 	ui.pet.start(2,"Leafy",ui.now())
 	ui.pet.growth_seconds=Pet.GROWTH_THRESHOLDS[2]
 	ui.pet.needs=[50.0,57.0,100.0,55.0,100.0,68.0]

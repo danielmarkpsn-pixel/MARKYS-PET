@@ -15,7 +15,7 @@ func healthy(p)->void:
 	p.sleeping=false
 func run()->void:
 	var p=Pet.new()
-	p.child_mode=false
+
 	p.save_path="user://encantics_care_system_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
@@ -87,14 +87,14 @@ func run()->void:
 	check(p.switch_to(0,100) and is_equal_approx(p.bond,30.0) and p.room_decor=="fireflies","per-individual home and bond restored on switching")
 	p.save()
 	var q=Pet.new()
-	q.child_mode=false
+
 	q.save_path=p.save_path
 	check(q.load_save(100) and q.quantity("root_soup")==inv and q.room_decor=="fireflies" and p.achievement_claimed==q.achievement_claimed,"inventory, decor and achievements persist after reload")
 	check(q.switch_to(1,100) and is_equal_approx(q.bond,3.5) and q.room_decor=="classic","other resident's own bond and decor persist")
 	q.needs=[0.0,0.0,0.0,0.0,50.0,0.0]
 	q.critical_hours=3
 	q.advance(100+3600)
-	check(q.bond<3.5 and q.diagnosis()=="malnutrition" and q.born,"severe neglect hurts trust and persists diagnosis")
+	check(is_equal_approx(q.bond,3.5) and q.diagnosis()=="malnutrition" and q.born,"unwell companion preserves trust and diagnosis")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
 	var ui=Scene.instantiate()
@@ -103,7 +103,7 @@ func run()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
-	ui.pet.child_mode=false
+
 	ui.pet.start(2,"Broto",ui.now())
 	ui.pet.coins=500
 	ui.pet.needs=[40.0,20.0,85.0,75.0,100.0,40.0]

@@ -8,7 +8,7 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.33)
+## Estado atual (v0.34)
 
 - Seis Dracos elementais ilustrados, até seis residentes no santuário.
 - Casa com cinco ambientes, 180 novos quadros exclusivos de movimentação (30 formas), passo por distância, virada, preparação de salto e aterrissagem.
@@ -30,21 +30,15 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 - Rede Encantada opcional (mural e conta piloto). Backup na nuvem, ranking,
   social e coop estão preparados no servidor, mas **desligados**.
 
-## Modo criança (padrão) e modo clássico
+## Uma única experiência de cuidado
 
-O jogo abre em **modo criança**, pensado para crianças pequenas:
-
-- O Draco **nunca morre nem parte**. Enquanto a criança está fora, um guardião
-  cuida dele: as necessidades param num piso gentil e a saúde se recupera.
-- Ovo em **60 segundos**; fases em 15 min, 4 h, 12 h e 30 h de convivência,
-  com um pouco de crescimento também durante a ausência.
-- Microfone (Eco da voz) e rede só abrem com um adulto, pela Área dos pais.
-
-Na **Área dos pais** (Preferências → Área dos pais, atrás de uma continha) um
-adulto pode desligar o modo criança e voltar ao **modo clássico**: ovo de
-3 minutos, fases em 3/20/55/120 h, doença, morte por negligência prolongada e
-partida às 200 h deixando um ovo da próxima geração. Lá também ficam exportar
-e importar a cópia do progresso.
+- Todos jogam com as mesmas regras; não há escolha de modo por idade.
+- Ovo em **3 minutos**, com o jogo aberto; fases em **3/20/55/120 horas de convivência ativa**. A idade não avança enquanto fechado nem pelo salvamento periódico.
+- O Draco sente fome, sujeira, cansaço e indisposição e pode recusar comida ou brincadeiras. Nunca morre nem perde vínculo por falta de cuidado. Banho, alimento básico, repouso e tratamento de emergência permitem recuperação mesmo sem moedas.
+- O guardião cuida dos demais residentes e do Draco ativo após uma pausa real de pelo menos cinco minutos; no retorno as necessidades ficam em níveis recuperáveis e a saúde em pelo menos 80%.
+- Às **200 horas** a celebração da jornada fica disponível na tela de crescimento. Somente uma escolha explícita inicia a viagem ao Mundo Encantado e reserva um novo ovo. É possível continuar com o mesmo companheiro indefinidamente.
+- O microfone, a rede e o compartilhamento externo pedem autorização pontual, sem alterar a jogabilidade. Sair da atividade ou colocar o app em segundo plano revoga a autorização.
+- Preferências → Progresso e privacidade: backup local, restauração com confirmação e rede opcional. Os saves v7–v9 locais são migrados para v10; quando a configuração antiga indica o ritmo rápido, a fase e sua fração são preservadas na nova escala. O ovo mantém a fração de incubação. Arquivos antigos sem a preferência correspondente podem ter origem ambígua. Perdas pendentes antigas são convertidas em reencontro seguro quando há vaga disponível.
 
 ## Rodar no computador
 
@@ -64,7 +58,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual: Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.33-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.34-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,
@@ -83,10 +77,9 @@ Run workflow → artefato `ENCANTICS-v0.33-ANDROID`.
 ## Regras para quem for mexer
 
 - Nada de publicidade, compras ou chat livre: é jogo infantil.
-- No modo criança, nenhuma punição por ausência: sem morte, sem doença ao
-  voltar, sem perder progresso.
+- Uma única experiência: sem morte, sem partida obrigatória, sem perder vínculo ou progresso por ausência.
 - Save é sagrado: mudança de formato precisa migrar o save antigo e manter a
   cópia `.bak`. Nunca apagar progresso de uma criança numa atualização.
-- Funcionalidade online nova nasce desligada e atrás da Área dos pais.
+- Funcionalidade online nova nasce desligada e com autorização pontual.
 - Rode a suíte inteira antes de publicar e confira no aparelho real: teste
   automatizado não prova sensação de toque.

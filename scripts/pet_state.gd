@@ -14,15 +14,13 @@ const GROWTH_STAGES := ["Recém-nascido","Filhote","Jovem","Adolescente","Adulto
 const GROWTH_THRESHOLDS := [0.0,10800.0,72000.0,198000.0,432000.0]
 const DEPARTURE_SECONDS := 720000.0
 const GROWTH_MILESTONES := ["Nascimento","3 horas","20 horas","55 horas","120 horas"]
-# Child mode (default): gentle rhythm for young children. No death, no
-# departure, needs never fall to a critical state while away (a guardian
-# cares for the Draco), and growth is reachable in short daily sessions.
-# Classic mode keeps the original Tamagotchi-like stakes for older players.
-const CHILD_GROWTH_THRESHOLDS := [0.0,900.0,14400.0,43200.0,108000.0]
-const CHILD_GROWTH_MILESTONES := ["Nascimento","15 minutos","4 horas","12 horas","30 horas"]
-const CHILD_NEED_FLOORS := [30.0,30.0,30.0,30.0,60.0,20.0]
-const CHILD_OFFLINE_GROWTH_RATE := 0.25
-const CHILD_OFFLINE_GROWTH_CAP := 7200.0
+# One care rhythm: needs can fall and mild illness is reversible; no
+# neglect ever removes a companion. The old fast timeline is migration only.
+const SAVE_VERSION:=10
+const LEGACY_FAST_THRESHOLDS := [0.0,900.0,14400.0,43200.0,108000.0]
+const HEALTH_FLOOR:=45.0
+const GUARDIAN_FLOORS:=[45.0,45.0,45.0,45.0,80.0,25.0]
+const GUARDIAN_MIN_ABSENCE:=300.0
 const EGG_PRICE := 60
 const COLLECTION_LIMIT := 6
 const DAILY_TASKS := [
@@ -68,7 +66,7 @@ var sleeping := false
 var last_seen := 0.0
 var born := false
 var sound := true
-var child_mode := true
+var legacy_fast_growth:=false # read only to interpret pre-v10 saves
 var save_path := SAVE_PATH
 var save_error := false
 var records: Dictionary = {}
@@ -108,10 +106,21 @@ func level() -> int:
 	return 1 + int(xp / 100.0)
 
 func thresholds() -> Array:
-	return CHILD_GROWTH_THRESHOLDS if child_mode else GROWTH_THRESHOLDS
+	return GROWTH_THRESHOLDS
 
 func milestones() -> Array:
-	return CHILD_GROWTH_MILESTONES if child_mode else GROWTH_MILESTONES
+	return GROWTH_MILESTONES
+
+static func migrated_age(age:float,fast:bool)->float:
+	age=clampf(age,0,DEPARTURE_SECONDS)
+	if not fast: return age
+	for i in range(LEGACY_FAST_THRESHOLDS.size()-1):
+		if age<float(LEGACY_FAST_THRESHOLDS[i+1]):
+			var fraction:=inverse_lerp(LEGACY_FAST_THRESHOLDS[i],LEGACY_FAST_THRESHOLDS[i+1],age)
+			return lerpf(GROWTH_THRESHOLDS[i],GROWTH_THRESHOLDS[i+1],fraction)
+	# An already-adult friend remains adult. The optional journey still
+	# needs its own 200h equivalent milestone.
+	return maxf(age,float(GROWTH_THRESHOLDS[-1]))
 
 func growth_stage_for(age:float) -> int:
 	var index:=0
@@ -130,14 +139,13 @@ func growth_remaining() -> float:
 	var index:=growth_stage()
 	var limits:=thresholds()
 	if index>=limits.size()-1:
-		return 0.0 if child_mode else maxf(0,DEPARTURE_SECONDS-growth_seconds)
+		return maxf(0,DEPARTURE_SECONDS-growth_seconds)
 	return maxf(0.0,float(limits[index+1])-growth_seconds)
 
 func growth_progress() -> float:
 	var i:=growth_stage()
 	var limits:=thresholds()
 	if i>=limits.size()-1:
-		if child_mode: return 1.0
 		return clampf((growth_seconds-float(limits[i]))/(DEPARTURE_SECONDS-float(limits[i])),0,1)
 	return clampf((growth_seconds-float(limits[i]))/(float(limits[i+1])-float(limits[i])),0,1)
 
@@ -148,7 +156,6 @@ func grow_active(seconds:float) -> bool:
 	return growth_stage()!=previous
 
 func ready_to_depart() -> bool:
-	if child_mode: return false
 	return born and needs[4]>0 and growth_seconds>=DEPARTURE_SECONDS and pending_legacy.is_empty()
 
 func temperament() -> String:
@@ -316,20 +323,17 @@ func import_backup(path:String, now:float) -> bool:
 	var file:=FileAccess.open(path,FileAccess.READ)
 	if file==null: return false
 	var text:=file.get_as_text()
-	var data=JSON.parse_string(text)
-	if not data is Dictionary: return false
-	var version:int=int(data.get("version",0))
-	if version<7 or version>9: return false
-	var raw=data.get("needs",[])
-	if not raw is Array or raw.size()!=6: return false
+	file.close()
+	if not save_payload_valid(text): return false
 	# Preserve the current save as .bak before replacing it.
-	if FileAccess.file_exists(save_path):
+	if FileAccess.file_exists(save_path) and save_payload_valid(FileAccess.get_file_as_string(save_path)):
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path),ProjectSettings.globalize_path(save_path+".bak"))
-	var out:=FileAccess.open(save_path,FileAccess.WRITE)
+	var out:=FileAccess.open(save_path+".import.tmp",FileAccess.WRITE)
 	if out==null: return false
 	out.store_string(text)
 	out.flush()
 	out.close()
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path+".import.tmp"),ProjectSettings.globalize_path(save_path))!=OK: return false
 	return load_save(now)
 
 func format_age(seconds:float, round_up:bool=false) -> String:
@@ -564,20 +568,18 @@ func claim_daily(key:String) -> bool:
 			return true
 	return false
 
-func age_snapshot(d:Dictionary, at:float) -> Dictionary:
+func age_snapshot(d:Dictionary, at:float, guarded:bool=false) -> Dictionary:
 	var seen:float=float(d.get("last_seen",at))
-	if seen<=0 or at<=seen:
-		if seen<=0: d["last_seen"]=at
-		return d
-	var hours:=minf((at-seen)/3600.0,168.0)
 	var n:Array=d.needs
+	n[4]=clampf(float(n[4]),HEALTH_FLOOR,100.0)
+	var passed:=maxf(0.0,at-seen) if at>seen and seen>0 else 0.0
+	var hours:=minf(passed/3600.0,168.0)
 	var profile_data:Dictionary=PROFILES[int(d.species)]
 	var critical:float=float(d.get("critical_hours",0))
-	var affinity:=clampf(float(d.get("bond",0)),0,100)
 	var age:=growth_stage_for(float(d.get("growth_seconds",0)))
-	# Integrate small steps so a long absence does not retroactively apply
-	# starvation damage before the animal actually becomes critical.
-	while hours>0.0000001 and float(n[4])>0:
+	# Guardian care protects absent residents without granting age, XP,
+	# rewards or taking away bond. Active care can still lead to fatigue.
+	while hours>0.0000001:
 		var dt:=minf(hours,1.0/60.0)
 		hours-=dt
 		n[0]=maxf(0,float(n[0])-dt*float(RATES[0])*float(profile_data.food_rate))
@@ -591,58 +593,65 @@ func age_snapshot(d:Dictionary, at:float) -> Dictionary:
 		if n[2]<10: severity+=1.5
 		if severity>0:
 			var before:=critical
-			critical+=dt
+			critical=minf(168.0,critical+dt)
 			var exposed:=maxf(0,critical-CRITICAL_GRACE_HOURS)-maxf(0,before-CRITICAL_GRACE_HOURS)
-			n[4]=maxf(0,float(n[4])-severity*exposed)
-			affinity=maxf(0,affinity-.4*exposed)
+			n[4]=maxf(HEALTH_FLOOR,float(n[4])-severity*exposed)
 		else:
 			critical=0
 			if n[0]>=35 and n[1]>=35 and n[2]>=30: n[4]=minf(100,float(n[4])+dt*1.8)
-	if child_mode:
-		# The guardian kept the Draco safe while the child was away:
-		# needs rest at a gentle floor, health recovers, no sickness.
-		for i in range(n.size()):
-			n[i]=maxf(float(n[i]),float(CHILD_NEED_FLOORS[i]))
+	if guarded:
+		for i in range(n.size()): n[i]=maxf(float(n[i]),float(GUARDIAN_FLOORS[i]))
 		critical=0.0
-		d["growth_seconds"]=minf(DEPARTURE_SECONDS,float(d.get("growth_seconds",0))+minf((at-seen)*CHILD_OFFLINE_GROWTH_RATE,CHILD_OFFLINE_GROWTH_CAP))
 		d["condition"]="healthy"
 	else:
 		d["condition"]=Catalog.diagnosis(n,str(d.get("condition","healthy")))
 	d["critical_hours"]=critical
-	d["bond"]=affinity
 	d["needs"]=n
-	d["last_seen"]=at
+	d["last_seen"]=maxf(at,seen) if seen>0 else at
 	return d
 
-func archive_loss(d:Dictionary, is_current:bool, lost_slot:int=-1) -> void:
-	# A trail belongs to its original living companion, never an heir.
-	if not trails.active.is_empty() and int(trails.active.slot)==lost_slot: trails.active={}
-	var memory:=d.duplicate(true)
-	memory["outcome"]="neglect"
-	memory["journey_finished"]=false
-	legacy.append(memory)
-	if is_current:
-		pending_loss=memory.duplicate(true)
-		born=false
-		sleeping=false
-
-func advance(at: float) -> void:
-	# Update every living Draco, including those not currently selected.
+func advance(at: float, returning:bool=false) -> void:
+	# All residents survive. An inactive resident is always cared for by
+	# the guardian; a selected one gets care after a genuine break.
+	if not is_finite(at): return
 	if born: sync_current()
 	for key in collection.keys():
 		var is_current:bool=born and int(key)==slot_id
-		var d:=age_snapshot(collection[key],at)
-		if not child_mode and float(d.needs[4])<=0.000001:
-			d.needs[4]=0.0
-			if is_current:
-				needs=d.needs.duplicate()
-				critical_hours=float(d.critical_hours)
-				last_seen=float(d.last_seen)
-			archive_loss(d,is_current,int(key))
-			collection.erase(key)
-		else:
-			collection[key]=d
-			if is_current: activate_slot(int(key))
+		var row:Dictionary=collection[key]
+		var guarded:bool=not is_current or (returning and at-float(row.get("last_seen",at))>=GUARDIAN_MIN_ABSENCE)
+		var d:=age_snapshot(row,at,guarded)
+		collection[key]=d
+		if is_current: activate_slot(int(key))
+
+# Only reached when upgrading a legacy save that already recorded a loss.
+# Restore the actual companion, including its memory's bond/XP if available.
+func recover_legacy_loss(at:float)->bool:
+	if pending_loss.is_empty(): return false
+	var rescued:=pending_loss.duplicate(true)
+	var slot:=-1
+	for i in range(COLLECTION_LIMIT):
+		if not collection.has(str(i)): slot=i; break
+	if slot<0:
+		pending_loss.clear()
+		for key in collection.keys():
+			if activate_slot(int(key)): return true
+		return false
+	for i in range(legacy.size()-1,-1,-1):
+		var memory:Dictionary=legacy[i]
+		if memory.get("outcome")=="neglect" and memory.get("name")==rescued.get("name") and int(memory.get("species",-1))==int(rescued.get("species",-2)) and int(memory.get("generation",0))==int(rescued.get("generation",1)):
+			rescued.merge(memory,true)
+			legacy.remove_at(i)
+			break
+	pending_loss.clear()
+	initialize_individual(int(rescued.get("species",0)),str(rescued.get("name","Draco")),at,slot,int(rescued.get("generation",1)))
+	growth_seconds=clampf(float(rescued.get("growth_seconds",0)),0,DEPARTURE_SECONDS)
+	xp=maxi(0,int(rescued.get("xp",0)))
+	bond=clampf(float(rescued.get("bond",0)),0,100)
+	worn=str(rescued.get("worn","none"))
+	if not worn in wardrobe: worn="none"
+	needs=[60.0,60.0,60.0,60.0,80.0,40.0]
+	sync_current()
+	return true
 
 func care(stat: int, amount: float, cost: int, reward_xp: int = 12) -> bool:
 	if not born or needs[4]<=0 or stat < 0 or stat >= needs.size() or coins < cost or needs[stat] >= 99.5 or amount <= 0.0 or cost < 0:
@@ -771,7 +780,19 @@ func claim_world_reward(event:Dictionary) -> bool:
 func export_snapshot() -> Dictionary:
 	# A standalone copy; no account token, audio, or path is part of this format.
 	sync_current()
-	return {"version":9,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"dash_records":dash_records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed,"trails":trails}.duplicate(true)
+	return {"version":SAVE_VERSION,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"dash_records":dash_records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed,"trails":trails}.duplicate(true)
+
+static func save_payload_valid(raw:String)->bool:
+	var parser:=JSON.new()
+	if parser.parse(raw)!=OK or not parser.data is Dictionary: return false
+	var d:Dictionary=parser.data
+	var version:Variant=d.get("version",0)
+	if not (version is int or version is float) or int(version)<7 or int(version)>SAVE_VERSION: return false
+	var n:Variant=d.get("needs",[])
+	if not n is Array or n.size()!=6: return false
+	for item in n:
+		if not (item is float or item is int) or not is_finite(float(item)): return false
+	return true
 
 func save() -> bool:
 	if not born and pending_legacy.is_empty() and collection.is_empty() and legacy.is_empty() and pending_loss.is_empty(): return true
@@ -782,10 +803,13 @@ func save() -> bool:
 	file.store_string(JSON.stringify(export_snapshot()))
 	file.flush()
 	file.close()
-	# Keep the previous good save as .bak so a corrupted write or a bad
-	# update never erases a child's Draco.
-	if FileAccess.file_exists(save_path):
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path),ProjectSettings.globalize_path(save_path+".bak"))
+	# Never overwrite a known-good backup with the corrupt primary that
+	# triggered recovery. Copy/rename atomically; keep the old backup on error.
+	if FileAccess.file_exists(save_path) and save_payload_valid(FileAccess.get_file_as_string(save_path)):
+		var primary:=ProjectSettings.globalize_path(save_path)
+		var backup_tmp:=primary+".bak.tmp"
+		if DirAccess.copy_absolute(primary,backup_tmp)==OK:
+			DirAccess.rename_absolute(backup_tmp,primary+".bak")
 	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))
 	save_error = err != OK
 	return not save_error
@@ -805,7 +829,8 @@ func _load_from(path:String, now: float) -> bool:
 	var data = JSON.parse_string(file.get_as_text())
 	if not data is Dictionary: return false
 	var version:int=int(data.get("version",0))
-	if version<7 or version>9: return false
+	if version<7 or version>SAVE_VERSION: return false
+	var fast:bool=version<SAVE_VERSION and legacy_fast_growth
 	var raw = data.get("needs",[])
 	if not raw is Array or raw.size() != 6: return false
 	for item in raw:
@@ -817,7 +842,7 @@ func _load_from(path:String, now: float) -> bool:
 	if pet_name.is_empty(): pet_name = SPECIES[species].name
 	coins = maxi(0, int(data.get("coins",100)))
 	xp = maxi(0, int(data.get("xp",0)))
-	growth_seconds=maxf(0.0,float(data.get("growth_seconds",0.0)))
+	growth_seconds=migrated_age(float(data.get("growth_seconds",0.0)),fast)
 	critical_hours=maxf(0,float(data.get("critical_hours",0)))
 	bond=clampf(float(data.get("bond",0)),0,100)
 	condition=str(data.get("condition","healthy"))
@@ -875,7 +900,7 @@ func _load_from(path:String, now: float) -> bool:
 			var n:Array=[]
 			for v in d.needs:
 				n.append(clampf(float(v),0,100) if v is float or v is int else 80.0)
-			collection[str(key)]={"species":clampi(int(d.get("species",0)),0,SPECIES.size()-1),"name":str(d.get("name",SPECIES[clampi(int(d.get("species",0)),0,SPECIES.size()-1)].name)).substr(0,18),"generation":maxi(1,int(d.get("generation",1))),"xp":maxi(0,int(d.get("xp",0))),"growth_seconds":maxf(0,float(d.get("growth_seconds",0.0))),"critical_hours":maxf(0,float(d.get("critical_hours",0.0))),"needs":n,"sleeping":bool(d.get("sleeping",false)),"last_seen":minf(now,maxf(0,float(d.get("last_seen",now)))),"worn":str(d.get("worn","none")),"bond":clampf(float(d.get("bond",0)),0,100),"condition":str(d.get("condition","healthy")),"room_decor":str(d.get("room_decor","classic"))}
+			collection[str(key)]={"species":clampi(int(d.get("species",0)),0,SPECIES.size()-1),"name":str(d.get("name",SPECIES[clampi(int(d.get("species",0)),0,SPECIES.size()-1)].name)).substr(0,18),"generation":maxi(1,int(d.get("generation",1))),"xp":maxi(0,int(d.get("xp",0))),"growth_seconds":migrated_age(float(d.get("growth_seconds",0.0)),fast),"critical_hours":maxf(0,float(d.get("critical_hours",0.0))),"needs":n,"sleeping":bool(d.get("sleeping",false)),"last_seen":minf(now,maxf(0,float(d.get("last_seen",now)))),"worn":str(d.get("worn","none")),"bond":clampf(float(d.get("bond",0)),0,100),"condition":str(d.get("condition","healthy")),"room_decor":str(d.get("room_decor","classic"))}
 	discovered=[]
 	var discovery=data.get("discovered",[])
 	if discovery is Array:
@@ -887,7 +912,7 @@ func _load_from(path:String, now: float) -> bool:
 	if memories is Array:
 		for m in memories:
 			if not m is Dictionary: continue
-			legacy.append({"outcome":str(m.get("outcome","journey")),"species":clampi(int(m.get("species",0)),0,SPECIES.size()-1),"name":str(m.get("name","Draco")).substr(0,18),"growth_seconds":maxf(0,float(m.get("growth_seconds",0))),"xp":maxi(0,int(m.get("xp",0))),"generation":maxi(1,int(m.get("generation",1))),"worn":str(m.get("worn","none")),"bond":clampf(float(m.get("bond",0)),0,100)})
+			legacy.append({"outcome":str(m.get("outcome","journey")),"species":clampi(int(m.get("species",0)),0,SPECIES.size()-1),"name":str(m.get("name","Draco")).substr(0,18),"growth_seconds":migrated_age(float(m.get("growth_seconds",0)),fast),"xp":maxi(0,int(m.get("xp",0))),"generation":maxi(1,int(m.get("generation",1))),"worn":str(m.get("worn","none")),"bond":clampf(float(m.get("bond",0)),0,100)})
 	pending_legacy={}
 	var pending=data.get("pending_legacy",{})
 	if pending is Dictionary and not pending.is_empty():
@@ -900,7 +925,7 @@ func _load_from(path:String, now: float) -> bool:
 	pending_loss={}
 	var loss=data.get("pending_loss",{})
 	if loss is Dictionary and not loss.is_empty():
-		pending_loss={"name":str(loss.get("name",pet_name)).substr(0,18),"species":clampi(int(loss.get("species",species)),0,5),"growth_seconds":maxf(0,float(loss.get("growth_seconds",0))),"generation":maxi(1,int(loss.get("generation",1))),"outcome":"neglect"}
+		pending_loss={"name":str(loss.get("name",pet_name)).substr(0,18),"species":clampi(int(loss.get("species",species)),0,5),"growth_seconds":migrated_age(float(loss.get("growth_seconds",0)),fast),"generation":maxi(1,int(loss.get("generation",1))),"outcome":"neglect"}
 	wardrobe=["none"]
 	var w=data.get("wardrobe",[])
 	if w is Array:
@@ -946,24 +971,8 @@ func _load_from(path:String, now: float) -> bool:
 	trails=Trails.sanitize(data.get("trails",{}))
 	ensure_daily()
 	born = bool(data.get("born",true)) and pending_legacy.is_empty() and pending_loss.is_empty()
-	if child_mode and not pending_loss.is_empty():
-		# A loss recorded before child mode existed becomes a rescue:
-		# the guardian found the Draco and brought it home safe.
-		var slot:=-1
-		for i in range(COLLECTION_LIMIT):
-			if not collection.has(str(i)): slot=i; break
-		if slot>=0:
-			var rescued:=pending_loss.duplicate()
-			pending_loss={}
-			for i in range(legacy.size()-1,-1,-1):
-				if legacy[i].get("outcome")=="neglect" and legacy[i].get("name")==rescued.get("name"):
-					legacy.remove_at(i)
-					break
-			initialize_individual(int(rescued.get("species",0)),str(rescued.get("name","Draco")),now,slot,int(rescued.get("generation",1)))
-			growth_seconds=maxf(0,float(rescued.get("growth_seconds",0)))
-			needs=[60.0,60.0,60.0,60.0,80.0,40.0]
-			sync_current()
-	advance(now)
+	if not pending_loss.is_empty(): recover_legacy_loss(now)
+	advance(now,true)
 	if born: sync_current()
 	if not trails.active.is_empty():
 		var owner:Dictionary=collection.get(str(trails.active.slot),{})

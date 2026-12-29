@@ -10,7 +10,7 @@ func run_demo()->void:
 	ui.pet.save_path="user://encantics_dash_movie.json"
 	for path in [ui.pet.save_path,ui.pet.save_path+".bak",ui.pet.save_path+".egg"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	root.add_child(ui)
-	ui.pet.child_mode=false
+
 	ui.pet.start(0,"Flamy",ui.now())
 	ui.pet.growth_seconds=Pet.GROWTH_THRESHOLDS[1]
 	ui.pet.needs=[92.0,95.0,100.0,65.0,100.0,60.0]

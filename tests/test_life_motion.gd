@@ -19,7 +19,7 @@ func run()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
-	ui.pet.child_mode=false
+
 	var rig:=Rig.new()
 	for spec in range(6):
 		ui.pet.start(spec,Pet.SPECIES[spec].name,ui.now())

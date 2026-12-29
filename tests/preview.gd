@@ -29,7 +29,7 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	root.add_child(ui)
-	ui.pet.child_mode=false
+
 	await capture("01-escolha")
 	ui.selected=0
 	ui.start_incubation()
@@ -96,6 +96,10 @@ func run() -> void:
 	ui.pet.growth_seconds=719999.5
 	ui.redraw()
 	ui.tick_growth(1.0)
+	ui.open_growth()
+	ui.ask_departure()
+	await capture("17-escolha-jornada")
+	ui.begin_departure()
 	await capture("17-despedida")
 	ui.begin_legacy_egg()
 	await capture("18-ovo-legado")
@@ -112,9 +116,8 @@ func run() -> void:
 	await capture("21-doente")
 	ui.pet.needs[4]=0
 	ui.pet.advance(ui.now()+1)
-	ui.show_loss()
-	await capture("22-perda")
-	ui.acknowledge_loss()
+	ui.refresh_stats()
+	await capture("22-recuperacao")
 	ui.open_memorial()
 	await capture("23-album-perda")
 	# Visual inspection for all elements and all minigames with actual game art.
@@ -198,6 +201,7 @@ func run() -> void:
 	await capture("38-jardim")
 	# Visual-test fixture only. No microphone permission or real capture in CI.
 	ui.pet.needs=[95.0,95.0,95.0,80.0,100.0,50.0]
+	ui.parent_unlocked=true
 	ui.open_echo()
 	await capture("39-eco-inicio")
 	ui.echo_session.state="recording"
@@ -220,6 +224,7 @@ func run() -> void:
 	ui.screen="settings"
 	ui.redraw()
 	await capture("43-rede-preferencias")
+	ui.parent_unlocked=true
 	ui.open_network()
 	await capture("44-rede-configuracao")
 	# Visual fixtures, not live connections.
@@ -341,20 +346,21 @@ func run() -> void:
 		await capture("68-tonto-%d" % spec)
 		balance.transition("angry")
 		await capture("69-irritado-%d" % spec)
-	# Child mode and parents area (v0.21).
+	# Unified care and scoped privacy (v0.34).
 	ui.pet.start(0,"Flamy",ui.now())
-	ui.pet.child_mode=true
+
 	ui.parent_unlocked=false
 	ui.room=0
 	ui.screen="house"
 	ui.redraw()
-	await capture("70-casa-modo-crianca")
-	ui.open_parents_gate("parents")
-	await capture("71-trava-pais")
+	await capture("70-casa-unificada")
+	ui.open_echo()
+	await capture("71-autorizacao")
 	ui.answer_gate(ui.gate_a+ui.gate_b)
-	await capture("72-area-pais")
+	ui.open_progress()
+	await capture("72-progresso")
 	# Actual frame selection per element and life stage; no stand-ins.
-	ui.pet.child_mode=false
+
 	for spec in range(6):
 		ui.pet.start(spec,ui.pet.SPECIES[spec].name,ui.now())
 		ui.pet.needs=[85.0,85.0,85.0,75.0,100.0,65.0]

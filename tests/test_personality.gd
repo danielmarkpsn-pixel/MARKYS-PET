@@ -18,7 +18,7 @@ func run()->void:
 	var motions:Dictionary={}
 	var voice_hashes:Dictionary={}
 	var p=Pet.new()
-	p.child_mode=false
+
 	for spec in range(6):
 		var profile:=P.profile(spec)
 		motions[profile.motion]=true
@@ -63,7 +63,7 @@ func run()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
-	ui.pet.child_mode=false
+
 	var distances:Array[float]=[]
 	for spec in range(6):
 		ui.pet.start(spec,"Draco",ui.now())

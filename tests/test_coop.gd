@@ -202,6 +202,7 @@ func run()->void:
 	var xp:int=app.pet.xp
 	var records:Dictionary=app.pet.records.duplicate(true)
 	var needs:Array=app.pet.needs.duplicate()
+	app.parent_unlocked=true
 	app.open_network()
 	app.open_social()
 	check(press(app.content,"Abrir altar das runas") and app.screen=="coop","real UI opens altar")
@@ -227,7 +228,7 @@ func run()->void:
 	app._notification(NOTIFICATION_APPLICATION_PAUSED)
 	check(app.coop_preview.data.is_empty() and app.coop_due==-1,"pausing cancels companion and clears practice")
 	app._notification(NOTIFICATION_APPLICATION_RESUMED)
-	check(press(app.content,"Voltar ao jardim") and app.screen=="social","return to social garden")
+	check(app.screen=="house" and not app.parent_unlocked,"resuming closes private network activity")
 	app.queue_free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	await process_frame

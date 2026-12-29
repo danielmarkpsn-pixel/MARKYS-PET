@@ -39,7 +39,7 @@ func run()->void:
 	ui.select_collection(2)
 	check(ui.screen=="collection" and ui.incubation_species==1,"one egg at a time")
 	ui.select_collection(1)
-	ui.advance_incubation(30)
+	ui.advance_incubation(150)
 	await process_frame
 	check(ui.screen=="name","second egg hatches on elapsed foreground time")
 	ui.name_field.text="Maré"

@@ -177,7 +177,7 @@ ligada até concluir a validação de lançamento.
   (chave separada `cloud-v1`); sem credencial válida não há leitura/escrita.
 - Modelo do arquivo compartilhado: `cloud_schema.json` e a constante
   equivalente em `scripts/cloud_schema.gd` têm consistência testada.
-  Aceita apenas campos conhecidos do save v9 e do ovo, inclusive gerações,
+  Aceita apenas campos conhecidos do save v9/v10 e do ovo, inclusive gerações,
   perdas e incubação independente. Arquivos inválidos/incompatíveis ou
   grandes demais são recusados sem truncamento. Nome do Draco faz parte do
   arquivo; orientar a não usar informações pessoais. O arquivo futuro será
@@ -188,7 +188,7 @@ ligada até concluir a validação de lançamento.
   ambos e cria marcador de conclusão; só depois de nova confirmação é possível
   trocar o ponteiro atômico para o perfil restaurado (lido no próximo início).
   O perfil anterior permanece no aparelho e há operação de reversão.
-  As regras existentes de necessidades e negligência são aplicadas ao carregar.
+  As regras únicas de cuidado e proteção do Draco são aplicadas ao carregar.
   As telas de ativação/rollback em produção ficam para a liberação futura.
 - Sem sincronização em segundo plano, merge de inventário, moedas reais,
   ranking validado ou confiança em valores de progresso enviados pelo cliente.

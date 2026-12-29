@@ -9,7 +9,7 @@ num endereço público e informe esse endereço na ficha do aplicativo.
 - O progresso do jogo (Dracos, moedas, itens, recordes) é salvo **localmente**
   no aparelho, com uma cópia automática de segurança. Não é enviado para
   nenhum servidor no uso normal do jogo.
-- As preferências (som, movimento do celular, modo criança) também ficam no
+- As preferências (som e movimento do celular) também ficam no
   aparelho.
 - A voz gravada no Eco da voz é processada **no aparelho** para o Draco
   repetir com voz de fantasia. Não é enviada para servidor nenhum e é apagada
@@ -17,10 +17,9 @@ num endereço público e informe esse endereço na ficha do aplicativo.
 
 ## Permissões
 
-- **Microfone**: só para o Eco da voz, e no modo criança só abre com um
-  adulto presente (Área dos pais).
+- **Microfone**: só para o Eco da voz, com autorização pontual de um responsável.
 - **Internet**: só para a Rede Encantada opcional (mural de novidades e conta
-  piloto), que no modo criança também só abre com um adulto.
+  piloto), que exige autorização pontual de um responsável.
 - **Vibração**: retorno tátil nas brincadeiras.
 
 ## O que o jogo não faz
@@ -33,11 +32,10 @@ num endereço público e informe esse endereço na ficha do aplicativo.
 
 ## Para os responsáveis
 
-- A **Área dos pais** (Preferências → Área dos pais) concentra modo
-  criança/clássico, cópia de segurança do progresso e acesso à rede, atrás de
-  uma continha simples.
+- **Preferências → Progresso e privacidade** concentra cópia de segurança e acesso à rede. Não existem modos separados por idade.
+- Uma autorização pontual por continha é usada somente para microfone, rede opcional e compartilhamento externo, sem desbloquear outras funções. É revogada quando a atividade é encerrada ou o aplicativo vai ao fundo. Isso é um auxílio de supervisão, não uma verificação de identidade ou idade.
 - Para apagar tudo, desinstale o aplicativo ou limpe os dados dele nas
-  configurações do aparelho. A cópia exportada na Área dos pais pode ser
+  configurações do aparelho. A cópia exportada em Progresso e privacidade pode ser
   apagada pelo gerenciador de arquivos.
 - Dúvidas sobre privacidade devem ser tratadas pelo canal de suporte informado
   na ficha da loja onde o jogo for publicado.

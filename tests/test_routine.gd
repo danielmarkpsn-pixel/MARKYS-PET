@@ -15,7 +15,7 @@ func fit(b:Button)->bool:
 
 func run()->void:
 	var p=Pet.new()
-	p.child_mode=false
+
 	p.start(0,"Brasa",100)
 	for spec in range(6):
 		p.start(spec,"Draco",100)
@@ -48,7 +48,7 @@ func run()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
-	ui.pet.child_mode=false
+
 	ui.pet.start(0,"Brasa",ui.now())
 	ui.pet.needs=[40.0,40.0,24.0,50.0,85.0,40.0]
 	ui.screen="house"
@@ -61,7 +61,7 @@ func run()->void:
 	ui.redraw()
 	var entry:Button
 	for child in ui.content.get_children():
-		if child is Button and child.text=="Cuidados ›": entry=child
+		if child is Button and child.text=="Cuidar ›": entry=child
 	check(is_instance_valid(entry),"quick care entry visible from house")
 	if is_instance_valid(entry): entry.pressed.emit()
 	else: ui.open_routine()
@@ -162,13 +162,13 @@ func run()->void:
 	var found:=false
 	for child in ui.content.get_children():
 		if child is Label and child.text=="Cansaço!": found=true
-	check(found,"other resident card indicates actual need rather than generic warning")
+	check(not found and ui.pet.collection["1"].needs[2]>=Pet.GUARDIAN_FLOORS[2],"guardian protects inactive resident from exhausting needs")
 	ui.open_routine()
 	ui.pet.needs=[0.0,0.0,0.0,0.0,0.0,0.0]
 	ui.pet.advance(ui.now()+1)
 	wallet=ui.pet.coins
 	ui.routine_action(0)
-	check(ui.screen=="loss" and not ui.pet.born and ui.pet.coins==wallet,"death interrupts quick care without resurrection or payment")
+	check(ui.screen=="routine" and ui.pet.born and ui.pet.needs[4]>=Pet.HEALTH_FLOOR and ui.pet.needs[0]>0,"zero-health value remains recoverable in routine")
 	var path:String=ui.pet.save_path
 	root.remove_child(ui)
 	ui.queue_free()

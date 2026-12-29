@@ -130,6 +130,7 @@ func run()->void:
 	var saved:=FileAccess.get_file_as_string(ui.pet.save_path)
 	check(not saved.contains("echo_session") and not saved.contains("recorded_seconds") and not saved.contains("speaker_pcm"),"save contains gameplay only, not private audio")
 	ui.pet.sleeping=true
+	ui.parent_unlocked=true
 	ui.open_echo()
 	check(ui.screen=="house" and not ui.echo_session.enabled,"sleeping Draco cannot begin recreation")
 	var path:String=ui.pet.save_path

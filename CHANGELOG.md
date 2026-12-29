@@ -1,3 +1,12 @@
+# v0.34 — Convivência única e segura (29/12/2026)
+
+- Removidas as opções de modo criança/clássico. Incubação única de três minutos e fases de crescimento em 3/20/55/120 horas ativas; sem crédito por ausência ou autosave.
+- Fome, higiene, cansaço e indisposição continuam reais e recuperáveis. Saúde tem piso seguro, vínculo não cai por ausência e nenhum Draco é perdido por negligência. Guardião protege os demais residentes e o retorno após pausa.
+- Celebração da jornada às 200 horas é voluntária; continuar com o companheiro é a escolha padrão. O ovo de legado e o álbum permanecem.
+- Migração local v7–v9 para v10 preserva fase e progresso dos saves antigos de ritmo rápido quando a preferência anterior é conhecida, e duração de ovos. Perda pendente antiga permite reencontro seguro.
+- Preferências sem alternância de modo. A autorização pontual só se aplica a microfone, rede e compartilhamento; revogada ao sair ou enviar o app ao fundo. Restauração local exige confirmação. Backup válido nunca é substituído por um primário corrompido durante recuperação.
+- Schema de cofre aceita v9/v10 e duração opcional do ovo. Funcionalidades online futuras permanecem desligadas; nenhum APK gerado.
+
 # Encantics — Histórico de versões
 
 ## v0.33 — Disparada dos Cristais

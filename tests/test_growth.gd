@@ -12,7 +12,7 @@ func _initialize()->void:
 	call_deferred("run")
 func run()->void:
 	var p=Pet.new()
-	p.child_mode=false
+
 	p.save_path="user://encantics_growth_test.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.save_path+".bak"))
@@ -38,7 +38,7 @@ func run()->void:
 	var next_species:int=p.pending_legacy.species
 	check(not p.depart_active() and p.save(),"pending legacy persists without duplicate departure")
 	var q=Pet.new()
-	q.child_mode=false
+
 	q.save_path=p.save_path
 	check(q.load_save(9999999) and not q.born and int(q.pending_legacy.species)==next_species and q.legacy.size()==1,"restart recovers the same inherited egg")
 	check(q.adopt_legacy("Faísca",9999999) and q.generation==2 and q.species==next_species and q.growth_seconds==0 and q.xp==0 and q.coins==balance and q.slot_id==0,"next generation starts at zero age without spending coins")
@@ -61,7 +61,7 @@ func run()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
-	ui.pet.child_mode=false
+
 	ui.pet.start(0,"Flamy",ui.now())
 	ui.screen="house"
 	ui.redraw()
@@ -100,7 +100,16 @@ func run()->void:
 	check(w.temperament_stage==4 and w.chase_left>0 and w.chase_left<=3.2,"adult plays for a shorter time")
 	ui.pet.growth_seconds=Pet.DEPARTURE_SECONDS-0.25
 	ui.tick_growth(.5)
-	check(ui.screen=="farewell" and not ui.pet.born and ui.pet.legacy.size()==1,"farewell UI triggers automatically at 200 hours")
+	check(ui.screen=="house" and ui.pet.born and ui.pet.ready_to_depart() and ui.pet.legacy.is_empty(),"200 hours unlocks optional journey without removing companion")
+	ui.open_growth()
+	ui.ask_departure()
+	check(ui.screen=="journey_choice" and ui.pet.born,"celebration asks before changing generation")
+	ui.home()
+	check(ui.pet.born and ui.pet.ready_to_depart(),"declining celebration preserves companion")
+	ui.open_growth()
+	ui.ask_departure()
+	ui.begin_departure()
+	check(ui.screen=="farewell" and not ui.pet.born and ui.pet.legacy.size()==1,"explicit celebration reserves new egg")
 	var element:int=ui.pet.pending_legacy.species
 	ui.begin_legacy_egg()
 	check(ui.screen=="hatch" and ui.incubation_species==element and element!=0,"inherited egg enters incubation")

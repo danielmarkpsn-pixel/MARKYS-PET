@@ -34,7 +34,7 @@ func run()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.incubation_path()))
 	root.add_child(ui)
-	ui.pet.child_mode=false
+
 	for species in range(6):
 		ui.pet.start(species,Pet.SPECIES[species].name,ui.now())
 		ui.pet.growth_seconds=Pet.GROWTH_THRESHOLDS[species%5]

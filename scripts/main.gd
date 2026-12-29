@@ -5,13 +5,18 @@ var motion=MotionTracker.new()
 var motion_enabled:=false
 var motion_path:="user://encantics_motion.cfg"
 var preferences_path:="user://encantics_preferences.cfg"
+# Authorization is scoped to a single optional activity, never a game mode.
 var parent_unlocked:=false
-var parent_gate_target:="parents"
+var consent_scope:=""
+var consent_back:="house"
+const NETWORK_SCREENS:=["network","world","account","cloud","ranking","social","coop"]
+var parent_gate_target:="echo"
 var gate_a:=7
 var gate_b:=8
 var gate_options:Array[int]=[]
 var gate_notice:=""
-var parents_notice:=""
+var progress_notice:=""
+var confirm_import:=false
 var motion_available:=false
 var motion_focused:=true
 const Pet = preload("res://scripts/pet_state.gd")
@@ -227,10 +232,9 @@ var cuddle_ready := 0.0
 var active_tick := 0.0
 var sleep_button: Button
 const INCUBATION_SECONDS := 180.0
-const CHILD_INCUBATION_SECONDS := 60.0
 
 func incubation_seconds() -> float:
-	return CHILD_INCUBATION_SECONDS if pet.child_mode else INCUBATION_SECONDS
+	return INCUBATION_SECONDS
 var incubation_elapsed := 0.0
 var incubation_species := -1
 var incubation_save_tick := 0.0
@@ -251,7 +255,7 @@ func now() -> float:
 
 func _ready() -> void:
 	load_motion_preference()
-	load_child_mode_preference()
+	load_legacy_growth_preference()
 	# A previously activated restore is always local, even if cloud access is later disabled.
 	if pet.save_path==Pet.SAVE_PATH: pet.save_path=CloudArchive.active_profile()
 	rng.randomize()
@@ -300,10 +304,11 @@ func _ready() -> void:
 	sound_player.stream = tune
 	sound_player.volume_db = -7
 	if pet.load_save(now()):
-		screen = "loss" if not pet.pending_loss.is_empty() else "farewell" if not pet.pending_legacy.is_empty() else "house" if pet.born else "select"
+		screen = "farewell" if not pet.pending_legacy.is_empty() else "house" if pet.born else "select"
 		status = "Que bom que você voltou, %s!" % pet.pet_name
-		if screen!="loss": load_incubation()
-		else: pet.save()
+		load_incubation()
+		# Persist the v10 migration once, before leaving the launch screen.
+		pet.save()
 		redraw()
 	else:
 		load_incubation()
@@ -321,6 +326,8 @@ func _notification(what: int) -> void:
 		echo_session.suspend()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		app_active=false
+		parent_unlocked=false
+		consent_scope=""
 		if is_instance_valid(network): network.cancel()
 		if is_instance_valid(world_feed): world_feed.invalidate()
 		if is_instance_valid(cloud): cloud.suspend()
@@ -360,12 +367,15 @@ func _notification(what: int) -> void:
 			pet.save()
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		app_active=true
+		if screen in NETWORK_SCREENS or screen in ["echo","parent_gate"]:
+			screen="house" if pet.born else "select"
+			redraw()
 		if is_instance_valid(art):
 			art.set_process(true)
 			if is_instance_valid(art.world): art.world.resume_interaction()
 		if is_instance_valid(arcade): arcade.set_process(not game_paused)
 		if pet.born or not pet.collection.is_empty() or not pet.pending_loss.is_empty():
-			pet.advance(now())
+			pet.advance(now(),true)
 			pet.save()
 			if not show_loss(): refresh_stats()
 
@@ -458,11 +468,26 @@ func tick_growth(delta:float) -> void:
 		elif screen=="routine":
 			feedback(growth_announcement,not pet.sleeping,"magic")
 			growth_announcement=""
-	if pet.ready_to_depart():
-		if screen=="game": finish_game()
-		begin_departure()
+	# At 200h the growth screen unlocks a voluntary celebration; no forced
+	# departure interrupts care, a minigame or the player's attachment.
+
+func ask_departure()->void:
+	if not pet.ready_to_depart(): return
+	screen="journey_choice"
+	redraw()
+
+func draw_journey_choice()->void:
+	brand("UMA NOVA AVENTURA")
+	var hero=make_art(Rect2(30,172,420,340),pet.species,"farewell",3)
+	hero.stage=4
+	label(Rect2(28,526,424,42),pet.pet_name+" completou a jornada!",24,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	world_wrap(Rect2(40,580,400,87),"Seu Draco pode continuar morando com você pelo tempo que quiser. Se preferir, ele pode viajar ao Mundo Encantado e deixar um novo ovo. A lembrança ficará no álbum.",17,CREAM,BOLD)
+	button(Rect2(28,695,424,62),"Continuar juntos",home,TEAL,BG,20)
+	button(Rect2(28,773,424,56),"Celebrar e receber o ovo",begin_departure,PANEL,GOLD,17)
+	footer("É uma escolha sua. Não tem prazo nem punição.")
 
 func begin_departure() -> void:
+	if screen!="journey_choice": return
 	pet.advance(now())
 	if show_loss(): return
 	var paused:Dictionary={}
@@ -501,45 +526,14 @@ func draw_farewell() -> void:
 	footer("Sua história ficará guardada no álbum de memórias.")
 
 func show_loss() -> bool:
+	# Compatibility for an old pending-loss payload; gameplay never creates one.
 	if pet.pending_loss.is_empty(): return false
-	if screen!="loss":
-		if is_instance_valid(arcade): arcade.active=false
-		game_session+=1
-		game_left=0
-		game_hits=0
-		pet.save()
-		screen="loss"
-		redraw()
-		vocalize("cry")
-	return true
-
-func acknowledge_loss() -> void:
-	var has_survivor:bool=pet.acknowledge_loss(now())
+	pet.recover_legacy_loss(now())
 	pet.save()
-	emotion_until=0
-	attention_elapsed=0
-	room=0
-	status=""
-	screen="house" if has_survivor else "select"
-	load_incubation()
+	status="Seu Draco está seguro com o guardião."
+	screen="house" if pet.born else "select"
 	redraw()
-
-func draw_loss() -> void:
-	brand("UMA DESPEDIDA ANTES DA HORA")
-	var d:Dictionary=pet.pending_loss
-	label(Rect2(25,158,430,43),"Adeus, "+str(d.get("name","Draco")),29,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	var spec:int=int(d.get("species",0))
-	panel(Rect2(63,224,354,345),PANEL_DARK,27,Color("#677a84"))
-	var portrait=make_art(Rect2(92,240,296,288),spec,"pet_icon")
-	portrait.stage=pet.growth_stage_for(float(d.get("growth_seconds",0)))
-	portrait.modulate=Color("#b8b9c9")
-	label(Rect2(35,530,410,28),Pet.SPECIES[spec].element+"  •  "+pet.format_age(float(d.get("growth_seconds",0))),16,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(28,596,424,38),"A saúde chegou a zero.",22,Color("#f3a9a9"),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(28,641,424,31),"Seu Draco morreu por falta de cuidados.",16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(28,676,424,29),"Não deixou um ovo de legado.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(28,709,424,29),"Sua lembrança permanece no álbum.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(30,782,420,62),"Voltar aos Dracos" if not pet.collection.is_empty() else "Começar uma nova amizade",acknowledge_loss,GOLD,BG,18)
-	footer("Fome, sujeira e exaustão podem comprometer a saúde.")
+	return true
 
 func palette() -> Color:
 	return Color(Pet.SPECIES[selected].color)
@@ -685,6 +679,10 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	if (consent_scope=="echo" and screen!="echo") or (consent_scope=="network" and not screen in NETWORK_SCREENS):
+		parent_unlocked=false
+		consent_scope=""
+	if screen!="progress": confirm_import=false
 	if is_instance_valid(meal_player): meal_player.stop()
 	motion.reset()
 	if screen!="coop":
@@ -787,7 +785,7 @@ func redraw() -> void:
 		"garden": draw_garden()
 		"settings": draw_settings()
 		"parent_gate": draw_parent_gate()
-		"parents": draw_parents()
+		"progress": draw_progress()
 		"network": draw_network()
 		"world": draw_world()
 		"account": draw_account()
@@ -806,7 +804,7 @@ func redraw() -> void:
 		"photo": draw_photo()
 		"growth": draw_growth()
 		"farewell": draw_farewell()
-		"loss": draw_loss()
+		"journey_choice": draw_journey_choice()
 		"memorial": draw_memorial()
 		"egg_shop": draw_select()
 		"market": draw_market()
@@ -871,7 +869,7 @@ func draw_select() -> void:
 		hit.pressed.connect(func(): selected=i; ping(); redraw())
 		content.add_child(hit)
 	button(Rect2(32,759,416,64),"Retomar incubação" if incubation_species==selected and incubation_elapsed>0 else "Incubar • %d moedas" % Pet.EGG_PRICE if pet.born else "Incubar ovo",start_incubation,palette(),BG,22)
-	if not pet.born and not (pet.child_mode and not parent_unlocked):
+	if not pet.born:
 		button(Rect2(359,31,98,32),"Rede",func(): open_network("select"),PANEL,TEAL,13,10)
 	if pet.born:
 		button(Rect2(24,31,77,32),"Voltar",open_collection,PANEL,CREAM,13,10)
@@ -887,7 +885,7 @@ func save_incubation() -> void:
 	var path:=incubation_path()
 	var f:=FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if f==null: return
-	f.store_string(JSON.stringify({"species":incubation_species,"elapsed":incubation_elapsed,"legacy":not pet.pending_legacy.is_empty()}))
+	f.store_string(JSON.stringify({"species":incubation_species,"elapsed":incubation_elapsed,"legacy":not pet.pending_legacy.is_empty(),"duration":INCUBATION_SECONDS}))
 	f.close()
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(path+".tmp"),ProjectSettings.globalize_path(path))
 
@@ -896,6 +894,7 @@ func load_incubation() -> void:
 	var f:=FileAccess.open(incubation_path(),FileAccess.READ)
 	if f==null: return
 	var d=JSON.parse_string(f.get_as_text())
+	f.close()
 	if not d is Dictionary: return
 	incubation_species=clampi(int(d.get("species",0)),0,5)
 	if not pet.pending_legacy.is_empty():
@@ -911,7 +910,10 @@ func load_incubation() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
 		return
 	selected=incubation_species
-	incubation_elapsed=clampf(float(d.get("elapsed",0)),0,incubation_seconds())
+	var old_duration:float=float(d.get("duration",60.0 if pet.legacy_fast_growth else INCUBATION_SECONDS))
+	if old_duration<=0.0 or not is_finite(old_duration): old_duration=INCUBATION_SECONDS
+	incubation_elapsed=clampf(float(d.get("elapsed",0))/old_duration*incubation_seconds(),0,incubation_seconds())
+	save_incubation()
 	cracks=clampi(floori(incubation_elapsed/incubation_seconds()*3),0,3)
 	screen="name" if incubation_elapsed>=incubation_seconds() else "hatch"
 
@@ -1043,7 +1045,7 @@ func adopt() -> void:
 func draw_house() -> void:
 	if not pet.born: return
 	label(Rect2(25,26,304,39),pet.pet_name,28,CREAM,DISPLAY_FONT)
-	stage_label=label(Rect2(26,64,179,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15 if pet.child_mode else 13,MUTED,BOLD)
+	stage_label=label(Rect2(26,64,179,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15,MUTED,BOLD)
 	panel(Rect2(330,25,90,38),PANEL,14,Color("#9a7434"))
 	menu_icon(Rect2(334,28,32,32),"coin")
 	coin_label=label(Rect2(366,26,50,36),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -1052,7 +1054,7 @@ func draw_house() -> void:
 	icon_button(Rect2(204,63,86,29),"Coleção","egg",open_collection,PANEL,CREAM,12,9)
 	icon_button(Rect2(294,63,80,29),"Diário","book",open_daily,PANEL,CREAM,12,9)
 	journey_button=icon_button(Rect2(378,63,80,29),"Jornada","magic",open_journey,GOLD,BG,12,9)
-	level_label=label(Rect2(26,91,220,20),"Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)],15 if pet.child_mode else 13,TEAL,BOLD)
+	level_label=label(Rect2(26,91,220,20),"Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)],15,TEAL,BOLD)
 	growth_label=label(Rect2(240,91,214,20),growth_hint(),13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(26,114,428,7),Color("#35525b"),4)
 	xp_fill=panel(Rect2(26,114,maxf(1,428*pet.growth_progress()),7),GOLD,4)
@@ -1069,8 +1071,8 @@ func draw_house() -> void:
 		var y:=137+floori(float(i)/3.0)*50
 		panel(Rect2(x,y,140,46),PANEL,12)
 		menu_icon(Rect2(x+4,y+2,22,22),STAT_ICONS[i])
-		label(Rect2(x+28,y+4,66,20),Pet.STAT_NAMES[i],14 if pet.child_mode else 12,CREAM,BOLD)
-		var value:=label(Rect2(x+91,y+4,43,20),"%d%%" % roundi(pet.needs[i]),14 if pet.child_mode else 12,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+		label(Rect2(x+28,y+4,66,20),Pet.STAT_NAMES[i],14,CREAM,BOLD)
+		var value:=label(Rect2(x+91,y+4,43,20),"%d%%" % roundi(pet.needs[i]),14,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 		values.append(value)
 		panel(Rect2(x+8,y+28,124,7),Color("#36535b"),4)
 		var bar:=panel(Rect2(x+8,y+28,124*float(pet.needs[i])/100.0,7),STAT_COLORS[i],4)
@@ -1084,9 +1086,9 @@ func draw_house() -> void:
 		for style in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 		hit.pressed.connect(open_clinic if i==4 else open_routine)
 		content.add_child(hit)
-	label(Rect2(25,242,103,27),ROOM_NAMES[room].to_upper(),15 if pet.child_mode else 14,GOLD,BOLD)
-	button(Rect2(130,236,150,38) if pet.child_mode else Rect2(130,240,116,30),"Cuidar ›" if pet.child_mode else "Cuidados ›",open_routine,TEAL if pet.child_mode else PANEL,BG if pet.child_mode else TEAL,16 if pet.child_mode else 13,12)
-	mood_label=label(Rect2(288,242,167,27),"",15 if pet.child_mode else 14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(Rect2(25,242,103,27),ROOM_NAMES[room].to_upper(),15,GOLD,BOLD)
+	button(Rect2(130,236,150,38),"Cuidar ›",open_routine,TEAL,BG,16,12)
+	mood_label=label(Rect2(288,242,167,27),"",15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(20,275,440,400),PANEL,10,Color("#557277"))
 	art=make_art(Rect2(20,275,440,400),pet.species,"pet",room)
 	art.sleeping=pet.sleeping
@@ -1113,7 +1115,7 @@ func draw_house() -> void:
 	art.world.set_sleeping(pet.sleeping)
 	var hints:=["Acaricie a cabeça ou toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Solte a bola para "+pet.pet_name+" perseguir.","Jogue com "+pet.pet_name+" ou grave sua voz."]
 	var room_hint:String=Personality.text("sleep",pet.species) if pet.sleeping else hints[room]
-	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else room_hint,16 if pet.child_mode else 14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else room_hint,16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	warning_button=button(Rect2(26,680,428,34),"",go_to_care,Color("#6c3945"),CREAM,13,10)
 	warning_button.hide()
 	match room:
@@ -1144,7 +1146,7 @@ func draw_house() -> void:
 		var lift:=5 if room==i else 0
 		button(Rect2(x,805-lift,84,67+lift),"",func(): change_room(i),TEAL if room==i else PANEL,fore,14,13)
 		menu_icon(Rect2(x+22,808-lift,40,40),ROOM_GLYPHS[i],room!=i)
-		label(Rect2(x+2,846-lift,80,22),ROOM_NAMES[i],15 if pet.child_mode else 13,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x+2,846-lift,80,22),ROOM_NAMES[i],15,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 var portal_overlay: Control = null
 var portal_busy := false
@@ -1927,7 +1929,7 @@ func refresh_garden()->void:
 		garden_buttons[i].disabled=phase in ["sprout","growing"] or (phase=="empty" and pet.coins<int(Garden.CROPS[garden_crop].price))
 
 func open_echo()->void:
-	if pet.child_mode and not parent_unlocked:
+	if not parent_unlocked or consent_scope not in ["","echo"]:
 		open_parents_gate("echo")
 		return
 	pet.advance(now())
@@ -1940,6 +1942,7 @@ func open_echo()->void:
 		return
 	if is_instance_valid(voice_player): voice_player.stop()
 	if is_instance_valid(sound_player): sound_player.stop()
+	consent_scope="echo"
 	screen="echo"
 	echo_session.enter(pet.species,pet.growth_stage())
 	redraw()
@@ -2074,8 +2077,7 @@ func choose_arcade_page(which:int)->void:
 func draw_arcade_menu() -> void:
 	brand("SALÃO DE JOGOS")
 	icon_button(Rect2(25,29,112,34),"Troféus","trophy",open_medals,PANEL,CREAM,13,10)
-	if not (pet.child_mode and not parent_unlocked):
-		button(Rect2(355,31,99,30),"Eco da voz",open_echo,PANEL,CREAM,13,9)
+	button(Rect2(355,31,99,30),"Eco da voz",open_echo,PANEL,CREAM,13,9)
 	var mini=make_art(Rect2(28,149,80,85),pet.species,"pet_icon")
 	mini.stage=pet.growth_stage()
 	label(Rect2(114,148,335,39),"Jogos de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
@@ -2392,28 +2394,31 @@ func draw_settings() -> void:
 	button(Rect2(42,551,396,44),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,15)
 	panel(Rect2(26,615,428,123),PANEL,18)
 	menu_icon(Rect2(38,620,44,44),"heart")
-	label(Rect2(90,622,348,31),"Área dos pais",20,CREAM,BOLD)
-	label(Rect2(90,653,348,22),"Modo criança, cópia de segurança e rede",14,MUTED)
-	button(Rect2(42,684,396,44),"Abrir área dos pais  ›",func(): open_parents_gate("parents"),PANEL_DARK,TEAL,15)
+	label(Rect2(90,622,348,31),"Progresso e privacidade",20,CREAM,BOLD)
+	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
+	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.33")
+	footer("Encantics • Versão 0.34")
 
-func load_child_mode_preference()->void:
-	var cfg:=ConfigFile.new()
-	if cfg.load(preferences_path)==OK and cfg.has_section_key("parents","child_mode"):
-		pet.child_mode=bool(cfg.get_value("parents","child_mode",true))
-
-func save_child_mode_preference()->void:
+func load_legacy_growth_preference()->void:
+	# Read the former choice only to preserve the phase of old v7-v9 saves.
+	# No setting toggles or influences new gameplay.
 	var cfg:=ConfigFile.new()
 	cfg.load(preferences_path)
-	cfg.set_value("parents","child_mode",pet.child_mode)
-	cfg.save(preferences_path)
+	pet.legacy_fast_growth=bool(cfg.get_value("parents","child_mode",true))
+
+func open_progress()->void:
+	progress_notice=""
+	confirm_import=false
+	screen="progress"
+	redraw()
 
 func open_parents_gate(target:String)->void:
+	if target not in ["echo","network","share"]: return
+	consent_back=screen if screen!="parent_gate" else consent_back
 	parent_gate_target=target
-	if parent_unlocked:
-		enter_parents_target()
-		return
+	parent_unlocked=false
+	consent_scope=""
 	gate_a=rng.randi_range(6,9)
 	gate_b=rng.randi_range(5,9)
 	gate_options=[gate_a+gate_b,gate_a+gate_b+2,gate_a+gate_b-3]
@@ -2426,61 +2431,66 @@ func enter_parents_target()->void:
 	match parent_gate_target:
 		"echo": open_echo()
 		"network": open_network(network_return)
-		_:
-			screen="parents"
+		"share":
+			parent_unlocked=false
+			consent_scope=""
+			screen="photo"
 			redraw()
+			perform_share()
 
 func answer_gate(value:int)->void:
+	if screen!="parent_gate" or not app_active: return
 	if value==gate_a+gate_b:
 		parent_unlocked=true
+		consent_scope=parent_gate_target
 		enter_parents_target()
 	else:
-		gate_notice="Não foi dessa vez. Tente outra continha."
 		open_parents_gate(parent_gate_target)
 		gate_notice="Não foi dessa vez. Tente outra continha."
 		redraw()
 
 func draw_parent_gate()->void:
-	brand("ÁREA DOS PAIS")
+	brand("AUTORIZAÇÃO PONTUAL")
 	panel(Rect2(26,200,428,300),PANEL,18)
-	label(Rect2(42,232,396,34),"Para um adulto responder:",19,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(42,232,396,34),"Para um responsável responder:",19,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(42,282,396,60),"Quanto é %d + %d?" % [gate_a,gate_b],40,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(gate_options.size()):
 		var value:int=gate_options[i]
 		button(Rect2(52+i*132,382,116,72),str(value),func(): answer_gate(value),TEAL,BG,28)
 	if not gate_notice.is_empty():
 		label(Rect2(42,522,396,28),gate_notice,16,Color("#f3aaa0"),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(42,580,396,56),"Aqui ficam o modo criança, a cópia de\nsegurança, o microfone e a rede.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(27,750,426,65),"Voltar",func(): screen="house" if pet.born else "select"; redraw(),GOLD,BG,20)
+	var explanation:String={"echo":"O Eco usa o microfone apenas nesta brincadeira.\nA voz não sai do aparelho.","network":"A Rede Encantada é opcional.\nVocê pode continuar jogando offline.","share":"O compartilhamento abre outro aplicativo.\nEnvie a legenda apenas se quiser."}.get(parent_gate_target,"")
+	label(Rect2(42,580,396,62),explanation,16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(27,750,426,65),"Voltar",func(): screen=consent_back; redraw(),GOLD,BG,20)
 
-func toggle_child_mode()->void:
-	pet.child_mode=not pet.child_mode
-	save_child_mode_preference()
-	if pet.born or not pet.collection.is_empty():
-		pet.advance(now())
-		pet.save()
-	parents_notice="Modo criança ligado: sem morte, ritmo gentil." if pet.child_mode else "Modo clássico ligado: regras originais de cuidado."
+func restore_progress()->void:
+	if not confirm_import:
+		confirm_import=true
+		progress_notice="Restaurar substitui o progresso atual. Confirme abaixo."
+		redraw()
+		return
+	confirm_import=false
+	progress_notice="Cópia importada. Bem-vindo de volta!" if pet.import_backup("user://encantics_copia.json",now()) else "Nenhuma cópia válida encontrada."
 	redraw()
 
-func draw_parents()->void:
-	brand("ÁREA DOS PAIS")
-	panel(Rect2(26,178,428,150),PANEL,18)
-	label(Rect2(42,190,250,30),"Modo criança",21,CREAM,BOLD)
-	button(Rect2(303,190,135,52),"Ligado" if pet.child_mode else "Desligado",toggle_child_mode,TEAL if pet.child_mode else PANEL_DARK,BG if pet.child_mode else CREAM,16)
-	label(Rect2(42,252,396,62),"Ligado: o Draco nunca morre nem parte, um guardião\ncuida dele na ausência e o crescimento é mais rápido.\nDesligado: modo clássico, com doença e partida.",14,MUTED)
-	panel(Rect2(26,344,428,196),PANEL,18)
-	label(Rect2(42,356,396,30),"Cópia de segurança",20,CREAM,BOLD)
-	label(Rect2(42,390,396,24),"Guarde ou restaure o progresso deste aparelho.",14,MUTED)
-	button(Rect2(42,422,192,52),"Exportar cópia",func(): parents_notice="Cópia exportada para o aparelho." if pet.export_backup("user://encantics_copia.json") else "Não foi possível exportar."; redraw(),TEAL,BG,15)
-	button(Rect2(246,422,192,52),"Importar cópia",func(): parents_notice="Cópia importada. Bem-vindo de volta!" if pet.import_backup("user://encantics_copia.json",now()) else "Nenhuma cópia válida encontrada."; redraw(),PANEL_DARK,TEAL,15)
-	if not parents_notice.is_empty():
-		label(Rect2(42,486,396,40),parents_notice,15,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+func draw_progress()->void:
+	brand("PROGRESSO E PRIVACIDADE")
+	panel(Rect2(26,178,428,140),PANEL,18)
+	label(Rect2(42,190,396,34),"Seu Draco está seguro",21,CREAM,BOLD)
+	world_wrap(Rect2(42,234,396,68),"Todos jogam com as mesmas regras. O guardião cuida do Draco nas pausas, ele sempre pode se recuperar e você não perde seu amigo por ficar longe.",16,MUTED)
+	panel(Rect2(26,334,428,206),PANEL,18)
+	label(Rect2(42,346,396,30),"Cópia de segurança",20,CREAM,BOLD)
+	label(Rect2(42,380,396,24),"Guarde ou restaure o progresso deste aparelho.",14,MUTED)
+	button(Rect2(42,413,192,52),"Exportar cópia",func(): progress_notice="Cópia guardada neste aparelho." if pet.export_backup("user://encantics_copia.json") else "Não foi possível exportar."; confirm_import=false; redraw(),TEAL,BG,15)
+	button(Rect2(246,413,192,52),"Confirmar restauração" if confirm_import else "Importar cópia",restore_progress,PANEL_DARK,TEAL,13)
+	if not progress_notice.is_empty():
+		world_wrap(Rect2(42,476,396,54),progress_notice,14,GOLD,BOLD)
 	panel(Rect2(26,556,428,123),PANEL,18)
 	label(Rect2(42,563,396,31),"Rede Encantada",20,CREAM,BOLD)
-	label(Rect2(42,594,396,22),"Conexão opcional, só com um adulto",14,MUTED)
-	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("parents"),PANEL_DARK,TEAL,15)
-	button(Rect2(27,700,426,60),"Voltar para casa",func(): screen="house" if pet.born else "settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.33")
+	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
+	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
+	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
+	footer("Encantics • Versão 0.34")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -2528,11 +2538,12 @@ func on_world_balance(phase:String)->void:
 	voice_next=elapsed+5
 
 func open_network(back: String="settings") -> void:
-	if pet.child_mode and not parent_unlocked:
+	if not parent_unlocked or consent_scope not in ["","network"]:
 		network_return=back
 		open_parents_gate("network")
 		return
 	network_return=back
+	consent_scope="network"
 	screen="network"
 	# A prior successful check is not a guarantee of current connectivity.
 	network.state="idle" if Network.valid_base(network.base_url) else "unconfigured"
@@ -2804,7 +2815,7 @@ func preview_cloud_archive() -> void:
 	# Build a transient copy in memory. No file creation, network or credentials.
 	var egg:Variant=null
 	if incubation_species>=0:
-		egg={"species":incubation_species,"elapsed":incubation_elapsed,"legacy":not pet.pending_legacy.is_empty()}
+		egg={"species":incubation_species,"elapsed":incubation_elapsed,"legacy":not pet.pending_legacy.is_empty(),"duration":INCUBATION_SECONDS}
 	var raw:=CloudArchive.pack(pet,egg)
 	cloud_summary=CloudArchive.summary(CloudArchive.parse_archive(raw))
 	cloud_notice="Cópia local validada em memória." if not cloud_summary.is_empty() else "Nenhum progresso compatível para simular."
@@ -2837,7 +2848,7 @@ func home() -> void:
 	redraw()
 
 func growth_hint() -> String:
-	if pet.child_mode and pet.growth_stage()>=Pet.GROWTH_STAGES.size()-1: return "Adulto e feliz  ›"
+	if pet.ready_to_depart(): return "Jornada completa  ›"
 	if pet.growth_stage()>=Pet.GROWTH_STAGES.size()-1: return "Jornada: "+pet.format_age(pet.growth_remaining(),true)+"  ›"
 	return "Próxima fase: "+pet.format_age(pet.growth_remaining(),true)+"  ›"
 
@@ -2865,9 +2876,12 @@ func draw_growth() -> void:
 		panel(Rect2(130,y+78,294,7),Color("#34535b"),4)
 		var amount:float=1.0 if i<current else pet.growth_progress() if highlight else 0.0
 		if amount>0: panel(Rect2(130,y+78,maxf(1,294*amount),7),col,4)
-	label(Rect2(25,752,430,28),"Seu Draco fica com você, crescendo um pouquinho a cada dia." if pet.child_mode else "Às 200h, parte e deixa um ovo de outro elemento.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if pet.ready_to_depart():
+		button(Rect2(28,750,424,35),"Celebrar a jornada (opcional)  ›",ask_departure,GOLD,BG,14,9)
+	else:
+		label(Rect2(25,752,430,28),"Às 200h você pode celebrar uma nova jornada.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,792,424,57),"Voltar para casa",home,TEAL,BG,19)
-	footer("Um guardião cuida dele enquanto você está fora." if pet.child_mode else "O tempo pausa fora do jogo. XP não acelera a idade.")
+	footer("O tempo de crescimento pausa fora do jogo.")
 
 func open_collection() -> void:
 	var old_memories:int=pet.legacy.size()
@@ -2955,7 +2969,7 @@ func draw_memorial() -> void:
 			if lost: icon.modulate=Color("#b8bac7")
 			label(Rect2(135,y+7,301,29),str(d.name),22,CREAM,BOLD)
 			label(Rect2(135,y+40,301,24),Pet.SPECIES[int(d.species)].element+" • Geração "+str(d.generation),15,GOLD,BOLD)
-			label(Rect2(135,y+66,301,20),("Perda por negligência • " if lost else "Jornada completa • ")+pet.format_age(float(d.growth_seconds)),13,Color("#e7a0a0") if lost else MUTED)
+			label(Rect2(135,y+66,301,20),("Uma lembrança • " if lost else "Jornada completa • ")+pet.format_age(float(d.growth_seconds)),13,Color("#e7a0a0") if lost else MUTED)
 	if pet.legacy.size()>5:
 		var prev:=button(Rect2(28,759,114,41),"Anterior",func(): memorial_move(-1),PANEL,CREAM,13,10)
 		prev.disabled=memorial_page==0
@@ -3171,9 +3185,9 @@ func copy_caption() -> void:
 	if is_instance_valid(status_label): status_label.text=photo_notice
 
 func share_whatsapp() -> void:
-	if pet.child_mode and not parent_unlocked:
-		open_parents_gate("parents")
-		return
+	open_parents_gate("share")
+
+func perform_share()->void:
 	var url:="https://wa.me/?text="+photo_caption().uri_encode()
 	var err:=OS.shell_open(url)
 	photo_notice="Escolha o contato no WhatsApp." if err==OK else "Não foi possível abrir. Use Copiar legenda."

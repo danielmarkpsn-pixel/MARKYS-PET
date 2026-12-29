@@ -37,7 +37,7 @@ func run()->void:
 				var paid:int=p.coins
 				check(p.finish_trail().is_empty() and p.coins==paid,"cannot repeat completed reward")
 	var pet=Pet.new()
-	pet.child_mode=false
+
 	pet.start(0,"Flamy",1000)
 	check(not pet.trail_unlocked(1) and not pet.start_trail(1),"next region initially locked")
 	check(pet.start_trail(0,0),"first expedition free")
@@ -77,7 +77,7 @@ func run()->void:
 	for step in T.route(replay.trails.active).path: repeat_result=replay.trail_move(step)
 	check(repeat_result.status=="won" and not repeat_result.first and replay.coins-initial<=14 and replay.trails.clears[0]==2,"repeat cannot collect first-discovery bonus again")
 	var restored=Pet.new()
-	restored.child_mode=false
+
 	restored.save_path=pet.save_path
 	check(restored.load_save(1000) and restored.trails==before and restored.trail_ours(),"restore exact position, steps, ability and owner without new charge")
 	check(Cloud.valid_archive({"format":1,"pet":restored.export_snapshot(),"egg":null}),"strict cloud schema accepts optional trail state")
@@ -108,7 +108,7 @@ func run()->void:
 	f.store_string(JSON.stringify(old)); f.close()
 	var migrated=Pet.new()
 	migrated.save_path=pet.save_path
-	migrated.child_mode=false
+
 	check(migrated.load_save(1000) and migrated.trails==T.empty_progress(),"version 9 without optional keys migrates with empty trail map")
 	# UI flow: real scene, board/hint/taps, result, resume, and arcade pause.
 	var ui=Scene.instantiate()
