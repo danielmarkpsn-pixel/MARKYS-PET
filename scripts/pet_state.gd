@@ -7,6 +7,7 @@ const Games=preload("res://scripts/game_catalog.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
 const Guide=preload("res://scripts/care_guide.gd")
 const Personality=preload("res://scripts/draco_personality.gd")
+const Habits=preload("res://scripts/draco_habits.gd")
 const WorldFeed=preload("res://scripts/world_feed.gd")
 const SAVE_PATH := "user://encantics_prototype_09.json"
 # Elapsed foreground play/care time per creature, never XP or calendar time.
@@ -93,6 +94,7 @@ var daily_claimed: Array[String] = []
 var lifetime_care := 0
 var lifetime_meals := 0
 var inventory:Dictionary={}
+var habits:Dictionary={} # positive experiences belonging to this individual only
 var bond:=0.0
 var best_bond:=0.0
 var condition:="healthy"
@@ -211,6 +213,14 @@ func add_bond(amount:float) -> void:
 	bond=clampf(bond+amount,0,100)
 	best_bond=maxf(best_bond,bond)
 
+func learned_preference(group:String)->String:
+	return Habits.preference(habits,group)
+
+func learn_experience(group:String,key:String)->bool:
+	if not born or sleeping or needs[4]<=0: return false
+	if group in ["contact","room"] and not Personality.can_idle(needs,sleeping,diagnosis()): return false
+	return Habits.observe(habits,group,key)
+
 func quantity(key:String) -> int:
 	return maxi(0,int(inventory.get(key,0)))
 
@@ -257,6 +267,7 @@ func use_item(key:String) -> Dictionary:
 	if changes.get(3,0)>0: note_daily("joy")
 	add_bond(minf(1,gains/45)*.45+(.15 if taste==1 else 0))
 	condition=diagnosis()
+	if d.group=="food" and taste>=0: learn_experience("food",key)
 	return {"taste":taste,"targeted":targeted,"name":d.name,"group":d.group,"remaining":quantity(key)}
 
 func equip_decor(key:String) -> bool:
@@ -375,6 +386,7 @@ func start(index: int, given_name: String, now: float) -> void:
 	lifetime_meals=0
 	inventory=Catalog.STARTER.duplicate()
 	bond=0.0
+	habits={}
 	best_bond=0.0
 	condition="healthy"
 	decor_owned=["classic"]
@@ -389,7 +401,7 @@ func start(index: int, given_name: String, now: float) -> void:
 	sync_current()
 
 func snapshot() -> Dictionary:
-	return {"species":species,"name":pet_name,"xp":xp,"growth_seconds":growth_seconds,"critical_hours":critical_hours,"needs":needs.duplicate(),"sleeping":sleeping,"last_seen":last_seen,"worn":worn,"generation":generation,"bond":bond,"condition":condition,"room_decor":room_decor}
+	return {"species":species,"name":pet_name,"xp":xp,"growth_seconds":growth_seconds,"critical_hours":critical_hours,"needs":needs.duplicate(),"sleeping":sleeping,"last_seen":last_seen,"worn":worn,"generation":generation,"bond":bond,"condition":condition,"room_decor":room_decor,"habits":habits.duplicate(true)}
 
 func sync_current() -> void:
 	if born:
@@ -426,6 +438,7 @@ func initialize_individual(index:int,given_name:String,at:float,slot:int,gen:int
 	growth_seconds=0.0
 	critical_hours=0.0
 	bond=0.0
+	habits={}
 	condition="healthy"
 	room_decor="classic"
 	needs=[80.0,85.0,85.0,75.0,100.0,40.0]
@@ -462,6 +475,7 @@ func activate_slot(slot:int) -> bool:
 	worn=str(d.get("worn","none"))
 	if not worn in wardrobe: worn="none"
 	bond=clampf(float(d.get("bond",0)),0,100)
+	habits=Habits.sanitize(d.get("habits",{}))
 	condition=str(d.get("condition","healthy"))
 	room_decor=str(d.get("room_decor","classic"))
 	if not room_decor in decor_owned: room_decor="classic"
@@ -649,13 +663,14 @@ func recover_legacy_loss(at:float)->bool:
 	growth_seconds=clampf(float(rescued.get("growth_seconds",0)),0,MAX_RECORDED_AGE)
 	xp=maxi(0,int(rescued.get("xp",0)))
 	bond=clampf(float(rescued.get("bond",0)),0,100)
+	habits=Habits.sanitize(rescued.get("habits",{}))
 	worn=str(rescued.get("worn","none"))
 	if not worn in wardrobe: worn="none"
 	needs=[60.0,60.0,60.0,60.0,80.0,40.0]
 	sync_current()
 	return true
 
-func care(stat: int, amount: float, cost: int, reward_xp: int = 12) -> bool:
+func care(stat: int, amount: float, cost: int, reward_xp: int = 12, food_key:String="valley_fruit") -> bool:
 	if not born or needs[4]<=0 or stat < 0 or stat >= needs.size() or coins < cost or needs[stat] >= 99.5 or amount <= 0.0 or cost < 0:
 		return false
 	if stat==0 and not food_refusal().is_empty(): return false
@@ -670,6 +685,8 @@ func care(stat: int, amount: float, cost: int, reward_xp: int = 12) -> bool:
 	if stat==0:
 		lifetime_meals+=1
 		note_daily("food")
+		var food:=Catalog.item(food_key)
+		if not food.is_empty() and Catalog.taste(food,species)>=0: learn_experience("food",food_key)
 	if stat==3: note_daily("joy")
 	return true
 
@@ -743,7 +760,9 @@ func reward_game(hits: int, game: String="stars",active_seconds:float=0.0) -> vo
 	element_records[str(species)]=sheet
 	games_played+=1
 	add_bond(float(points)*.025)
-	if points>0: note_daily("joy")
+	if points>0:
+		note_daily("joy")
+		if active_seconds>=8.0 and is_finite(active_seconds): learn_experience("game",game)
 	if points>=10 and game==daily_game(): note_daily("challenge")
 	coins += points * 2
 	xp += points * 3
@@ -782,7 +801,7 @@ func claim_world_reward(event:Dictionary) -> bool:
 func export_snapshot() -> Dictionary:
 	# A standalone copy; no account token, audio, or path is part of this format.
 	sync_current()
-	return {"version":SAVE_VERSION,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"dash_records":dash_records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed,"trails":trails}.duplicate(true)
+	return {"version":SAVE_VERSION,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"dash_records":dash_records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"habits":habits,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed,"trails":trails}.duplicate(true)
 
 static func save_payload_valid(raw:String)->bool:
 	var parser:=JSON.new()
@@ -847,6 +866,7 @@ func _load_from(path:String, now: float) -> bool:
 	growth_seconds=migrated_age(float(data.get("growth_seconds",0.0)),fast)
 	critical_hours=maxf(0,float(data.get("critical_hours",0)))
 	bond=clampf(float(data.get("bond",0)),0,100)
+	habits=Habits.sanitize(data.get("habits",{}))
 	condition=str(data.get("condition","healthy"))
 	room_decor=str(data.get("room_decor","classic"))
 	needs = []
@@ -902,7 +922,7 @@ func _load_from(path:String, now: float) -> bool:
 			var n:Array=[]
 			for v in d.needs:
 				n.append(clampf(float(v),0,100) if v is float or v is int else 80.0)
-			collection[str(key)]={"species":clampi(int(d.get("species",0)),0,SPECIES.size()-1),"name":str(d.get("name",SPECIES[clampi(int(d.get("species",0)),0,SPECIES.size()-1)].name)).substr(0,18),"generation":maxi(1,int(d.get("generation",1))),"xp":maxi(0,int(d.get("xp",0))),"growth_seconds":migrated_age(float(d.get("growth_seconds",0.0)),fast),"critical_hours":maxf(0,float(d.get("critical_hours",0.0))),"needs":n,"sleeping":bool(d.get("sleeping",false)),"last_seen":minf(now,maxf(0,float(d.get("last_seen",now)))),"worn":str(d.get("worn","none")),"bond":clampf(float(d.get("bond",0)),0,100),"condition":str(d.get("condition","healthy")),"room_decor":str(d.get("room_decor","classic"))}
+			collection[str(key)]={"species":clampi(int(d.get("species",0)),0,SPECIES.size()-1),"name":str(d.get("name",SPECIES[clampi(int(d.get("species",0)),0,SPECIES.size()-1)].name)).substr(0,18),"generation":maxi(1,int(d.get("generation",1))),"xp":maxi(0,int(d.get("xp",0))),"growth_seconds":migrated_age(float(d.get("growth_seconds",0.0)),fast),"critical_hours":maxf(0,float(d.get("critical_hours",0.0))),"needs":n,"sleeping":bool(d.get("sleeping",false)),"last_seen":minf(now,maxf(0,float(d.get("last_seen",now)))),"worn":str(d.get("worn","none")),"bond":clampf(float(d.get("bond",0)),0,100),"condition":str(d.get("condition","healthy")),"room_decor":str(d.get("room_decor","classic")),"habits":Habits.sanitize(d.get("habits",{}))}
 	discovered=[]
 	var discovery=data.get("discovered",[])
 	if discovery is Array:
@@ -914,7 +934,7 @@ func _load_from(path:String, now: float) -> bool:
 	if memories is Array:
 		for m in memories:
 			if not m is Dictionary: continue
-			legacy.append({"outcome":str(m.get("outcome","journey")),"species":clampi(int(m.get("species",0)),0,SPECIES.size()-1),"name":str(m.get("name","Draco")).substr(0,18),"growth_seconds":migrated_age(float(m.get("growth_seconds",0)),fast),"xp":maxi(0,int(m.get("xp",0))),"generation":maxi(1,int(m.get("generation",1))),"worn":str(m.get("worn","none")),"bond":clampf(float(m.get("bond",0)),0,100)})
+			legacy.append({"outcome":str(m.get("outcome","journey")),"species":clampi(int(m.get("species",0)),0,SPECIES.size()-1),"name":str(m.get("name","Draco")).substr(0,18),"growth_seconds":migrated_age(float(m.get("growth_seconds",0)),fast),"xp":maxi(0,int(m.get("xp",0))),"generation":maxi(1,int(m.get("generation",1))),"worn":str(m.get("worn","none")),"bond":clampf(float(m.get("bond",0)),0,100),"habits":Habits.sanitize(m.get("habits",{}))})
 	pending_legacy={}
 	var pending=data.get("pending_legacy",{})
 	if pending is Dictionary and not pending.is_empty():
@@ -927,7 +947,7 @@ func _load_from(path:String, now: float) -> bool:
 	pending_loss={}
 	var loss=data.get("pending_loss",{})
 	if loss is Dictionary and not loss.is_empty():
-		pending_loss={"name":str(loss.get("name",pet_name)).substr(0,18),"species":clampi(int(loss.get("species",species)),0,5),"growth_seconds":migrated_age(float(loss.get("growth_seconds",0)),fast),"generation":maxi(1,int(loss.get("generation",1))),"outcome":"neglect"}
+		pending_loss={"name":str(loss.get("name",pet_name)).substr(0,18),"species":clampi(int(loss.get("species",species)),0,5),"growth_seconds":migrated_age(float(loss.get("growth_seconds",0)),fast),"generation":maxi(1,int(loss.get("generation",1))),"outcome":"neglect","habits":Habits.sanitize(loss.get("habits",{}))}
 	wardrobe=["none"]
 	var w=data.get("wardrobe",[])
 	if w is Array:
@@ -1133,6 +1153,7 @@ func reward_dash(crystal_count:int,distance_m:int)->Dictionary:
 	games_played+=1
 	if crystals>0:
 		note_daily("joy")
+		if meters>=30: learn_experience("game","dash")
 		add_bond(minf(1.4,float(crystals)*.025))
 		needs[3]=minf(100,float(needs[3])+minf(38,float(crystals)*.65)*play_drive())
 	if points>=10 and daily_game()=="dash": note_daily("challenge")

@@ -23,6 +23,7 @@ const Pet = preload("res://scripts/pet_state.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
 const Guide=preload("res://scripts/care_guide.gd")
 const Personality=preload("res://scripts/draco_personality.gd")
+const Habits=preload("res://scripts/draco_habits.gd")
 const SupplyIcon=preload("res://scripts/supply_icon.gd")
 const Art = preload("res://scripts/art.gd")
 const EnchantedTheme = preload("res://scripts/enchanted_theme.gd")
@@ -136,6 +137,10 @@ var mood_label: Label
 var mood_current := ""
 var mood_elapsed := 0.0
 var attention_elapsed := 0.0
+var habit_room_key:=""
+var habit_room_time:=0.0
+var habit_room_recorded:=false
+var habit_contact_ready:Dictionary={} # bounded by the six resident slots
 var voice_next := 0.0
 var expression_voice_at:=-10.0
 var expression_voice_kind:=""
@@ -326,6 +331,9 @@ func _notification(what: int) -> void:
 		echo_session.suspend()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		app_active=false
+		habit_room_key=""
+		habit_room_time=0
+		habit_room_recorded=false
 		parent_unlocked=false
 		consent_scope=""
 		if is_instance_valid(network): network.cancel()
@@ -386,6 +394,7 @@ func _process(delta: float) -> void:
 		portal_overlay.queue_redraw()
 	if app_active and show_loss(): return
 	tick_growth(delta)
+	tick_habit_room(delta)
 	update_motion(delta)
 	if app_active and screen=="coop" and coop_due>=0 and Time.get_ticks_msec()>=coop_due:
 		coop_finish_partner()
@@ -450,6 +459,32 @@ func _process(delta: float) -> void:
 		if is_instance_valid(game_timer_label):
 			game_timer_label.text = "%02d s" % ceili(game_left) if duration>0 else "Livre"
 			game_timer_label.add_theme_color_override("font_color",Color("#f3aaa0") if duration>0 and game_left<6 else GOLD)
+
+func tick_habit_room(delta:float)->void:
+	# A room must be visited awake, unhurried and well for 35s. Counting just
+	# once per visit prevents continuous idle, redraws or offline time learning.
+	var eligible:bool=app_active and pet.born and screen=="house" and not portal_busy and Personality.can_idle(pet.needs,pet.sleeping,pet.diagnosis())
+	if not eligible:
+		habit_room_key=""
+		habit_room_time=0
+		habit_room_recorded=false
+		return
+	var key:="%d:%d:%d:%d"%[pet.slot_id,pet.species,pet.generation,room]
+	if key!=habit_room_key:
+		habit_room_key=key
+		habit_room_time=0
+		habit_room_recorded=false
+	if habit_room_recorded or not is_finite(delta) or delta<=0: return
+	habit_room_time+=minf(delta,1.0)
+	if habit_room_time>=35.0:
+		habit_room_recorded=pet.learn_experience("room",str(room))
+		if habit_room_recorded: refresh_stats()
+
+func learn_contact(kind:String)->bool:
+	if not app_active or elapsed<float(habit_contact_ready.get(pet.slot_id,-1)): return false
+	if not pet.learn_experience("contact",kind): return false
+	habit_contact_ready[pet.slot_id]=elapsed+12.0
+	return true
 
 func tick_growth(delta:float) -> void:
 	# Only foreground time spent with the active Draco or in a minigame.
@@ -803,6 +838,7 @@ func redraw() -> void:
 		"collection": draw_collection()
 		"wardrobe": draw_wardrobe()
 		"daily": draw_daily()
+		"habits": draw_habits()
 		"journey": draw_journey()
 		"trails": draw_trails()
 		"trail": draw_trail()
@@ -1439,7 +1475,8 @@ func use_selected_stock() -> void:
 		return
 	pet.save()
 	var msg:="Usou "+str(used.name)+"!"
-	if used.taste==1: msg=Personality.text("favorite",pet.species)
+	if d.group=="food" and pet.learned_preference("food")==key: msg=pet.pet_name+" adorou o sabor que já conhece!"
+	elif used.taste==1: msg=Personality.text("favorite",pet.species)
 	elif used.taste==-1: msg=Personality.text("disliked",pet.species)
 	elif used.targeted: msg=Personality.text("health",pet.species)
 	if used.remaining==0 and is_instance_valid(art.world):
@@ -1581,6 +1618,8 @@ func on_world_spontaneous(kind:String)->void:
 	var profile:Dictionary=Personality.profile(pet.species)
 	var signature:bool=kind==str(profile.motion)
 	var text:String=str(profile.idle) if signature else Personality.text(kind,pet.species)
+	if kind=="sniff" and is_instance_valid(art) and is_instance_valid(art.world) and art.world.prop_kind in ["fruit","banquet","stock_food"] and pet.learned_preference("food")==art.world.meal_food:
+		text=pet.pet_name+" reconheceu seu sabor preferido!"
 	if text.is_empty(): return
 	# Small spontaneous behaviors never change care or rewards. Expressions
 	# own their sound timing, avoiding a second voice over the same action.
@@ -1596,8 +1635,8 @@ func on_world_interaction(kind: String) -> void:
 		"stock_food","stock_treatment","stock_wash": use_selected_stock()
 		"fruit":
 			food_menu_index=art.world.menu_index
-			basic_care(0)
-		"banquet": care(0,55,12,Personality.text("favorite",pet.species))
+			basic_care(0,art.world.meal_food)
+		"banquet": care(0,55,12,Personality.text("favorite",pet.species),art.world.meal_food)
 		"bath": basic_care(1)
 		"potion": basic_care(4)
 		"magic": basic_care(5)
@@ -1616,6 +1655,7 @@ func on_world_interaction(kind: String) -> void:
 		"ball_hit":
 			if not pet.can_play(): return
 			pet.care(3,5,0,3)
+			learn_contact("ball")
 			pet.needs[2]=maxf(0,float(pet.needs[2])-1.4)
 			pet.needs[0]=maxf(0,float(pet.needs[0])-.6)
 			pet.needs[1]=maxf(0,float(pet.needs[1])-(2.2 if room==3 else .8))
@@ -1672,6 +1712,7 @@ func refresh_stats() -> void:
 		art.magic_power=pet.needs[5]
 		if is_instance_valid(art.world):
 			art.world.age_scale=art.growth_scale()
+			art.world.learned_habits=Habits.tendencies(pet.habits)
 			art.world.configure_life(pet.growth_stage(),pet.bond,Personality.can_idle(pet.needs,pet.sleeping,pet.diagnosis()))
 			art.sync_movement_metrics()
 			art.world.energy=pet.needs[2]
@@ -1727,14 +1768,14 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 		var voice_kind: String = {"food":"happy","cuddle":"purr" if pet.bond>=50 else "cuddle","play":"laugh","bath":"bath","health":"relief","magic":"magic","tickle":"laugh"}.get(effect,"happy")
 		express("laugh" if effect in ["play","tickle"] else "cuddle" if effect=="cuddle" else "happy",2.0,"" if performed else voice_kind)
 
-func basic_care(stat:int) -> void:
+func basic_care(stat:int,food_key:String="valley_fruit") -> void:
 	match stat:
-		0: care(0,22 if pet.food_cost()>0 else 16,pet.food_cost(),Personality.text("eat",pet.species) if pet.food_cost()>0 else "Ração básica gratuita.")
+		0: care(0,22 if pet.food_cost()>0 else 16,pet.food_cost(),Personality.text("eat",pet.species) if pet.food_cost()>0 else "Ração básica gratuita.",food_key)
 		1: care(1,32,0,Personality.text("bath",pet.species))
 		4: care(4,25 if pet.potion_cost()>0 else 18,pet.potion_cost(),Personality.text("health",pet.species) if pet.potion_cost()>0 else "Poção de emergência gratuita.")
 		5: care(5,24,0,Personality.text("magic",pet.species))
 
-func care(stat: int, amount: float, cost: int, message: String) -> void:
+func care(stat: int, amount: float, cost: int, message: String,food_key:String="valley_fruit") -> void:
 	pet.advance(now())
 	if show_loss(): return
 	if pet.sleeping and stat!=2:
@@ -1746,7 +1787,10 @@ func care(stat: int, amount: float, cost: int, message: String) -> void:
 	if pet.coins<cost:
 		feedback("Jogue para conseguir mais moedas.",false)
 		return
-	if pet.care(stat,amount,cost):
+	if pet.care(stat,amount,cost,12,food_key):
+		if stat==0 and pet.learned_preference("food")==food_key:
+			message=pet.pet_name+" adorou o sabor que já conhece!"
+		if stat==5: learn_contact("magic")
 		if stat==3 or stat==5: pet.needs[2]=maxf(0.0,pet.needs[2]-4)
 		pet.save()
 		refresh_stats()
@@ -1813,6 +1857,7 @@ func tickle() -> void:
 	if elapsed<tickle_ready: return
 	tickle_ready=elapsed+2.8
 	pet.care(3,4,0,2)
+	learn_contact("tickle")
 	pet.needs[2]=maxf(0,float(pet.needs[2])-.4)
 	pet.save()
 	feedback(Personality.text("tickle",pet.species),true,"tickle")
@@ -1824,7 +1869,9 @@ func cuddle() -> void:
 	attention_elapsed=0
 	if elapsed<cuddle_ready: return
 	cuddle_ready=elapsed+4
-	if pet.care(3,3,0,1): pet.save()
+	var cared:bool=pet.care(3,3,0,1)
+	var remembered:=learn_contact("cuddle")
+	if cared or remembered: pet.save()
 	refresh_stats()
 	var phrase:String=Personality.text("bond",pet.species) if pet.bond>=80 else Personality.text("shy",pet.species) if pet.bond<20 and pet.species in [2,5] else Guide.FAVORITE_GREETING[pet.species]
 	feedback(phrase,true,"cuddle")
@@ -2111,7 +2158,7 @@ func draw_arcade_menu() -> void:
 		content.add_child(glyph_icon)
 		label(Rect2(111,y+4,236,28),info[0],19,CREAM,BOLD)
 		label(Rect2(111,y+32,235,23),info[1],13,MUTED,BOLD)
-		label(Rect2(111,y+55,239,21),"★ Favorito de "+Pet.SPECIES[pet.species].element if pet.favorite_game(key) else "Recorde do elemento: %d" % best,12,col,BOLD)
+		label(Rect2(111,y+55,239,21),"♥ Preferido de "+pet.pet_name if pet.learned_preference("game")==key else "★ Favorito de "+Pet.SPECIES[pet.species].element if pet.favorite_game(key) else "Recorde do elemento: %d" % best,12,col,BOLD)
 		panel(Rect2(353,y+17,89,51),PANEL_DARK,12,Games.medal_color(best).darkened(.45))
 		label(Rect2(354,y+19,87,22),"%d / 20" % best,15,Games.medal_color(best),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		label(Rect2(354,y+42,87,19),Games.medal_name(best) if best>=5 else "JOGAR",10,Games.medal_color(best) if best>=5 else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -2356,7 +2403,7 @@ func draw_result() -> void:
 	art=make_art(Rect2(20,244,440,338),pet.species,"pet",4)
 	art.stage=pet.growth_stage()
 	art.cosmetic_style=pet.worn
-	art.mood="laugh" if earned>=2 and pet.needs[4]>=60 else pet.current_mood()
+	art.mood="laugh" if pet.current_mood()=="happy" and (earned>=2 or (game_hits>0 and pet.learned_preference("game")==game_kind)) else pet.current_mood()
 	art.hygiene=pet.needs[1]
 	art.health=pet.needs[4]
 	art.hunger=pet.needs[0]
@@ -2407,7 +2454,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.35")
+	footer("Encantics • Versão 0.36")
 
 func load_legacy_growth_preference()->void:
 	# Read the former choice only to preserve the phase of old v7-v9 saves.
@@ -2499,7 +2546,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.35")
+	footer("Encantics • Versão 0.36")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -2978,7 +3025,10 @@ func draw_memorial() -> void:
 			if lost: icon.modulate=Color("#b8bac7")
 			label(Rect2(135,y+7,301,29),str(d.name),22,CREAM,BOLD)
 			label(Rect2(135,y+40,301,24),Pet.SPECIES[int(d.species)].element+" • Geração "+str(d.generation),15,GOLD,BOLD)
-			label(Rect2(135,y+66,301,20),("Uma lembrança • " if lost else "Jornada completa • ")+pet.format_age(float(d.growth_seconds)),13,Color("#e7a0a0") if lost else MUTED)
+			var favorite:=Habits.preference(d.get("habits",{}),"game")
+			var memory_line:String=("Uma lembrança • " if lost else "Jornada • ")+pet.format_age(float(d.growth_seconds))
+			if not favorite.is_empty(): memory_line+=" • "+str(GAME_INFO[favorite][0])
+			label(Rect2(135,y+66,301,20),memory_line,12,Color("#e7a0a0") if lost else MUTED)
 	if pet.legacy.size()>5:
 		var prev:=button(Rect2(28,759,114,41),"Anterior",func(): memorial_move(-1),PANEL,CREAM,13,10)
 		prev.disabled=memorial_page==0
@@ -3165,10 +3215,45 @@ func draw_daily() -> void:
 		label(Rect2(42,y+99,230,30),"%d / %d concluído" % [progress,goal],14,TEAL,BOLD)
 		var b:=button(Rect2(285,y+76,152,58),"Recebido" if claimed else "Resgatar +%d" % task.coins,func(): claim_task(key),GOLD,BG,15,13)
 		b.disabled=claimed or progress<goal
-	label(Rect2(25,727,430,34),daily_notice if daily_notice!="" else "Sem pressão: novas missões amanhã.",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,727,154,36),"Meu Draco  ›",open_habits,PANEL,GOLD,15,10)
+	label(Rect2(187,727,265,34),daily_notice if daily_notice!="" else "Sem pressão: jogue quando quiser.",12,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,773,205,59),"Jogo do dia",func(): start_game(pet.daily_game()),GOLD,BG,18)
 	button(Rect2(241,773,211,59),"Voltar",home,TEAL,BG,18)
 	footer("Moedas resgatadas não expiram.")
+
+func open_habits()->void:
+	if not pet.born: return
+	screen="habits"
+	redraw()
+
+func draw_habits()->void:
+	brand("CADERNO DE CONVIVÊNCIA")
+	var portrait=make_art(Rect2(32,153,132,130),pet.species,"care_portrait")
+	portrait.stage=pet.growth_stage()
+	portrait.trust=pet.bond
+	label(Rect2(175,153,272,37),pet.pet_name,27,CREAM,DISPLAY_FONT)
+	label(Rect2(175,194,272,25),pet.bond_name(),16,TEAL,BOLD)
+	label(Rect2(175,224,272,25),pet.stage()+" • "+Pet.SPECIES[pet.species].element,14,GOLD,BOLD)
+	var rows:=[["food","Sabor preferido","food"],["game","Minijogo preferido","game"],["contact","Jeito de brincar","heart"],["room","Cantinho preferido","bed"]]
+	for i in range(rows.size()):
+		var row:Array=rows[i]
+		var key:String=pet.learned_preference(row[0])
+		var name:String="Ainda descobrindo..."
+		if not key.is_empty():
+			match row[0]:
+				"food": name=str(Catalog.item(key).get("name",""))
+				"game": name=str(GAME_INFO[key][0])
+				"contact": name=str(Habits.CONTACT_NAMES[key])
+				"room": name=ROOM_NAMES[int(key)]
+		var y:=294+i*103
+		panel(Rect2(28,y,424,94),PANEL,16,Color("#557277") if key.is_empty() else GOLD)
+		menu_icon(Rect2(40,y+20,52,52),row[2])
+		label(Rect2(106,y+11,326,25),row[1],15,MUTED,BOLD)
+		label(Rect2(106,y+39,326,36),name,22,CREAM if key.is_empty() else GOLD,BOLD)
+	world_wrap(Rect2(36,714,408,58),"As preferências aparecem com a convivência e podem mudar. Não é preciso completar nenhuma lista.",15,MUTED)
+	button(Rect2(28,791,207,55),"Diário",open_daily,PANEL,CREAM,17)
+	button(Rect2(246,791,206,55),"Voltar ao lar",home,TEAL,BG,17)
+	footer("Cada Draco tem sua própria história.")
 
 func open_photo() -> void:
 	photo_pose="happy"
@@ -4021,7 +4106,7 @@ func draw_dash_result()->void:
 	panel(Rect2(28,573,424,109),PANEL_DARK,13,Color("#655071"))
 	label(Rect2(40,580,400,30),"Maior marca: %d cristais  ·  %dm"%[best.crystals,best.meters],16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(40,611,400,26),"%d desafios desviados · Combo %d"%[int(dash_result.get("dodged",0)),int(dash_result.get("combo",0))],14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	var msg:String="O Draco precisa descansar." if why=="tired" else "Hora de comer antes de correr." if why=="hungry" else "O Draco se recuperou dos obstáculos." if why=="collision" else "Até a próxima corrida!"
+	var msg:String="O Draco precisa descansar." if why=="tired" else "Hora de comer antes de correr." if why=="hungry" else "O Draco se recuperou dos obstáculos." if why=="collision" else "Uma aventura favorita!" if crystals>0 and pet.learned_preference("game")=="dash" else "Até a próxima corrida!"
 	label(Rect2(40,641,400,29),msg,14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(28,690,424,28),"Energia %d%%  ·  Ouro: 60 cristais"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,733,424,57),"Correr novamente",func(): start_game("dash"),GOLD,BG,20,13)

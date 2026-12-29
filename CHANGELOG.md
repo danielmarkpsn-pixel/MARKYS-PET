@@ -1,3 +1,11 @@
+# v0.36 — Caderno de convivência e personalidade individual
+
+- Cada Draco aprende preferências próprias e reversíveis na convivência: sabores aceitos, minijogos concluídos, maneiras de brincar e cantinhos do lar.
+- A preferência modifica a distribuição de intenções, a curiosidade pelo alimento e pela bola, a saudação e o ritmo de conforto; a confiança reduz ligeiramente a hesitação adolescente após carinho familiar.
+- Diário → Meu Draco: quatro preferências descobertas naturalmente, sem metas, recompensas ou exigência de presença diária.
+- Saves v10 anteriores continuam compatíveis (campo opcional), o backup local inclui hábitos, o esquema de backup online foi preparado em ambos os validadores e a rede permanece desativada. O próximo Draco começa sem memória emprestada.
+- Preferências só aprendem com experiências reais e aceitas; visitas exigem 35 s acordado e saudável, interações têm intervalo de 12 s por residente. Nenhuma aprendizagem offline ou punição por ausência.
+
 # v0.35 — Evolução 50% mais rápida e intenções naturais
 
 - Marcos de crescimento reduzidos à metade: 1h30, 10h, 27h30 e 60h de convivência ativa. Jornada voluntária após 100h. Incubação permanece em três minutos.

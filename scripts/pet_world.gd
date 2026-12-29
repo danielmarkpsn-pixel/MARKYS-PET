@@ -33,6 +33,7 @@ var room := 0
 var species:=0
 var bond:=0.0
 var idle_allowed:=true
+var learned_habits:Dictionary={}
 var gesture_kind:=""
 var expression_kind:=""
 var expression_elapsed:=0.0
@@ -483,7 +484,7 @@ func choose_idle() -> void:
 	var favorite:=room==int(element_profile.room)
 	# On entry into the favorite room the signature is recognisable. Later
 	# behavior uses a contextual distribution, not a fixed repeating loop.
-	var action:String="element" if favorite and idle_count==1 else Intent.pick(species,temperament_stage,bond,room,favorite,can_inspect(),last_intent,rng.randf())
+	var action:String="element" if favorite and idle_count==1 else Intent.pick(species,temperament_stage,bond,room,favorite,can_inspect(),last_intent,rng.randf(),learned_habits,meal_food if prop_kind in ["fruit","banquet","stock_food"] else prop_kind)
 	if not start_idle_intent(action): walk_timer=1.2
 
 func finish_inspection()->void:
@@ -585,7 +586,7 @@ func walk_to(x: float, manual := true) -> void:
 		manual_orders+=1
 		order_cooldown=2.4
 		if manual_orders%3==0:
-			stubborn_hold=Personality.hesitation(species,bond)
+			stubborn_hold=Personality.hesitation(species,bond)*(.82 if learned_habits.get("contact","")=="cuddle" else 1.0)
 			interaction.emit("stubborn")
 	active_move=manual
 	walk_timer=3.4

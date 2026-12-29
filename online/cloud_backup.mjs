@@ -41,6 +41,7 @@ export function validateArchive(value) {
   if(p.born){
     if(pending || loss || !has(p.collection,String(p.slot_id))) return false;
     const current=p.collection[String(p.slot_id)];
+    if(has(p,"habits")!==has(current,"habits")) return false;
     for(const k of Object.keys(current)) if(JSON.stringify(p[k])!==JSON.stringify(current[k])) return false;
     if(p.needs[4]<=0) return false;
   } else if(!pending && !loss && !Object.keys(p.collection).length && !p.legacy.length) return false;

@@ -120,3 +120,22 @@ test("missing migration fails closed, with no SQL/error disclosure",async()=>{
   const r=await get(env,a.session_token);assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"cloud_unavailable"});
   sqlite.close();
 });
+
+test("optional individual habits stay bounded, private and consistent with the active resident",()=>{
+  const archive=fixtureJson();
+  const p=archive.pet, current=p.collection[String(p.slot_id)];
+  assert.equal(validateArchive(archive),true);
+  p.habits={food:{forest_fruit:6},contact:{cuddle:5},room:{"3":9},game:{dash:7}};
+  current.habits=structuredClone(p.habits);
+  assert.equal(validateArchive(archive),true);
+  for(const bad of [{food:{unknown:5}},{room:{"6":1}},{game:{dash:33}},{contact:{cuddle:1.5}},{voice:"recording"}]){
+    p.habits=bad; current.habits=structuredClone(bad);
+    assert.equal(validateArchive(archive),false);
+  }
+  p.habits={food:{valley_fruit:5}}; current.habits={food:{valley_fruit:1}};
+  assert.equal(validateArchive(archive),false);
+  delete p.habits; current.habits={};
+  assert.equal(validateArchive(archive),false);
+  p.habits={}; delete current.habits;
+  assert.equal(validateArchive(archive),false);
+});

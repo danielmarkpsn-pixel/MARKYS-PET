@@ -70,7 +70,8 @@ static func valid_archive(value:Variant)->bool:
 		if pending or loss or not p.collection.has(str(int(p.slot_id))) or p.needs[4]<=0: return false
 		var current:Dictionary=p.collection[str(int(p.slot_id))]
 		for key in current:
-			if current[key]!=p[key]: return false
+			if not p.has(key) or current[key]!=p[key]: return false
+		if p.has("habits")!=current.has("habits"): return false
 	elif not pending and not loss and p.collection.is_empty() and p.legacy.is_empty(): return false
 	if pending and (p.collection.has(str(int(p.pending_legacy.slot))) or p.pending_legacy.species==p.pending_legacy.parent_species): return false
 	if not "none" in p.wardrobe or not p.worn in p.wardrobe or not "classic" in p.decor_owned or not p.room_decor in p.decor_owned: return false
