@@ -26,7 +26,7 @@ func run()->void:
 		ui.pet.growth_seconds=ui.pet.thresholds()[spec%5]
 		healthy(ui)
 		ui.start_game("stars")
-		check(ui.game_symbols.size()==9 and ui.game_symbols[ui.game_target].visible and ui.game_symbols[ui.game_target].species==spec,"element %d reflex board has its own emblem" % spec)
+		check(ui.game_cells.size()==9 and ui.star_board.target==ui.game_target and ui.star_board.species==spec,"element %d reflex board has its own emblem" % spec)
 		var prev:int=ui.game_target
 		ui.game_cells[(prev+1)%9].pressed.emit()
 		check(ui.game_hits==0,"element %d wrong reflex target does not score" % spec)

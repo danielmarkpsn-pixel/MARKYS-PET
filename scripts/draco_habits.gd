@@ -4,7 +4,7 @@ extends RefCounted
 # habit reversible: new experiences can replace an old preference.
 const KEYS:={
 	"food":["valley_fruit","root_soup","rune_cookie","crystal_nectar","solar_pepper","spring_berry","forest_fruit","cloud_peach","gold_honey","moon_berry"],
-	"game":["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash"],
+	"game":["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash","match"],
 	"contact":["cuddle","tickle","ball","magic"],
 	"room":["0","1","2","3","4"]
 }

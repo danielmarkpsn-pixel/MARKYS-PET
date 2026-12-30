@@ -8,8 +8,10 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.38)
+## Estado atual (v0.39)
 
+- Cristais do Reino: combinação de três ou mais cristais em tabuleiro 7×7, 18 jogadas válidas, cascatas, runas de linha/coluna/nova e recordes por elemento. Sem relógio ou compras.
+- Nova abertura MARKYS / Encantics; minijogos com cenários ilustrados, interação e feedback refinados. Microfone com retorno da permissão Android e recuperação limitada da captura.
 - Seis Dracos elementais ilustrados, até seis residentes no santuário.
 - Casa com cinco ambientes, 180 novos quadros exclusivos de movimentação (30 formas), passo por distância, virada, preparação de salto e aterrissagem.
 - Movimento local dos olhos, focinho, peito e extremidades das 30 formas, com piscadas, acompanhamento do toque e mastigação; a malha 2D preserva o desenho original.
@@ -23,9 +25,9 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 - Bola de troca de passes: a criatura acompanha o arremesso com os olhos, aproxima-se, apoia as patas, devolve a bola física e convida o jogador a jogar novamente. Cada arremesso rende no máximo um contato; comida, saúde, energia, sono, troca de atividade e pausa interrompem a brincadeira. Os adultos observam e jogam com mais calma.
 - Livro da jornada: 4 capítulos permanentes, objetivos reais de cuidados, medalhas, colheitas, exploração e coleção, com acesso direto a cada atividade.
 - Trilhas encantadas: seis regiões e quatro orientações de cada mapa, três runas, baú opcional, portal, relíquias, medalhas, pistas de rota e um impulso mágico. Cada elemento atravessa um terreno por menos passos. A jornada fica salva durante a pausa, inclusive após fechar o jogo; custos de energia, fome e higiene vêm de passos reais.
-- Pausa manual nos onze minijogos e automática quando o aplicativo vai ao fundo; retomada explícita preserva o estado da partida enquanto o processo estiver vivo.
+- Pausa manual nos doze minijogos e automática quando o aplicativo vai ao fundo; retomada explícita preserva o estado da partida enquanto o processo estiver vivo.
 - Disparada dos Cristais: corrida infinita original em três pistas, tempo de reação progressivo, pedras, chamas, espinhos e arcos baixos, cristais no chão e no ar, escudo e ímã, três vidas, recordes por espécie e fase ilustrada. Gestos, controles por toque e setas no teclado; consumo real de energia, fome e higiene; prêmio de 1 moeda por cristal (até 100 por corrida). Medalhas em 15/36/60 cristais.
-- Onze minijogos, jardim, despensa/farmácia, clínica, acessórios, decoração,
+- Doze minijogos, jardim, despensa/farmácia, clínica, acessórios, decoração,
   missões diárias sem punição, medalhas e álbum de memórias.
 - Personalidade por elemento, voz sintetizada e reação ao inclinar o celular
   (opcional, desligada por padrão).
@@ -61,7 +63,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.38-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.39-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

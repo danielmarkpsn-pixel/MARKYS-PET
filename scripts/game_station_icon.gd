@@ -1,5 +1,6 @@
 extends Control
 # Generated enamel-and-gold emblems for the ten arcade stations.
+const MagicArt=preload("res://scripts/arcade_art.gd")
 const ATLAS := preload("res://assets/game_icons.webp")
 const ORDER := ["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals"]
 var station := "stars"
@@ -7,6 +8,15 @@ var species := 0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 func _draw() -> void:
+	if station=="match":
+		var c:=size/2
+		var r:=minf(size.x,size.y)*.30
+		draw_circle(c,r*1.55,Color("#253653"))
+		draw_arc(c,r*1.55,0,TAU,48,Color("#d6ba77"),2,true)
+		MagicArt.gem(self,c+Vector2(-r*.55,r*.23),r*.62,species)
+		MagicArt.gem(self,c+Vector2(r*.55,r*.23),r*.62,(species+2)%6)
+		MagicArt.gem(self,c+Vector2(0,-r*.62),r*.75,(species+4)%6,3)
+		return
 	if station=="dash":
 		var c:=size/2
 		var r:=minf(size.x,size.y)*.35

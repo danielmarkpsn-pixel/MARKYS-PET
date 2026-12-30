@@ -82,6 +82,23 @@ func run()->void:
 		check(not w.meal_active() and ui.pet.coins==wallet,"species %d canceled meal never charges"%species)
 		w.set_sleeping(false)
 
+	ui.pet.start(0,"Flamy",ui.now())
+	ui.pet.needs=[48.0,95.0,90.0,60.0,100.0,50.0]
+	ui.screen="house"; ui.room=1; ui.redraw()
+	await frames(3)
+	var present=ui.art.world
+	present.walk_timer=100
+	present.select_prop("fruit")
+	var pre_xp:int=ui.pet.xp
+	present.pointer_down(present.prop.position)
+	present.pointer_move(present.mouth_pos())
+	await frames(20)
+	check(present.presented_food>.55 and present.expression_frame().get("open",0.0)>.12 and not present.meal_active() and ui.pet.xp==pre_xp,"nearby food prepares mouth without consuming or rewarding")
+	ui.pet.needs[0]=99;ui.refresh_stats()
+	await frames(3)
+	check(present.expression_frame().get("open",0.0)==0.0 and not present.meal_active(),"satiated Draco does not anticipate a bite")
+	present.suspend_interaction()
+	check(present.presented_food==0.0,"pausing resets food anticipation")
 	ui.pet.start(1,"Aqualy",ui.now())
 	ui.pet.needs=[98.0,90.0,80.0,55.0,100.0,50.0]
 	ui.screen="house"; ui.room=1; ui.redraw()

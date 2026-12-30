@@ -4,6 +4,13 @@ signal scored(points: int)
 signal cue(kind: String)
 signal completed
 const DATA=preload("res://scripts/pet_state.gd")
+const ArenaArt=preload("res://scripts/arcade_art.gd")
+const Frames=preload("res://scripts/draco_motion_frames.gd")
+const Pose=preload("res://scripts/draco_pose_motion.gd")
+const Motion=preload("res://scripts/draco_motion.gd")
+const Personality=preload("res://scripts/draco_personality.gd")
+const WALK_NAMES=["flamy","aqualy","leafy","sky","lumy","shadow"]
+const JUMP_NAMES=["fire_water","nature_air","light_shadow"]
 const SYMBOL=preload("res://scripts/element_symbol.gd")
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
 const PETS=preload("res://assets/pets.webp")
@@ -46,6 +53,29 @@ var note_time:=0.0
 var playing_sequence:=true
 var selected_note:=-1
 var runner_scroll:=0.0
+var runner_windup:=0.0
+var runner_land:=0.0
+var runner_air:=0.0
+var hero_gait:=0.0
+var hero_presence:=0.0
+var hero_facing:=1.0
+var hero_turn:=1.0
+var hero_lean:=0.0
+var hero_pose:=Pose.new()
+var hero_walk:Texture2D
+var hero_jump:Texture2D
+var hero_walk_regions:Array[Rect2]=[]
+var hero_jump_regions:Array[Rect2]=[]
+var catch_chain:=0
+var catch_spawned:=0
+var last_bad:=false
+var last_drop_x:=214.0
+var classic_sparks:Array[Dictionary]=[]
+var card_flip:Array[float]=[]
+var runner_spawned:=0
+var runner_gem:=0
+var runner_notice:=""
+var runner_notice_left:=0.0
 
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_STOP
@@ -76,11 +106,17 @@ func _ready() -> void:
 		var used:=draco_texture.get_image().get_region(cell).get_used_rect()
 		draco_regions[region_key]=Rect2(cell.position+used.position,used.size) if used.size.x>2 and used.size.y>2 else Rect2(cell)
 	draco_region=draco_regions[region_key]
+	if mode in ["catch","runner"]:
+		var wp:="res://assets/motion_walk_"+str(WALK_NAMES[species])+".webp"
+		var jp:="res://assets/motion_jump_"+str(JUMP_NAMES[species/2])+".webp"
+		hero_walk=load(wp);hero_jump=load(jp)
+		hero_walk_regions=Frames.for_path(wp);hero_jump_regions=Frames.for_path(jp)
 	if mode=="memory":
 		for i in range(6):
 			cards.append(i)
 			cards.append(i)
 		cards.shuffle()
+		card_flip.resize(12);card_flip.fill(0.0)
 	elif mode=="rhythm":
 		melody=[rng.randi_range(0,3),rng.randi_range(0,3)]
 		start_sequence()
@@ -128,46 +164,91 @@ func _process(delta:float) -> void:
 func simulate(delta:float) -> void:
 	elapsed+=delta
 	flash=maxf(0,flash-delta)
+	runner_notice_left=maxf(0,runner_notice_left-delta)
+	for i in range(classic_sparks.size()-1,-1,-1):
+		var particle:=classic_sparks[i];particle.life-=delta
+		particle.pos+=particle.vel*delta;particle.vel.y+=delta*65
+		if particle.life<=0: classic_sparks.remove_at(i)
 	match mode:
 		"catch":
+			var old:=player_x
 			player_x=move_toward(player_x,next_x,delta*670)
+			var travel:=player_x-old
+			hero_gait+=absf(travel)/Motion.stride(17.0,growth_stage)
+			hero_presence=move_toward(hero_presence,clampf(absf(travel)/maxf(.001,delta)/230.0,0,1),delta*5)
+			if absf(travel)>.25: hero_facing=signf(travel)
+			hero_turn=lerpf(hero_turn,hero_facing,1-exp(-delta*16))
+			hero_lean=lerpf(hero_lean,clampf(travel/maxf(.001,delta)*.00022,-.13,.13),1-exp(-delta*14))
 			spawn-=delta
 			if spawn<=0:
-				spawn=maxf(.40,.92-elapsed*.012)
-				objects.append({"x":rng.randf_range(28,400),"y":-25.0,"speed":rng.randf_range(125,175)+elapsed*2.7,"bad":rng.randf()<.20})
+				spawn=maxf(.43,.96-elapsed*.012)
+				catch_spawned+=1
+				var bad:=catch_spawned>4 and not last_bad and rng.randf()<.23
+				var x:=rng.randf_range(28,400)
+				# A hazardous drop cannot sit on top of the previous good path.
+				if bad and absf(x-last_drop_x)<65: x=clampf(last_drop_x+(-95 if last_drop_x>214 else 95),28,400)
+				last_bad=bad;last_drop_x=x
+				objects.append({"x":x,"y":-25.0,"speed":rng.randf_range(125,175)+elapsed*2.7,"bad":bad,"element":(species+rng.randi_range(0,5))%6})
 			for i in range(objects.size()-1,-1,-1):
 				if not active: break
 				var ob:=objects[i]
 				ob.y+=float(ob.speed)*delta
 				if absf(float(ob.x)-player_x)<46 and absf(float(ob.y)-player_y)<34:
 					objects.remove_at(i)
-					if ob.bad: fail_life()
-					else: award()
-				elif ob.y>465: objects.remove_at(i)
+					classic_burst(Vector2(ob.x,ob.y),Color("#ffb3ab") if ob.bad else accent.lightened(.4))
+					if ob.bad: catch_chain=0;fail_life()
+					else: catch_chain+=1;award()
+				elif ob.y>465:
+					if not ob.bad: catch_chain=0
+					objects.remove_at(i)
 		"runner":
-			vy+=980*delta
-			player_y=minf(405,player_y+vy*delta)
-			if player_y>=405: vy=0
-			runner_scroll+=delta*(180+elapsed*3)
+			var speed:=175+elapsed*3.4
+			if runner_windup>0:
+				runner_windup=maxf(0,runner_windup-delta)
+				if runner_windup<=0: vy=-515;runner_air=0;cue.emit("jump")
+			elif player_y<405 or vy<0:
+				runner_air+=delta;vy+=980*delta
+				player_y=minf(405,player_y+vy*delta)
+				if player_y>=405:
+					vy=0;runner_land=.16
+					classic_burst(Vector2(90,405),Color("#d9c8a0"),5)
+			runner_land=maxf(0,runner_land-delta)
+			if player_y>=405 and runner_windup<=0: hero_gait+=speed*delta/Motion.stride(18.0,growth_stage)
+			runner_scroll+=delta*speed
 			spawn-=delta
 			if spawn<=0:
-				spawn=rng.randf_range(1.45,2.1)
-				objects.append({"x":460.0,"height":rng.randf_range(34,69),"scored":false})
+				spawn=rng.randf_range(1.48,2.05)
+				runner_spawned+=1
+				var kind:String=["rock","root","thorn"][rng.randi_range(0,2)]
+				var h:=rng.randf_range(35,64) if kind!="root" else rng.randf_range(26,43)
+				objects.append({"x":460.0,"height":h,"kind":kind,"scored":false})
+				# Gems above selected obstacles reward well-timed jumps, not
+				# just surviving automatic scrolling.
+				if runner_spawned%3==0: objects.append({"x":460.0,"y":268.0,"kind":"gem","height":0.0,"scored":false})
 			for i in range(objects.size()-1,-1,-1):
 				if not active: break
 				var ob:=objects[i]
-				ob.x-=delta*(175+elapsed*3.4)
-				if not ob.scored and absf(float(ob.x)-90)<41 and player_y>405-float(ob.height)+8:
-					ob.scored=true
-					fail_life()
+				ob.x-=delta*speed
+				if ob.get("kind","rock")=="gem":
+					if not ob.scored and absf(float(ob.x)-90)<29 and absf(float(ob.y)-(player_y-49))<36:
+						ob.scored=true;runner_gem+=1
+						classic_burst(Vector2(ob.x,ob.y),Color("#ffdf90"))
+						runner_notice="Cristal aéreo +1";runner_notice_left=.8
+						award()
+				elif not ob.scored and absf(float(ob.x)-90)<29 and player_y>405-float(ob.height)+8:
+					ob.scored=true;fail_life()
+					runner_notice="Cuidado!";runner_notice_left=.8
 				elif not ob.scored and ob.x<45:
-					ob.scored=true
-					award(2)
+					ob.scored=true;award(2)
+					runner_notice="Salto limpo +2";runner_notice_left=.75
 				if ob.x< -40: objects.remove_at(i)
 		"memory":
 			if resolve_time>0:
 				resolve_time-=delta
 				if resolve_time<=0: open_cards.clear()
+			for i in range(card_flip.size()):
+				var goal:=1.0 if i in found or i in open_cards else 0.0
+				card_flip[i]=move_toward(card_flip[i],goal,delta*6.4)
 		"rhythm":
 			note_time-=delta
 			if playing_sequence and note_time<=0:
@@ -203,7 +284,7 @@ func press_at(p:Vector2) -> void:
 	match mode:
 		"catch": next_x=clampf(p.x,40,388)
 		"runner":
-			if player_y>=404: vy=-510; cue.emit("jump")
+			if player_y>=404 and runner_windup<=0 and vy==0: runner_windup=.065
 		"memory":
 			for i in range(12):
 				if card_rect(i).has_point(p): flip(i); break
@@ -274,6 +355,72 @@ func draco(p:Vector2,height:float) -> void:
 	var wh:=Vector2(draco_region.size.x/draco_region.size.y*height,height)
 	draw_texture_rect_region(draco_texture,Rect2(p-Vector2(wh.x/2,wh.y),wh),draco_region,Color.WHITE)
 
+func classic_burst(p:Vector2,c:Color,count:int=10)->void:
+	for i in range(count):
+		classic_sparks.append({"pos":p,"vel":Vector2.from_angle(rng.randf_range(0,TAU))*rng.randf_range(30,95),"life":rng.randf_range(.28,.55),"c":c})
+	while classic_sparks.size()>70: classic_sparks.pop_front()
+
+func hero_info(id:int,h:float)->Dictionary:
+	var region:=draco_region
+	var tex:=draco_texture
+	var ratio:=1.0
+	if id in [1,2,3,4] and hero_walk_regions.size()==20:
+		region=hero_walk_regions[growth_stage*4+id-1];tex=hero_walk
+	elif id in [5,6] and hero_jump_regions.size()==20:
+		region=hero_jump_regions[growth_stage*4+(species%2)*2+id-5];tex=hero_jump
+		ratio=.77 if id==5 else .94
+	var height:=h*ratio
+	return {"region":region,"tex":tex,"size":Vector2(height*region.size.x/region.size.y,height),"ratio":ratio}
+
+func animated_draco(foot:Vector2,h:float)->void:
+	if hero_walk_regions.size()!=20 or hero_jump_regions.size()!=20:
+		draco(foot,h);return
+	var plan:=Pose.cycle_plan(hero_gait,hero_presence if mode=="catch" else 1.0)
+	if mode=="runner":
+		if runner_windup>0: plan=Pose.pair_plan(0,5,1-runner_windup/.065)
+		elif player_y<405 or vy<0:
+			var lift:=smoothstep(0,42,405-player_y)
+			plan=Pose.pair_plan(5,6,minf(lift,runner_air/.10) if vy<0 else lift)
+		elif runner_land>0: plan=Pose.pair_plan(0,5,runner_land/.16)
+	var info:=hero_info(plan.pose,h)
+	var target:Vector2=info.size
+	for i in range(plan.targets.size()): target+=(hero_info(plan.targets[i],h).size-info.size)*float(plan.weights[i])
+	var tex:Texture2D=info.tex
+	hero_pose.prepare(info.region,Vector2(tex.get_size()))
+	var mesh:=hero_pose.deform(species,growth_stage,plan,info.size,target,h)
+	var sc:=size/Vector2(428,470)
+	var facing:=signf(hero_turn) if mode=="catch" else 1.0
+	var width:=.70+.30*absf(hero_turn) if mode=="catch" else 1.0
+	var col:=Color(1,1,1,.52) if flash>0 and not flash_good and int(elapsed*18)%2==0 else Color.WHITE
+	draw_set_transform(foot*sc,hero_lean if mode=="catch" else 0.0,sc*Vector2(facing*width,1))
+	draw_mesh(mesh,tex,Transform2D(0.0,target,0.0,Vector2(-target.x*.5,-target.y)),col)
+	draw_set_transform(Vector2.ZERO,0,sc)
+
+func runner_obstacle(ob:Dictionary)->void:
+	var x:float=ob.x;var h:float=ob.height
+	var kind:String=ob.get("kind","rock")
+	if kind=="gem":
+		if not ob.scored: ArenaArt.gem(self,Vector2(x,float(ob.y)+sin(elapsed*5)*3),15,(species+4)%6)
+		return
+	var base:=Vector2(x,405)
+	draw_circle(base+Vector2(0,3),22,Color("#3b262840"))
+	if kind=="root":
+		var brown:=Color("#674635")
+		box(Rect2(x-23,405-h,46,h),brown,Color("#3e2e28"),9)
+		for j in range(3): draw_arc(Vector2(x-18+j*18,403-h*.4),h*.45,PI,TAU,15,Color("#bd9967"),2,true)
+		draw_line(Vector2(x-21,405-h),Vector2(x+13,405-h+4),Color("#a6b264"),4,true)
+	elif kind=="thorn":
+		for j in range(3):
+			var p:=base+Vector2((j-1)*15,0)
+			draw_colored_polygon(PackedVector2Array([p+Vector2(-11,0),p+Vector2(-5,-h*.75),p+Vector2(0,-h),p+Vector2(9,-h*.25),p+Vector2(13,0)]),Color("#4b5a60"))
+			draw_line(p+Vector2(-5,-h*.75),p+Vector2(0,-h),Color("#e0a1b8"),3,true)
+	else:
+		var verts:=PackedVector2Array([base+Vector2(-24,0),base+Vector2(-21,-h*.50),base+Vector2(-8,-h*.90),base+Vector2(12,-h),base+Vector2(24,-h*.46),base+Vector2(21,0)])
+		draw_colored_polygon(verts,Color("#505868"))
+		draw_colored_polygon(PackedVector2Array([verts[1],verts[2],verts[3],base+Vector2(0,-h*.38)]),Color("#8990a1"))
+		draw_line(verts[2],verts[3],Color("#c0c8ce"),2,true)
+		ArenaArt.gem(self,base+Vector2(4,-h*.49),minf(10,h*.24),(species+5)%6)
+
 func portrait(p:Vector2,index:int,h:float)->void:
 	var r:=portrait_regions[index]
 	var sz:=r.size*(h/r.size.y)
@@ -285,68 +432,87 @@ func tau_angle(i:int)->float:
 func _draw() -> void:
 	if size.x<=0 or size.y<=0: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
-	box(Rect2(0,0,428,470),Color("#241a44").lerp(accent.darkened(.81),.38),accent.darkened(.36),20)
+	var bg_index:int=1 if mode=="catch" else 2 if mode=="runner" else 3 if mode=="rhythm" else 0
+	ArenaArt.background(self,Rect2(0,0,428,470),bg_index)
+	draw_rect(Rect2(1,1,426,468),Color("#10182a25"))
 	if mode in ["catch","runner"]:
-		var tile:=Vector2(ROOMS.get_size())/Vector2(3,2)
-		draw_texture_rect_region(ROOMS,Rect2(2,2,424,466),Rect2(Vector2(0,1)*tile+Vector2(2,2),tile-Vector2(4,4)))
-		draw_rect(Rect2(2,2,424,466),Color("#170f306b").lerp(Color(accent.r*.22,accent.g*.22,accent.b*.22,.50),.40))
+		box(Rect2(8,9,150,35),Color("#1c2b3ade"),Color("#d2b676"),12)
 		for i in range(3):
-			draw_circle(Vector2(22+i*27,22),9,Color("#ee8ca8") if i<lives else Color("#4a3f73"))
+			var p:=Vector2(29+i*31,26)
+			star_at(p,10,Color("#f6a4b2") if i<lives else Color("#4e516c"),5)
 		if mode=="catch":
+			if catch_chain>=2: title_at("Combo ×%d"%catch_chain,Rect2(230,7,188,38),Color("#ffedac"),18)
 			for ob in objects:
 				var p:=Vector2(ob.x,ob.y)
-				draw_circle(p,22,Color("#261e35ba") if ob.bad else Color(accent.r,accent.g,accent.b,.34))
+				for j in range(3):
+					draw_circle(p-Vector2(0,13+j*9),5-j,Color(1,.91,.60,.22-float(j)*.05) if not ob.bad else Color(.73,.51,.81,.16))
 				if ob.bad:
-					star_at(p,17,Color("#d3a1ea"),4)
-					draw_line(p-Vector2(8,8),p+Vector2(8,8),Color("#802e55"),3,true)
-					draw_line(p+Vector2(8,-8),p+Vector2(-8,8),Color("#802e55"),3,true)
-				else: SYMBOL.paint(self,p,17,species,accent.lightened(.23))
-			# The catch zone is a magic aura behind the pet, never a bar across its face.
-			var center:=Vector2(player_x,player_y)
-			draw_circle(center,45,Color(accent.r,accent.g,accent.b,.16))
-			draw_arc(center,44,0,TAU,42,Color(accent.r,accent.g,accent.b,.68),2.5,true)
-			draw_arc(center,39,PI*.20,PI*.80,26,accent.lightened(.35),3,true)
-			draco(Vector2(player_x,player_y+32),106)
-			for i in range(3):
-				var pos:=center+Vector2.from_angle(tau_angle(i))*43
-				star_at(pos,4,accent.lightened(.4),4)
-			title_at("Pegue as essências de "+element_name+"; evite as cruzes",Rect2(5,440,418,26),Color.WHITE,13)
+					for k in range(8): star_at(p+Vector2.from_angle(k*TAU/8)*14,8,Color("#6a5078"),3)
+					draw_circle(p,15,Color("#3b345b"))
+					draw_line(p-Vector2(7,7),p+Vector2(7,7),Color("#ffb0a3"),3,true)
+					draw_line(p+Vector2(7,-7),p-Vector2(7,-7),Color("#ffb0a3"),3,true)
+				else: ArenaArt.gem(self,p,18,ob.get("element",species))
+			var aura:=Vector2(player_x,player_y)
+			draw_arc(aura,43,PI*.1,PI*.9,28,Color("#ffdf9c99"),3,true)
+			animated_draco(Vector2(player_x,player_y+24),104)
+			box(Rect2(8,436,412,28),Color("#142334d9"),Color.TRANSPARENT,8)
+			title_at("Arraste o Draco · apanhe os cristais",Rect2(8,437,412,25),Color.WHITE,13)
 		else:
-			draw_rect(Rect2(2,405,424,63),Color("#2c2150"))
-			for i in range(8):
-				var x:=fposmod(i*64-runner_scroll,480.0)-25
-				draw_line(Vector2(x,418),Vector2(x-20,460),Color("#8d7bb8"),3)
-			for ob in objects:
-				var x:float=ob.x
-				var h:float=ob.height
-				var points:=PackedVector2Array([Vector2(x-23,405),Vector2(x-18,405-h*.6),Vector2(x,405-h),Vector2(x+21,405-h*.5),Vector2(x+25,405)])
-				draw_colored_polygon(points,accent.darkened(.50))
-				draw_line(Vector2(x,405-h+3),Vector2(x-8,397),accent.lightened(.5),3)
-			draco(Vector2(90,player_y),99)
-			title_at("Toque para pular os cristais",Rect2(5,435,418,34),Color.WHITE,15)
+			# Ground moves at exactly the speed of the obstacles. The illustrated
+			# forest stays behind the running lane, preserving the horizon.
+			for i in range(11):
+				var x:=fposmod(i*48-runner_scroll,528.0)-42
+				draw_line(Vector2(x,410+i%3*7),Vector2(x+16,408+i%3*7),Color("#936d4688"),3,true)
+			for ob in objects: runner_obstacle(ob)
+			var altitude:=405-player_y
+			var shadow:=maxf(.30,1-altitude/180)
+			draw_set_transform(Vector2(90,405)*(size/Vector2(428,470)),0,Vector2(1,.22)*(size/Vector2(428,470)))
+			draw_circle(Vector2.ZERO,39*shadow,Color("#1f201b50"))
+			draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
+			animated_draco(Vector2(90,player_y),99)
+			if runner_notice_left>0: title_at(runner_notice,Rect2(163,8,250,38),Color("#ffebaa"),17)
+			box(Rect2(8,436,412,28),Color("#172331e8"),Color.TRANSPARENT,8)
+			title_at("Toque para saltar · alcance os cristais no ar",Rect2(8,437,412,25),Color.WHITE,13)
 	elif mode=="memory":
-		title_at("Encontre os seis pares de Dracos",Rect2(0,8,428,38),accent.lightened(.35),19)
+		box(Rect2(8,7,412,40),Color("#132a36e8"),Color("#b6a46a"),11)
+		title_at("%d / 6 pares de Dracos"%(found.size()/2),Rect2(9,8,410,38),Color("#ffe8a1"),21)
 		for i in range(cards.size()):
 			var r:=card_rect(i)
-			var face_up:=i in found or i in open_cards
+			var angle:=card_flip[i] if i<card_flip.size() else 0.0
+			var shown:=angle>.5
+			var width:=maxf(.055,absf(cos(angle*PI)))
+			r=Rect2(r.get_center()-Vector2(r.size.x*width,r.size.y)*.5,Vector2(r.size.x*width,r.size.y))
 			var cc:=Color(DATA.SPECIES[cards[i]].color)
-			box(r,Color("#3a2c63").lerp(accent.darkened(.7),.24) if not face_up else cc.darkened(.64),accent.darkened(.2) if not face_up else cc,14)
-			if face_up:
-				portrait(r.get_center()-Vector2(0,12),cards[i],48)
-				title_at(DATA.SPECIES[cards[i]].element,Rect2(r.position+Vector2(0,56),Vector2(r.size.x,25)),Color.WHITE,14)
-			else: SYMBOL.paint(self,r.get_center(),21,species,accent.lightened(.18))
+			box(r,cc.darkened(.70) if shown else Color("#193d43"),cc if shown else Color("#b99b69"),11)
+			if width>.45:
+				if shown:
+					var face_h:=minf(48,r.size.x*.54)
+					portrait(r.get_center()-Vector2(0,10),cards[i],face_h)
+					title_at(DATA.SPECIES[cards[i]].element,Rect2(r.position+Vector2(0,57),Vector2(r.size.x,23)),Color.WHITE,13)
+				else:
+					draw_arc(r.get_center(),minf(25,r.size.x*.33),0,TAU,32,Color("#c6b77c99"),2,true)
+					SYMBOL.paint(self,r.get_center(),minf(17,r.size.x*.27),species,accent.lightened(.18))
+			if i in found and width>.8: star_at(r.position+Vector2(11,11),7,Color("#ffd77f"),4)
 	elif mode=="rhythm":
-		title_at("Observe a sequência" if playing_sequence else "Sua vez! %d/%d" % [melody_pos,melody.size()],Rect2(4,15,420,40),accent.lightened(.35),23)
+		box(Rect2(12,11,404,73),Color("#211e4be9"),Color("#bfa16b"),12)
+		title_at("Observe a sequência" if playing_sequence else "Sua vez! %d/%d"%[melody_pos,melody.size()],Rect2(12,12,404,37),Color("#ffebaf"),23)
 		for i in range(melody.size()):
-			draw_circle(Vector2(214+(i-(melody.size()-1)/2.0)*18,73),6,Color(DATA.SPECIES[(species+melody[i])%6].color) if i<melody_pos else Color("#7a68b0"))
+			draw_circle(Vector2(214+(i-(melody.size()-1)/2.0)*20,64),6,Color(DATA.SPECIES[(species+melody[i])%6].color) if i<melody_pos else Color("#9285b0"))
 		for i in range(4):
 			var r:=pad_rect(i)
 			var lit:=selected_note==i
 			var idx:=(species+i)%6
 			var col:=Color(DATA.SPECIES[idx].color)
-			box(r,col if lit else col.darkened(.68),col,20)
-			SYMBOL.paint(self,r.get_center()-Vector2(0,11),30,idx,Color.WHITE if lit else col)
-			title_at(DATA.SPECIES[idx].element,Rect2(r.position+Vector2(0,91),Vector2(r.size.x,29)),Color.WHITE,15)
-		title_at("Repita as luzes na mesma ordem",Rect2(4,412,420,44),Color("#e6dcff"),17)
-	if flash>0:
-		draw_rect(Rect2(3,3,422,464),Color(0.75,1,.7,flash*.25) if flash_good else Color(1,.3,.35,flash*.35),false,4)
+			var c:=r.get_center()-Vector2(0,9)
+			box(r,Color("#33284fda") if not lit else col.darkened(.20),col.lightened(.25),19)
+			draw_circle(c,44,Color(col.r,col.g,col.b,.18 if not lit else .41))
+			ArenaArt.gem(self,c,35 if not lit else 41,idx,3 if lit else 0)
+			if lit: draw_arc(c,46,0,TAU,60,Color("#ffedb7"),3,true)
+			title_at(DATA.SPECIES[idx].element,Rect2(r.position+Vector2(0,98),Vector2(r.size.x,25)),Color.WHITE,15)
+		box(Rect2(14,412,400,48),Color("#211b41e4"),Color("#ab9374"),12)
+		title_at("Repita as luzes na mesma ordem",Rect2(14,414,400,40),Color("#fff0cc"),16)
+	for particle in classic_sparks:
+		var c:Color=particle.c;c.a=clampf(particle.life*3,0,1)
+		star_at(particle.pos,2+particle.life*5,c,4)
+	if flash>0: draw_rect(Rect2(2,2,424,466),Color(.75,1,.7,flash*.23) if flash_good else Color(1,.3,.35,flash*.35),false,4)
+	draw_set_transform(Vector2.ZERO)

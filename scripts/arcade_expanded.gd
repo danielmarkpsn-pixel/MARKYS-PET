@@ -44,6 +44,15 @@ var pulse:=0.0
 var reshuffles:=0
 var moves:=0
 var recipe_map:Array[int]=[]
+var falling:Dictionary={}
+var transition:=0.0
+var transfer_from:=-1
+var transfer_to:=-1
+var transfer_index:=0
+var transfer_amount:=0
+var fusion_from:=-1
+var fusion_to:=-1
+var fusion_tier:=0
 
 func _ready()->void:
 	super._ready()
@@ -57,6 +66,7 @@ func _ready()->void:
 
 func simulate(delta:float)->void:
 	elapsed+=delta
+	transition=maxf(0,transition-delta)
 	flash=maxf(0,flash-delta)
 	banner_time=maxf(0,banner_time-delta)
 	pulse=maxf(0,pulse-delta)
@@ -158,10 +168,16 @@ func tap_rune(i:int)->void:
 	# Stable gravity by column: no new symbols until existing ones settle.
 	for x in range(RUNE_N):
 		var col:Array[int]=[]
+		var origins:Array[int]=[]
 		for y in range(RUNE_N-1,-1,-1):
-			if runes[y*RUNE_N+x]>=0: col.append(runes[y*RUNE_N+x])
+			if runes[y*RUNE_N+x]>=0:
+				col.append(runes[y*RUNE_N+x]);origins.append(y)
 		for y in range(RUNE_N):
-			runes[(RUNE_N-1-y)*RUNE_N+x]=col[y] if y<col.size() else rng.randi_range(0,4)
+			var row:=RUNE_N-1-y
+			var index:=row*RUNE_N+x
+			runes[index]=col[y] if y<col.size() else rng.randi_range(0,4)
+			falling[index]=row-(origins[y] if y<origins.size() else -1-(y-origins.size()))
+	transition=.34
 	ensure_runes()
 	win_at(amount,grid_cell(i,RUNE_N,82,69).get_center(),"Sequência ×%d!" % chain if chain>1 else "%d runas!" % group.size())
 
@@ -215,6 +231,11 @@ func tap_vessel(i:int)->void:
 		vessel_selected=i if not vessels[i].is_empty() else -1
 		miss()
 		return
+	transfer_from=from
+	transfer_to=i
+	transfer_index=recipe_map[vessels[from].back()]
+	transfer_amount=amount
+	transition=.42
 	for j in range(amount): vessels[i].append(vessels[from].pop_back())
 	moves+=1
 	vessel_selected=-1
@@ -335,6 +356,7 @@ func tap_crystal(i:int)->void:
 		miss()
 		return
 	var tier:=crystal[i]+1
+	fusion_from=a;fusion_to=i;fusion_tier=tier-1;transition=.28
 	crystal[i]=tier if tier<5 else rng.randi_range(1,2)
 	crystal[a]=rng.randi_range(1,2)
 	cell_selected=-1
@@ -373,6 +395,13 @@ func tap_portal(p:Vector2)->void:
 		say("Espere os dois anéis se tocarem",false)
 	if active: next_portal()
 
+func _gui_input(event:InputEvent)->void:
+	# Let the physical transfer / fall finish before accepting another touch.
+	if transition>0 and mode in ["runes","alchemy","fusion"]:
+		accept_event()
+		return
+	super._gui_input(event)
+
 func press_at(p:Vector2)->void:
 	if not active: return
 	match mode:
@@ -403,25 +432,9 @@ func _draw()->void:
 	if size.x<=0 or size.y<=0: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
 	box(Rect2(0,0,428,470),NEW_BG.lerp(accent.darkened(.86),.35),accent.darkened(.26),20)
-	# Faint original room illustrations sit behind the high-contrast play pieces.
-	var bg_room:int={"runes":3,"alchemy":1,"mosaic":4,"fusion":0,"portals":3}[mode]
-	var tile:=Vector2(ROOMS.get_size())/Vector2(3,2)
-	var region:=Rect2(Vector2(bg_room%3,floori(float(bg_room)/3))*tile+Vector2(2,2),tile-Vector2(4,4))
-	var tex:Texture2D=ROOMS
-	if mode=="portals":
-		tex=REALM
-		region=Rect2(Vector2.ZERO,Vector2(REALM.get_size()))
-	# Cover-crop keeps scenery from distorting on portrait boards.
-	var target_ratio:=420.0/462
-	if region.size.x/region.size.y>target_ratio:
-		var wanted:=region.size.y*target_ratio
-		region.position.x+=(region.size.x-wanted)/2
-		region.size.x=wanted
-	else:
-		var wanted:=region.size.x/target_ratio
-		region.position.y+=(region.size.y-wanted)/2
-		region.size.y=wanted
-	draw_texture_rect_region(tex,Rect2(4,4,420,462),region,Color(1,1,1,.28 if mode!="portals" else .40))
+	# Original illustrated arenas, subdued beneath their game pieces.
+	var bg_room:int={"runes":0,"alchemy":3,"mosaic":1,"fusion":0,"portals":3}[mode]
+	ArenaArt.background(self,Rect2(4,4,420,462),bg_room,.56 if mode=="portals" else .37)
 	draw_rect(Rect2(4,4,420,462),Color(NEW_BG.r,NEW_BG.g,NEW_BG.b,.23))
 	for i in range(18):
 		var p:=Vector2(13+fposmod(i*97.3,402),12+fposmod(i*61.2,445))
@@ -450,11 +463,7 @@ func draw_token(r:Rect2,index:int,c:Color,selected:bool=false,rank:int=0)->void:
 	var p:=r.get_center()-Vector2(0,5 if rank>0 else 0)
 	if rank==0: SYMBOL.paint(self,p,r.size.x*.27,index,c.lightened(.21))
 	else:
-		var radius:=r.size.x*.28
-		var pts:=PackedVector2Array([p-Vector2(0,radius),p+Vector2(radius*.82,-radius*.3),p+Vector2(radius*.58,radius*.68),p+Vector2(0,radius),p+Vector2(-radius*.58,radius*.68),p+Vector2(-radius*.82,-radius*.3)])
-		draw_colored_polygon(pts,c)
-		draw_colored_polygon(PackedVector2Array([p-Vector2(0,radius),p+Vector2(radius*.82,-radius*.3),p+Vector2(0,radius)]),c.lightened(.28))
-		SYMBOL.paint(self,p,radius*.38,index,PAPER)
+		ArenaArt.gem(self,p,r.size.x*.30,index,1 if rank>=4 else 0)
 		title_at(str(rank),Rect2(r.position.x,r.end.y-22,r.size.x,20),PAPER,16)
 	if selected: draw_rect(r.grow(-2),PAPER,false,2.5)
 
@@ -462,7 +471,10 @@ func draw_runes()->void:
 	title_at("Runas em grupos de 3+",Rect2(5,8,418,32),PAPER,20)
 	title_at("Sequência %d  ·  %d jogadas" % [chain,moves],Rect2(5,41,418,30),SUB,14)
 	for i in range(runes.size()):
-		draw_token(grid_cell(i,RUNE_N,82,69),(species+runes[i])%6,rune_color(runes[i]),i==cell_selected)
+		var r:=grid_cell(i,RUNE_N,82,69)
+		if transition>0:
+			r.position.y-=float(falling.get(i,0))*69.0*pow(transition/.34,2)
+		if r.position.y>=60: draw_token(r,(species+runes[i])%6,rune_color(runes[i]),i==cell_selected)
 	title_at("Toque em um grupo conectado",Rect2(5,434,418,29),SUB,15)
 
 func draw_alchemy()->void:
@@ -474,8 +486,11 @@ func draw_alchemy()->void:
 		var locked:=i in sealed
 		var y:=r.position.y-(5 if selected else 0)
 		var glass:=Rect2(r.position.x+18,y+17,72,114)
-		box(glass,Color("#34275c"),PAPER if selected else Color("#8d7bb8"),14)
-		for j in range(vessels[i].size()):
+		var legal:=vessel_selected>=0 and pour_amount(vessel_selected,i)>0
+		box(glass,Color("#34275c"),PAPER if selected else Color("#b9e8bb") if legal else Color("#8d7bb8"),14)
+		var shown:int=vessels[i].size()
+		if i==transfer_to and transition>0: shown-=ceili(transfer_amount*transition/.42)
+		for j in range(shown):
 			var idx:int=recipe_map[vessels[i][j]]
 			var c:=Color(DATA.SPECIES[idx].color)
 			var liquid:=Rect2(glass.position.x+5,glass.end.y-7-(j+1)*24,glass.size.x-10,24)
@@ -487,6 +502,14 @@ func draw_alchemy()->void:
 			box(Rect2(glass.position.x-4,y,glass.size.x+8,16),Color("#c8a363"),Color("#ffe1a3"),6)
 			star_at(Vector2(glass.get_center().x,y+8),5,PAPER,4)
 		title_at("Selado" if locked else str(i+1),Rect2(r.position.x,r.end.y-16,r.size.x,20),Color("#efd293") if locked else SUB,13)
+	if transition>0 and transfer_from>=0 and transfer_to>=0:
+		var a:=vessel_rect(transfer_from).position+Vector2(54,12)
+		var b:=vessel_rect(transfer_to).position+Vector2(54,45)
+		var c:=Color(DATA.SPECIES[transfer_index].color)
+		for j in range(8):
+			var u:=clampf(1.0-transition/.42-float(j)*.045,0,1)
+			var pos:=a.lerp(b,u)-Vector2(0,sin(u*PI)*58)
+			draw_circle(pos,5.0-float(j)*.26,c.lightened(.25))
 	title_at("Só misture essências iguais",Rect2(5,385,418,28),SUB,14)
 	box(Rect2(146,414,136,38),Color("#3d2f6b"),accent.darkened(.28),9)
 	title_at("Recomeçar",Rect2(146,414,136,38),PAPER,13)
@@ -498,7 +521,10 @@ func draw_mosaic()->void:
 		var zone:=int((i%MOSAIC_N)/2)+3*int((i/MOSAIC_N)/2)
 		var color:=accent.darkened(.69) if zone%2==0 else Color("#33265c")
 		if mosaic[i]>=0: draw_token(r,mosaic[i],Color(DATA.SPECIES[mosaic[i]].color))
-		else: box(r,color,Color("#6f5ba3"),7)
+		else:
+			var fits:=piece_selected>=0 and can_place(pieces[piece_selected].shape,i)
+			box(r,color,accent.lightened(.05) if fits else Color("#6f5ba3"),7)
+			if fits: draw_circle(r.get_center(),2.6,Color(accent.r,accent.g,accent.b,.62))
 	for y in range(3):
 		for x in range(3):
 			draw_rect(Rect2(58+x*104+1,55+y*104+1,102,102),Color(accent.r,accent.g,accent.b,.42),false,2)
@@ -528,6 +554,11 @@ func draw_fusion()->void:
 		var tier:int=crystal[i]
 		var c:=Color(DATA.SPECIES[(species+tier-1)%6].color)
 		draw_token(grid_cell(i,FUSION_N,90,82),(species+tier-1)%6,c,i==cell_selected,tier)
+	if transition>0 and fusion_from>=0 and fusion_to>=0:
+		var a:=grid_cell(fusion_from,FUSION_N,90,82).get_center()
+		var b:=grid_cell(fusion_to,FUSION_N,90,82).get_center()
+		var u:=1.0-transition/.28
+		ArenaArt.gem(self,a.lerp(b,smoothstep(0,1,u)),24.0*(1.0-u*.4),(species+fusion_tier-1)%6,0,1.0-u)
 	title_at("Do poder 1 ao 5 · transforme pares em relíquias",Rect2(4,428,420,30),SUB,13)
 
 func draw_portals()->void:
@@ -540,6 +571,10 @@ func draw_portals()->void:
 		var idx:=(species+i)%6
 		var c:=Color(DATA.SPECIES[idx].color)
 		draw_circle(center,64,c.darkened(.73))
+		for k in range(12):
+			var angle:=TAU*float(k)/12+elapsed*.12
+			var pos:=center+Vector2.from_angle(angle)*60
+			draw_circle(pos,2.7,c.lightened(.25))
 		draw_arc(center,43,0,TAU,68,c,4,true)
 		draw_arc(center,49,0,TAU,60,Color(c.r,c.g,c.b,.23),2,true)
 		SYMBOL.paint(self,center,21,idx,c.lightened(.3))

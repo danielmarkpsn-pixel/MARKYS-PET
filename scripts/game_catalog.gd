@@ -1,6 +1,6 @@
 extends RefCounted
 # All the arcade stations, including the daily rotation and medal album.
-const ORDER := ["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash"]
+const ORDER := ["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash","match"]
 const CLASSICS := ["stars","catch","runner","memory","rhythm"]
 const NEW_GAMES := ["runes","alchemy","mosaic","fusion","portals"]
 # Name, category & duration, actionable instruction, original icon, time, color.
@@ -15,6 +15,7 @@ const INFO := {
 	"mosaic":["Mosaico Celeste","Estratégia · sem pressa","Escolha uma peça e complete santuários 2×2.","▦",0,"#efbd65"],
 	"fusion":["Fusão de Cristais","Combinação · 60 s","Una dois cristais iguais que se tocam.","◇",60,"#ab91ca"],
 	"portals":["Dança dos Portais","Precisão · 40 s","Toque quando os anéis se encontrarem.","◎",40,"#f2964e"],
+	"match":["Cristais do Reino","Combinação · 18 jogadas","Troque peças vizinhas. Combine 3 ou mais cristais!","✧",0,"#ddba72"],
 	"dash":["Disparada dos Cristais","Corrida infinita","Deslize, pule e recolha cristais!","◇",0,"#8fe3c0"],
 }
 static func medal(points:int)->int:

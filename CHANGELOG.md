@@ -1,3 +1,11 @@
+# v0.39 — Cristais do Reino e refinamento do arcade
+
+- Novo puzzle original de troca e combinação de cristais: tabuleiro 7×7, seis elementos com formatos próprios, 18 jogadas válidas, animação de troca, cascatas, poderes por quatro/cinco peças ou cruzamentos, renovação de tabuleiro sem saídas e medalhas por elemento. Sem penalidade por tentativas inválidas e sem cronômetro.
+- Quatro ambientes ilustrados originais, movimento do Draco real na captura e corrida, saltos com preparação/aterrissagem, obstáculos variados e cristais aéreos, alvos animados, memória com cartas virando, ritmo e portal com elementos próprios. Runas caem, essências fluem, fusões têm transição, e o mosaico sinaliza encaixes possíveis.
+- Antecipação suave ao aproximar uma fruta da boca (quando o Draco aceita comida), modulada por elemento e idade; mordidas, sons e custos continuam somente durante uma alimentação aceita.
+- Abertura visual MARKYS / Encantics substitui a imagem padrão Godot. Permissão de microfone Android tratada como suspensão temporária; retorno sem reiniciar, novo toque explícito para gravar, tentativas limitadas de abrir captura, liberação imediata e descarte em pausa real.
+- Testes de permissão, jogo completo e persistência. APK Android de desenvolvimento solicitado; nenhuma mudança de servidor, chave de publicação, crescimento ou regra de proteção infantil.
+
 # v0.38 — Brincadeira de troca de passes
 
 - No jardim e na sala de brincadeiras, arrastar e soltar a bola inicia um turno completo: observar o objeto, prever sua trajetória, aproximar-se pelo chão, apoiar as patas antes da devolução e acompanhar a bola física com os olhos. A direção do passe considera a posição em que o jogador pegou a bola.

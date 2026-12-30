@@ -53,6 +53,7 @@ var art_head_radii:=Vector2(32,38)
 var art_head_valid:=false
 var head_touch:=false
 var petting_strength:=0.0
+var presented_food:=0.0
 var stroke_distance:=0.0
 var stroke_voice_sent:=false
 
@@ -228,6 +229,7 @@ func make_wall(at: Vector2, extent: Vector2) -> void:
 	add_child(wall)
 
 func select_prop(kind: String) -> void:
+	presented_food=0.0
 	cancel_ball_round()
 	inspection_pending=false
 	inspection_prop=""
@@ -312,7 +314,13 @@ func expression_frame()->Dictionary:
 		return FaceMotion.stroking(petting_strength,local,species,temperament_stage,bond)
 	if stubborn_hold>0 and stubborn_duration>0 and expression_kind=="":
 		return Emotion.sample("disagree",1.0-stubborn_hold/stubborn_duration,species,temperament_stage,bond,.78,stubborn_side)
-	if expression_kind=="" or expression_duration<=0: return {}
+	if expression_kind=="" or expression_duration<=0:
+		# Anticipation is not a meal: no sound, bite or reward before release.
+		if presented_food>.012 and pressed and drag=="prop" and food_refusal.is_empty() and not sleep_goal and not unwell:
+			var side:=clampf((prop.position.x-mouth_pos().x)*visual_facing/85.0,-1.0,1.0)
+			var eagerness:float=presented_food*[.94,1.0,.92,.72,.55][temperament_stage]*[1.,.82,.90,1.10,.96,.75][species]
+			return {"oral":eagerness*.72,"open":eagerness*.38,"eyes":0.0,"focus":eagerness,"look_mix":0.0,"quiet":eagerness*.50,"body":{"bob":-2.5*eagerness,"tilt":side*.045*eagerness,"scale":Vector2(1.0-.016*eagerness,1.0+.036*eagerness)}}
+		return {}
 	return FaceMotion.sample(expression_kind,expression_elapsed/expression_duration,species,temperament_stage,bond,expression_strength)
 
 func configure_request(kind:String,strength:float)->void:
@@ -457,6 +465,7 @@ func gesture_progress() -> float:
 func suspend_interaction() -> void:
 	if not foreground: return
 	foreground=false
+	presented_food=0.0
 	cancel_ball_round()
 	cancel_expression()
 	clear_refusal()
@@ -688,6 +697,11 @@ func jump() -> void:
 func _physics_process(delta: float) -> void:
 	if not foreground or not is_instance_valid(actor): return
 	motion_clock+=delta
+	# Smoothly prepare to receive a nearby food item, only when welcome.
+	var appetite:=0.0
+	if pressed and drag=="prop" and prop_kind in ["fruit","banquet","stock_food"] and food_refusal.is_empty() and not sleep_goal and not unwell and not balance.holds_body() and refusal_left<=0:
+		appetite=1.0-smoothstep(22.0,108.0,prop.position.distance_to(mouth_pos()))
+	presented_food=move_toward(presented_food,appetite,delta*(3.5 if appetite>presented_food else 6.0))
 	if refusal_left>0:
 		refusal_left=maxf(0,refusal_left-delta)
 		if not refusal_voiced and refusal_pose()>=Emotion.cue(Emotion.refusal(refusal_reason)):

@@ -33,6 +33,8 @@ const Glyph = preload("res://scripts/glyph.gd")
 const MenuIcon = preload("res://scripts/menu_icon.gd")
 const Arcade = preload("res://scripts/arcade.gd")
 const CrystalDash=preload("res://scripts/crystal_dash.gd")
+const CrystalMatch=preload("res://scripts/crystal_match.gd")
+const StarBoard=preload("res://scripts/star_hunt_board.gd")
 const Voice = preload("res://scripts/draco_voice.gd")
 const Network=preload("res://scripts/network_status.gd")
 const WorldFeed=preload("res://scripts/world_feed.gd")
@@ -158,6 +160,7 @@ var ball_variant:=0
 var food_menu_index:=0
 const MealSound=preload("res://scripts/draco_meal_sound.gd")
 var echo_session
+var echo_permission_pause:=false
 var network
 var network_return := "settings"
 var world_feed
@@ -202,7 +205,7 @@ var echo_reward_pet:=""
 var game_hits := 0
 var game_target := -1
 var game_cells: Array[Button] = []
-var game_symbols: Array[Control] = []
+var star_board:Control
 var warning_button: Button
 var fruit_button: Button
 var potion_button: Button
@@ -333,13 +336,17 @@ func _notification(what: int) -> void:
 		motion.reset()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(echo_session) and echo_session.enabled:
 		echo_session.suspend()
+	if what==NOTIFICATION_APPLICATION_FOCUS_IN and app_active and screen=="echo" and is_instance_valid(echo_session):
+		echo_session.resume_permission()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		echo_permission_pause=what==NOTIFICATION_APPLICATION_PAUSED and screen=="echo" and consent_scope=="echo" and parent_unlocked and is_instance_valid(echo_session) and echo_session.permission_handoff()
 		app_active=false
 		habit_room_key=""
 		habit_room_time=0
 		habit_room_recorded=false
-		parent_unlocked=false
-		consent_scope=""
+		if not echo_permission_pause:
+			parent_unlocked=false
+			consent_scope=""
 		if is_instance_valid(network): network.cancel()
 		if is_instance_valid(world_feed): world_feed.invalidate()
 		if is_instance_valid(cloud): cloud.suspend()
@@ -362,7 +369,7 @@ func _notification(what: int) -> void:
 		if is_instance_valid(account):
 			account_mode="menu"
 			account.suspend()
-		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend()
+		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend(echo_permission_pause)
 		if screen=="game":
 			settle_dash_exertion()
 			pause_game()
@@ -379,7 +386,14 @@ func _notification(what: int) -> void:
 			pet.save()
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		app_active=true
-		if screen in NETWORK_SCREENS or screen in ["echo","parent_gate"]:
+		var resume_echo:bool=echo_permission_pause and screen=="echo" and is_instance_valid(echo_session) and echo_session.permission_handoff()
+		echo_permission_pause=false
+		if resume_echo:
+			echo_session.resume_permission()
+			refresh_echo()
+		elif screen in NETWORK_SCREENS or screen in ["echo","parent_gate"]:
+			parent_unlocked=false
+			consent_scope=""
 			screen="house" if pet.born else "select"
 			redraw()
 		if is_instance_valid(art):
@@ -459,9 +473,12 @@ func _process(delta: float) -> void:
 			if is_instance_valid(game_timer_fill): game_timer_fill.size.x=maxf(1,416*game_left/duration)
 		if game_kind=="stars":
 			game_next -= delta
-			if game_next <= 0.0: choose_target()
+			if game_next<=0.0:
+				if is_instance_valid(star_board): star_board.chain=0
+				choose_target()
+			if is_instance_valid(star_board): star_board.advance(delta,game_next)
 		if is_instance_valid(game_timer_label):
-			game_timer_label.text = "%02d s" % ceili(game_left) if duration>0 else "Livre"
+			game_timer_label.text = "%02d s" % ceili(game_left) if duration>0 else "%d jog."%arcade.state.moves if game_kind=="match" and is_instance_valid(arcade) else "Livre"
 			game_timer_label.add_theme_color_override("font_color",Color("#f3aaa0") if duration>0 and game_left<6 else GOLD)
 
 func tick_habit_room(delta:float)->void:
@@ -773,7 +790,7 @@ func redraw() -> void:
 	routine_wallet=null
 	routine_stage=null
 	game_cells.clear()
-	game_symbols.clear()
+	star_board=null
 	stock_selected=""
 	warning_button=null
 	fruit_button=null
@@ -1186,7 +1203,7 @@ func draw_house() -> void:
 		4:
 			icon_button(Rect2(26,720,139,66),"Cristal mágico","echo",func(): choose_object("magic"),STAT_COLORS[3],BG,14)
 			icon_button(Rect2(171,720,139,66),"Eco da voz","echo",open_echo,TEAL,BG,16)
-			icon_button(Rect2(316,720,138,66),"Minijogos (11)","game",open_arcade,GOLD,BG,15)
+			icon_button(Rect2(316,720,138,66),"Minijogos (12)","game",open_arcade,GOLD,BG,15)
 	# Feed the visual simulation with the saved creature's actual needs.
 	refresh_stats()
 	for i in range(5):
@@ -1830,7 +1847,7 @@ func care(stat: int, amount: float, cost: int, message: String,food_key:String="
 
 func vocalize(kind: String) -> void:
 	timed_voice=false
-	if screen=="echo" and is_instance_valid(echo_session) and echo_session.state in ["recording","playing"]: return
+	if screen=="echo" and is_instance_valid(echo_session) and echo_session.state in ["opening","recording","playing"]: return
 	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(voice_player): return
 	voice_variant=(voice_variant+1)%3
 	voice_player.stream=Voice.voice(kind,pet.species,pet.growth_stage(),voice_variant)
@@ -2054,7 +2071,7 @@ func echo_record()->void:
 	if echo_session.state=="recording":
 		echo_session.finish_recording()
 		return
-	if echo_session.state in ["playing","permission"]: return
+	if echo_session.state in ["playing","permission","opening"]: return
 	pet.advance(now())
 	if show_loss() or not pet.can_play():
 		echo_session.clear()
@@ -2130,11 +2147,11 @@ func refresh_echo()->void:
 	var st:String=echo_session.state
 	echo_status.text=echo_session.message if pet.sound else "Ative os sons para ouvir seu Draco."
 	echo_status.add_theme_color_override("font_color",Color("#ffc0ae") if st=="recording" else CREAM)
-	echo_record_button.text="Ativar sons" if not pet.sound else "Parar e ouvir" if st=="recording" else "Aguardando permissão..." if st=="permission" else "Gravar outra fala" if st in ["ready","playing"] else "Gravar minha voz"
-	echo_record_button.disabled=st in ["permission","playing"]
+	echo_record_button.text="Ativar sons" if not pet.sound else "Parar e ouvir" if st=="recording" else "Aguardando permissão..." if st=="permission" else "Preparando..." if st=="opening" else "Gravar outra fala" if st in ["ready","playing"] else "Gravar minha voz"
+	echo_record_button.disabled=st in ["permission","playing","opening"]
 	echo_replay_button.text="Parar áudio" if st=="playing" else "Ouvir novamente"
 	echo_replay_button.disabled=not pet.sound or not st in ["ready","playing"]
-	echo_erase_button.text="Cancelar gravação" if st in ["recording","permission"] else "Apagar voz"
+	echo_erase_button.text="Cancelar gravação" if st in ["recording","permission","opening"] else "Apagar voz"
 	echo_erase_button.disabled=st=="idle" and echo_session.clip==null
 	var col:=Color(Pet.SPECIES[pet.species].color)
 	for i in range(echo_styles.size()):
@@ -2145,7 +2162,7 @@ func refresh_echo()->void:
 			sb.bg_color=col if selected_style else PANEL
 		for name in ["font_color","font_hover_color","font_pressed_color"]:
 			b.add_theme_color_override(name,BG if selected_style else CREAM)
-		b.disabled=st in ["recording","permission"] or not pet.sound
+		b.disabled=st in ["recording","permission","opening"] or not pet.sound
 	echo_voice_label.text=EchoDSP.ELEMENT_LABELS[pet.species] if echo_session.style=="draco" else "Voz aguda e cintilante" if echo_session.style=="fairy" else "Voz eletrônica e divertida"
 	update_echo_animation()
 
@@ -2156,7 +2173,7 @@ func update_echo_animation()->void:
 	echo_meter.state=st
 	echo_meter.level=lerpf(echo_meter.level,strength,.38)
 	echo_meter.progress=echo_session.recorded_seconds/EchoDSP.MAX_SECONDS
-	echo_clock.text="GRAVANDO · %.1f / 6 s" % echo_session.recorded_seconds if st=="recording" else "REPRODUZINDO" if st=="playing" else "Voz privada · não é salva"
+	echo_clock.text="GRAVANDO · %.1f / 6 s" % echo_session.recorded_seconds if st=="recording" else "REPRODUZINDO" if st=="playing" else "CONECTANDO MICROFONE" if st=="opening" else "Voz privada · não é salva"
 	echo_clock.add_theme_color_override("font_color",Color("#ffc0ae") if st=="recording" else CREAM)
 	if is_instance_valid(art):
 		art.mood="cuddle" if st=="recording" else ("laugh" if strength>.15 else "happy") if st=="playing" else pet.current_mood()
@@ -2167,7 +2184,7 @@ func open_arcade() -> void:
 	redraw()
 
 func choose_arcade_page(which:int)->void:
-	arcade_page=clampi(which,0,2)
+	arcade_page=clampi(which,0,3)
 	redraw()
 
 func draw_arcade_menu() -> void:
@@ -2178,11 +2195,11 @@ func draw_arcade_menu() -> void:
 	mini.stage=pet.growth_stage()
 	label(Rect2(114,148,335,39),"Jogos de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
 	label(Rect2(114,190,334,26),"%s  ·  Energia %d%%" % [Pet.SPECIES[pet.species].element,roundi(pet.needs[2])],15,Color(Pet.SPECIES[pet.species].color),BOLD)
-	button(Rect2(28,230,136,42),"Clássicos",func(): choose_arcade_page(0),TEAL if arcade_page==0 else PANEL,BG if arcade_page==0 else CREAM,15,11)
-	button(Rect2(172,230,136,42),"Desafios",func(): choose_arcade_page(1),GOLD if arcade_page==1 else PANEL,BG if arcade_page==1 else CREAM,15,11)
-	button(Rect2(316,230,136,42),"Corrida",func(): choose_arcade_page(2),TEAL if arcade_page==2 else PANEL,BG if arcade_page==2 else CREAM,15,11)
+	for page in range(4):
+		button(Rect2(28+page*107,230,101,42),["Clássicos","Desafios","Corrida","Cristais"][page],func():choose_arcade_page(page),TEAL if arcade_page==page else PANEL,BG if arcade_page==page else CREAM,13,10)
 	var keys:Array=Games.CLASSICS if arcade_page==0 else Games.NEW_GAMES if arcade_page==1 else []
 	if arcade_page==2: draw_dash_feature()
+	if arcade_page==3: draw_match_feature()
 	for i in range(keys.size()):
 		var key:String=keys[i]
 		var info:Array=GAME_INFO[key]
@@ -2243,7 +2260,7 @@ func draw_medals()->void:
 		emblem.tint=CREAM if medal_species==i else c
 		content.add_child(emblem)
 	var col:=Color(Pet.SPECIES[medal_species].color)
-	label(Rect2(25,250,430,26),Pet.SPECIES[medal_species].element+"  ·  "+str(pet.medal_count(medal_species,3))+"/11 ouros",17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,250,430,26),Pet.SPECIES[medal_species].element+"  ·  "+str(pet.medal_count(medal_species,3))+"/"+str(GAME_ORDER.size())+" ouros",17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(GAME_ORDER.size()):
 		var x:=28+(i%2)*214
 		var y:=288+floori(float(i)/2)*61
@@ -2314,25 +2331,27 @@ func draw_game() -> void:
 	if game_kind=="dash":
 		draw_dash_game()
 		return
-	brand("MINIGAME")
-	button(Rect2(351,119,105,34),"Pausar",pause_game,PANEL,CREAM,13,9)
-	label(Rect2(26,158,428,47),GAME_INFO[game_kind][0],30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(26,205,428,34),GAME_INFO[game_kind][2],15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	# Dedicated game screen: no huge generic brand masthead over the playfield.
 	var accent:=Color(Pet.SPECIES[pet.species].color)
-	panel(Rect2(26,249,428,65),PANEL,17,accent.darkened(.42))
-	var avatar=make_art(Rect2(31,251,64,61),pet.species,"pet_icon")
+	label(Rect2(22,19,335,45),GAME_INFO[game_kind][0],26,CREAM,DISPLAY_FONT)
+	button(Rect2(366,21,91,42),"Pausa",pause_game,PANEL,CREAM,14,11)
+	var detail:=world_wrap(Rect2(25,68,430,45),GAME_INFO[game_kind][2],15,MUTED,BOLD)
+	detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	panel(Rect2(22,119,436,78),PANEL,17,accent.darkened(.42))
+	var avatar=make_art(Rect2(28,126,66,62),pet.species,"pet_icon")
 	avatar.stage=pet.growth_stage()
-	label(Rect2(100,254,162,28),pet.pet_name,16,CREAM,BOLD)
-	label(Rect2(100,280,162,22),Pet.SPECIES[pet.species].element,13,accent,BOLD)
-	game_timer_label=label(Rect2(260,254,83,50),"%02d s" % ceili(game_left) if game_left>0 else "Livre",21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	game_score_label=label(Rect2(346,254,100,50),"%d pts" % game_hits,19,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(100,126,160,29),pet.pet_name,17,CREAM,BOLD)
+	label(Rect2(100,157,160,25),Pet.SPECIES[pet.species].element,13,accent,BOLD)
+	game_timer_label=label(Rect2(258,126,85,52),"%02d s" % ceili(game_left) if game_left>0 else "Livre",21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	game_score_label=label(Rect2(345,126,106,52),"%d pts" % game_hits,21,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	if game_left>0:
-		panel(Rect2(32,306,416,4),PANEL_DARK,3)
-		game_timer_fill=panel(Rect2(32,306,416,4),accent,3)
+		panel(Rect2(32,185,416,5),PANEL_DARK,3)
+		game_timer_fill=panel(Rect2(32,185,416,5),accent,3)
+	var board_rect:=Rect2(18,210,444,488)
 	if game_kind!="stars":
-		arcade=ExpandedArcade.new() if game_kind in Games.NEW_GAMES else Arcade.new()
-		arcade.position=Vector2(26,325)
-		arcade.size=Vector2(428,452)
+		arcade=CrystalMatch.new() if game_kind=="match" else ExpandedArcade.new() if game_kind in Games.NEW_GAMES else Arcade.new()
+		arcade.position=board_rect.position
+		arcade.size=board_rect.size
 		arcade.mode=game_kind
 		arcade.species=pet.species
 		arcade.growth_stage=pet.growth_stage()
@@ -2342,26 +2361,37 @@ func draw_game() -> void:
 		arcade.completed.connect(func(): call_deferred("finish_session",session))
 		content.add_child(arcade)
 	else:
-		panel(Rect2(26,329,428,428),PANEL_DARK,20,Color("#47616b"))
+		star_board=StarBoard.new()
+		star_board.species=pet.species
+		star_board.position=board_rect.position
+		star_board.size=board_rect.size
+		content.add_child(star_board)
+		var ratio:=board_rect.size/Vector2(428,470)
 		for i in range(9):
-			var x:=39+(i%3)*137
-			var y:=342+floori(float(i)/3.0)*137
-			game_cells.append(button(Rect2(x,y,128,128),"·",func(): hit_target(i),PANEL,CREAM,34,19))
-			var emblem=ElementSymbol.new()
-			emblem.position=Vector2(x+36,y+36)
-			emblem.size=Vector2(56,56)
-			emblem.species=pet.species
-			emblem.tint=accent.lightened(.18)
-			content.add_child(emblem)
-			emblem.modulate=Color(1,1,1,0.16)
-			game_symbols.append(emblem)
-	game_goal_label=label(Rect2(30,779,173,25),"",12,GOLD,BOLD)
-	panel(Rect2(203,786,245,9),PANEL_DARK,5)
-	game_goal_fill=panel(Rect2(203,786,1,9),GOLD,5)
-	for mark in [5,12]: panel(Rect2(203+245*float(mark)/20-1,784,2,13),CREAM,1)
+			var r:Rect2=star_board.cell_rect(i)
+			var tap:=button(Rect2(board_rect.position+r.position*ratio,r.size*ratio),"",func():hit_target(i),Color.TRANSPARENT,Color.TRANSPARENT,16,0)
+			tap.self_modulate.a=0
+			game_cells.append(tap)
+	game_goal_label=label(Rect2(25,715,178,30),"",13,GOLD,BOLD)
+	panel(Rect2(203,728,245,9),PANEL_DARK,5)
+	game_goal_fill=panel(Rect2(203,728,1,9),GOLD,5)
+	for mark in [5,12]: panel(Rect2(203+245*float(mark)/20-1,726,2,13),CREAM,1)
 	update_game_goal()
-	button(Rect2(26,810,428,40),"Encerrar · receber recompensa",finish_game,Color("#37535b"),CREAM,16)
-	footer("Cada ponto vale 2 moedas • Jogo favorito dá mais alegria.")
+	label(Rect2(25,756,430,28),"2 moedas por ponto · Energia %d%%"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(25,800,430,55),"Encerrar e receber recompensa",finish_game,PANEL,CREAM,17,14)
+
+func draw_match_feature()->void:
+	var icon=GameIcon.new()
+	icon.station="match";icon.species=pet.species
+	icon.position=Vector2(180,302);icon.size=Vector2(120,120)
+	content.add_child(icon)
+	panel(Rect2(28,438,424,277),PANEL,16,GOLD.darkened(.38))
+	label(Rect2(38,449,404,43),"Cristais do Reino",30,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(39,496,402,29),"18 jogadas · Alvo: 60 cristais",17,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var guide:=world_wrap(Rect2(45,535,390,74),"Troque vizinhos, faça combinações de 3 ou mais e forme runas de poder. Cascatas contam para seu tesouro.",16,CREAM,BOLD)
+	guide.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	label(Rect2(42,615,396,26),"Recorde do elemento: %d / 20"%pet.element_record(pet.species,"match"),15,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(42,651,396,48),"Combinar cristais",func():start_game("match"),GOLD,BG,20,12)
 
 func update_game_goal()->void:
 	if not is_instance_valid(game_goal_label) or not is_instance_valid(game_goal_fill): return
@@ -2377,15 +2407,15 @@ func choose_target() -> void:
 	last_game_target=game_target
 	game_target=rng.randi_range(0,8)
 	while game_target==last_game_target: game_target=rng.randi_range(0,8)
-	game_next=1.10
-	for i in range(game_cells.size()):
-		if is_instance_valid(game_cells[i]):
-			game_cells[i].text=""
-			game_symbols[i].modulate=Color(1,1,1,1.0 if game_target==i else 0.16)
-			game_cells[i].add_theme_color_override("font_color",GOLD if game_target==i else Color("#597784"))
+	game_next=maxf(.61,1.32-float(game_hits)*.033)
+	if is_instance_valid(star_board): star_board.set_target(game_target,game_next)
 
 func hit_target(i: int) -> void:
-	if screen!="game" or game_paused or not app_active or i!=game_target or game_hits>=20: return
+	if screen!="game" or game_paused or not app_active or game_kind!="stars" or game_hits>=20: return
+	if i!=game_target:
+		if is_instance_valid(star_board): star_board.hit(i,false)
+		return
+	if is_instance_valid(star_board): star_board.hit(i,true)
 	game_hits+=1
 	ping()
 	game_score_label.text="%d pts" % game_hits
@@ -4029,7 +4059,7 @@ func pause_game()->void:
 	if screen!="game" or game_paused: return
 	game_paused=true
 	if is_instance_valid(arcade):
-		if game_kind=="dash": arcade.clear_gesture()
+		if game_kind in ["dash","match"]: arcade.clear_gesture()
 		arcade.set_process(false)
 	game_pause_overlay=Control.new()
 	game_pause_overlay.size=Vector2(480,900)
@@ -4058,7 +4088,7 @@ func resume_game()->void:
 		game_pause_overlay.queue_free()
 	game_pause_overlay=null
 	if is_instance_valid(arcade):
-		if game_kind=="dash": arcade.clear_gesture()
+		if game_kind in ["dash","match"]: arcade.clear_gesture()
 		arcade.set_process(true)
 
 func draw_dash_feature()->void:
