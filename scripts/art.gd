@@ -61,6 +61,7 @@ const ATLAS_PATH := "res://assets/rooms.webp"
 const PET_ATLAS_PATH := "res://assets/pets.webp"
 const EGG_ATLAS_PATH := "res://assets/eggs.webp"
 const WorldScript=preload("res://scripts/pet_world.gd")
+const RoomObjects=preload("res://scripts/room_interaction.gd")
 const Motion=preload("res://scripts/draco_motion.gd")
 const MotionFrames=preload("res://scripts/draco_motion_frames.gd")
 const LifeMotion=preload("res://scripts/draco_life_motion.gd")
@@ -442,6 +443,107 @@ func room_ambience()->void:
 				oval(p,Vector2(4,7),Color(.96,.59,.74,.65))
 				oval(p+Vector2(4,-3),Vector2(3,5),Color(1,.79,.84,.7))
 
+func room_occluder(vertices:Array)->void:
+	if atlas==null: return
+	var tile:=Vector2(atlas.get_size())/Vector2(3,2)
+	var part:=Rect2(Vector2(room%3,room/3)*tile+Vector2.ONE*2,tile-Vector2.ONE*4)
+	var pts:=PackedVector2Array()
+	var uv:=PackedVector2Array()
+	for v in vertices:
+		var q:Vector2=v
+		pts.append(q)
+		uv.append((part.position+part.size*q/Vector2(440,400))/Vector2(atlas.get_size()))
+	draw_polygon(pts,PackedColorArray([Color.WHITE]),uv,atlas)
+
+func draw_room_activity(foreground:bool)->void:
+	var scene:Dictionary=world.scene_state
+	var pulses:Dictionary=world.scene_pulses
+	if foreground:
+		# The actual painted furniture is composited in front of the Draco
+		# when it overlaps that surface. It is no longer a single flat image.
+		if room==0 and world.rest_progress>.58:
+			room_occluder([Vector2(36,211),Vector2(76,216),Vector2(154,216),Vector2(219,204),Vector2(225,231),Vector2(38,238)])
+		if room==2 and world.perch_progress>.22:
+			room_occluder([Vector2(32,186),Vector2(64,202),Vector2(128,208),Vector2(185,200),Vector2(220,178),Vector2(212,222),Vector2(179,239),Vector2(61,240),Vector2(36,216)])
+		if room==3:
+			room_occluder([Vector2(0,318),Vector2(18,328),Vector2(40,348),Vector2(57,373),Vector2(81,400),Vector2(0,400)])
+			room_occluder([Vector2(440,314),Vector2(421,329),Vector2(405,350),Vector2(387,378),Vector2(370,400),Vector2(440,400)])
+		# Counter/lip touches show depth. The water ripples originate at
+		# actual tiles, and the character can pass in front of the furniture.
+		if room==2 and float(pulses.get("tub",0))>0.0:
+			var v:=float(pulses.tub)/2.2
+			for i in range(9):
+				var q:=Vector2(55+i*15,179-fposmod(t*34+i*11,67))
+				draw_circle(q,5+float(i%3)*3,Color(.62,.93,1,.15*v))
+				draw_arc(q,5+float(i%3)*3,0,TAU,22,Color(.84,.98,1,.55*v),1.1,true)
+		if room==3 and float(pulses.get("flowers",0))>0.0:
+			for i in range(10):
+				var u:=1.0-float(pulses.flowers)/2.2
+				var q:=Vector2(47,136)+Vector2(cos(i*1.7)*u*83,-20-u*66+sin(i)*25)
+				star(q,2.8,Color(1,.82,.54,.8*(1-u)),4)
+		return
+	if room==0:
+		if bool(scene.get("lamp",true)):
+			var p:=RoomObjects.point(room,"lamp")
+			for i in range(6): draw_circle(p,18+i*10,Color(1,.74,.36,.022))
+		else: draw_rect(Rect2(0,0,440,400),Color(.08,.13,.25,.22))
+		if bool(scene.get("window",false)):
+			for i in range(7):
+				var q:=Vector2(210+fposmod(t*19+i*32,165),75+i*17)
+				draw_line(q,q+Vector2(14,-4),Color(.9,.96,1,.24),1.2,true)
+	elif room==1:
+		if bool(scene.get("hearth",true)):
+			var p:=RoomObjects.point(room,"hearth")
+			for i in range(4):
+				var v:=sin(t*4+i*2)*.5+.5
+				draw_circle(p+Vector2(i*10-15,4),17+v*12,Color(1,.47,.12,.035+v*.02))
+		var pulse:=float(pulses.get("cauldron",0))/2.2
+		for i in range(7):
+			var u:=fposmod(t*.48+i*.17,1.0)
+			var q:=Vector2(48+sin(t*1.4+i)*11,137-u*63)
+			draw_circle(q,4+u*10,Color(.87,.77,1,(.065+.13*pulse)*(1-u)))
+			if pulse>.01: star(q,2.4,Color(.93,.78,1,.8*pulse*(1-u)),4)
+	elif room==2:
+		for i in range(4):
+			var u:=fposmod(t*.55+i*.26,1.0)
+			var p:=Vector2(123,175)
+			var points:=PackedVector2Array()
+			for j in range(41):
+				var a:=float(j)*TAU/40
+				points.append(p+Vector2(cos(a),sin(a)*.26)*(15+u*65))
+			draw_polyline(points,Color(.68,.94,1,.38*(1-u)),1.5,true)
+		if bool(scene.get("faucet",false)):
+			for i in range(11):
+				var u:=fposmod(t*1.7+i*.1,1.0)
+				var q:=Vector2(400-24*u,162+u*30)
+				draw_line(q,q+Vector2(-2,8),Color(.71,.94,1,.75*(1-u*.5)),2,true)
+		if float(pulses.get("mirror",0))>0:
+			var a:=float(pulses.mirror)/2.2
+			draw_line(Vector2(367,91),Vector2(405,58),Color(1,1,.9,.6*a),3,true)
+	elif room==3:
+		var strength:=.5+float(pulses.get("fountain",0))/2.2
+		for i in range(12):
+			var u:=fposmod(t*.95+i*.10,1.0)
+			var q:=Vector2(397-9*u+sin(i)*5,112+u*79)
+			draw_line(q,q+Vector2(0,8),Color(.74,.95,1,.45*strength*(1-u*.5)),1.8,true)
+		for i in range(9):
+			var q:=Vector2(16+fposmod(t*11+i*51,414),98+sin(t*.65+i)*38)
+			star(q,2.0,Color(.98,.89,.43,.38+sin(t*1.7+i)*.2),4)
+	elif room==4:
+		var p:=RoomObjects.point(room,"arcade")
+		for i in range(7):
+			var q:=Vector2(349+i*8,138+sin(t*2+i)*7)
+			star(q,2.2,Color(.86,.83,1,.24+.3*pow(sin(t*2+i),2)),4)
+		if float(pulses.get("toys",0))>0:
+			var q:=RoomObjects.point(room,"toys")
+			star(q,7+sin(t*6)*3,Color(1,.91,.58,.8),5)
+	# Subtle glint on the selected physical object, fades instead of an overlay button.
+	for key in pulses:
+		var v:=float(pulses[key])/2.2
+		if v<=0: continue
+		var p:=RoomObjects.point(room,key)
+		star(p+Vector2(0,-19),3.2+4*v,Color(1,.93,.65,.8*v),4)
+
 func _draw() -> void:
 	if size.x < 1.0 or size.y < 1.0: return
 	var sc := size/Vector2(440,400)
@@ -483,6 +585,7 @@ func _draw() -> void:
 		scene_background()
 	if mode=="pet":
 		room_ambience()
+		if is_instance_valid(world): draw_room_activity(false)
 	ambient()
 	if mode in ["egg","birth","newborn"]:
 		draw_nest(sc)
@@ -499,7 +602,8 @@ func _draw() -> void:
 			var feet:Vector2=world.visual_feet()
 			# The shadow stays on the floor (or the bed), not the lifted sprite.
 			var altitude:=maxf(0,WorldScript.FLOOR_Y-world.actor.position.y)
-			var shadow_y:=lerpf(WorldScript.FLOOR_Y,227.0,smoothstep(0.0,1.0,world.rest_progress)) if room==0 else WorldScript.FLOOR_Y
+			var plane_y:float=WorldScript.FLOOR_Y-world.depth*34.0
+			var shadow_y:float=lerpf(plane_y,227.0,smoothstep(0.0,1.0,world.rest_progress)) if room==0 else lerpf(plane_y,205.0,world.perch_progress) if room==2 else plane_y
 			var shadow_alpha:=clampf(1-(altitude+maxf(0,-bob))/250,.17,1)
 			for i in range(5):
 				oval(Vector2(feet.x,shadow_y),Vector2((60-i*8)*shadow_alpha,13-i*1.5),Color(.04,.10,.13,.073*shadow_alpha))
@@ -509,6 +613,7 @@ func _draw() -> void:
 		else: creature()
 		draw_set_transform(Vector2.ZERO,0,sc)
 	if mode=="pet" and is_instance_valid(world):
+		draw_room_activity(true)
 		draw_prop(sc)
 		draw_care_effects(sc)
 		if world.pressed and world.head_touch and world.drag in ["pet_pending","stroke"] and world.petting_strength>.02:
@@ -544,13 +649,13 @@ func raw_body_pose()->Dictionary:
 			"airborne":
 				bob=0
 				spin=clampf(world.actor.velocity.x/1500,-.12,.12)-world.visual_facing*clampf(world.actor.velocity.y/2500,-.11,.11)
-				var stretch:=clampf(absf(world.actor.velocity.y)/2900.0,0,.09)
+				var stretch:=clampf(absf(world.actor.velocity.y)/8500.0,0,.025)
 				squash=Vector2(1-stretch*.55,1+stretch)
 			"land":
-				squash=Vector2(1+.08*world.land_pulse,1-.10*world.land_pulse)
+				squash=Vector2(1+.018*world.land_pulse,1-.025*world.land_pulse)
 				spin=clampf(world.accel_x/14000.0,-.035,.035)
 			"crouch":
-				squash=Vector2(1.025,.97)
+				squash=Vector2(1.008,.988)
 				spin=-.02*world.visual_facing
 			"rest":
 				bob=0
@@ -560,7 +665,7 @@ func raw_body_pose()->Dictionary:
 				spin+=clampf(world.accel_x/10000.0,-.035,.035)
 		if world.turn_progress<1.0 and not world.is_airborne() and not world.balance.holds_body():
 			spin+=world.turn_to*.038*sin(PI*world.turn_progress)
-		squash.x*=lerpf(.87,1.08,clampf(hunger/100.0,0,1))
+		squash=squash.clamp(Vector2(.96,.96),Vector2(1.04,1.04))
 	return {"bob":bob,"spin":spin,"shape":squash}
 
 func visual_body_pose()->Dictionary:
@@ -601,6 +706,9 @@ func advance_life(delta:float)->void:
 		var attentive:=false
 		if world.pressed:
 			target=world.prop.position if world.drag=="prop" else world.pointer
+			attentive=true
+		elif world.pending_scene!="" or world.room_focus!="":
+			target=RoomObjects.point(room,world.pending_scene if world.pending_scene!="" else world.room_focus)
 			attentive=true
 		elif care!="" or world.watch_ball or world.inspection_pending:
 			target=world.prop.position
@@ -705,7 +813,7 @@ func sprite_selection(rest_override:int=-1)->Dictionary:
 	var receiving_care:bool=is_instance_valid(world) and (world.care_kind!="" or world.refusal_left>0 or world.expression_active() or world.stubborn_hold>0) and not world.balance.holds_body()
 	# A hungry draco can still be grumpy between meals. During actual care,
 	# use the rigged original face (urgent mood tint/symptoms stay visible).
-	var irritated:bool=(not is_instance_valid(world) and mood in ["angry","balance_angry"] and not receiving_care) or (is_instance_valid(world) and world.balance.angry_frame())
+	var irritated:bool=(not is_instance_valid(world) and mood in ["angry","balance_angry"] and not receiving_care) or (is_instance_valid(world) and (world.balance.angry_frame() or (world.irritation_left>0 and not receiving_care)))
 	var offset:=0 if stage==0 else 6 if stage==2 else 12
 	if stage==4 and balance_adult!=null and (is_resting or prone or irritated):
 		tex=balance_adult
@@ -750,7 +858,7 @@ func sprite_selection(rest_override:int=-1)->Dictionary:
 	# Locomotion is selected by the actual actor phase, never by elapsed time.
 	# Balance and sleeping still take precedence. The five rows are five ages.
 	var frame_index:=-1
-	if is_instance_valid(world) and not receiving_care and not is_resting and not prone and not world.balance.holds_body():
+	if is_instance_valid(world) and not receiving_care and not is_resting and not prone and not world.balance.holds_body() and world.irritation_left<=0:
 		var phase:String=world.movement_state()
 		if phase=="walk" and walk_cycle_regions.size()==20:
 			frame_index=stage*4+Motion.frame_index(world.gait)
@@ -819,7 +927,7 @@ func motion_pose(id:int)->Dictionary:
 	return {"tex":tex,"region":region,"height":h,"resting":false,"source":key,"ratio":ratio,"size":base}
 
 func motion_plan()->Dictionary:
-	if not is_instance_valid(world) or not world.foreground or world.balance.holds_body() or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
+	if not is_instance_valid(world) or not world.foreground or world.balance.holds_body() or world.irritation_left>0 or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
 		return {}
 	if world.rest_progress>.001:
 		if world.rest_progress<.53: return PoseMotion.pair_plan(0,5,smoothstep(0.0,.53,world.rest_progress))

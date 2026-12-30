@@ -72,8 +72,9 @@ func run()->void:
 		w.pointer_down(w.head_pos())
 		var lift:Vector2=w.origin_pointer-Vector2(0,42)
 		w.pointer_move(lift)
-		check(w.drag=="pet" and w.is_airborne(),"element %d deliberate upward pull still lifts the pet"%species)
+		check(w.drag=="pet_gesture" and not w.is_airborne(),"element %d upward motion never lifts the pet before release"%species)
 		w.pointer_up(lift)
+		check(w.jump_queued,"element %d swipe releases one jump"%species)
 		await frames(80)
 		w.actor.position=Vector2(220,w.FLOOR_Y)
 		w.actor.velocity=Vector2.ZERO; w.target_x=220; w.walk_timer=100

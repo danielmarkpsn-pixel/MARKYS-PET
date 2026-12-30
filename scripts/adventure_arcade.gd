@@ -1,0 +1,540 @@
+extends Control
+# Original Encantics action stations. Simulation is frame-rate independent and
+# the player touches the scene, not an overlay of directional buttons.
+signal scored(points:int)
+signal cue(kind:String)
+signal completed
+const Pointer=preload("res://scripts/touch_pointer.gd")
+const A=preload("res://scripts/arcade_art.gd")
+const Games=preload("res://scripts/game_catalog.gd")
+const Pet=preload("res://scripts/pet_state.gd")
+const Frames=preload("res://scripts/draco_motion_frames.gd")
+const FONT=preload("res://fonts/Nunito_700Bold.ttf")
+const DISPLAY=preload("res://fonts/Fraunces_700Bold.ttf")
+const W:=428.0
+const H:=470.0
+const FLOOR:=405.0
+const CREAM:=Color("#fff4d9")
+const GOLD:=Color("#ffda8a")
+const WALK_NAMES:=["flamy","aqualy","leafy","sky","lumy","shadow"]
+const JUMP_NAMES:=["fire_water","nature_air","light_shadow"]
+# Speed, collision radius, arc acceleration and additional hits.
+const ELEMENTS:=[
+	[515.,17.,0.,1,"Brasa concentrada"],
+	[410.,25.,95.,1,"Jato de maré"],
+	[380.,23.,-32.,1,"Semente espiral"],
+	[640.,12.,0.,2,"Lâmina de vento"],
+	[760.,13.,0.,1,"Raio luminoso"],
+	[365.,29.,-48.,1,"Pulso lunar"]]
+var pointer:=Pointer.new()
+var mode:="islands"
+var species:=0
+var growth_stage:=0
+var difficulty:=1
+var arena_skin:=0
+var fixed_seed:=-1
+var active:=true
+var score:=0
+var lives:=3
+var elapsed:=0.0
+var start_delay:=.7
+var clock:=0.0
+var rng:=RandomNumberGenerator.new()
+var actor:=Vector2(214,FLOOR)
+var velocity:=Vector2.ZERO
+var target:=Vector2(214,FLOOR)
+var facing:=1.0
+var grounded:=true
+var started:=false
+var cooldown:=0.0
+var invulnerable:=0.0
+var stream_distance:=0.0
+var gait:=0.0
+var camera_y:=0.0
+var best_platform:=0
+var next_platform:=1
+var spawn_clock:=0.0
+var objects:Array[Dictionary]=[]
+var projectiles:Array[Dictionary]=[]
+var particles:Array[Dictionary]=[]
+var notices:Array[Dictionary]=[]
+var held:=false
+var aim:=Vector2.ZERO
+var cargo:=0
+var bank:=0
+var shrine:=Vector2(214,110)
+var flash:=0.0
+var walk_tex:Texture2D
+var jump_tex:Texture2D
+var walk_regions:Array[Rect2]=[]
+var jump_regions:Array[Rect2]=[]
+var standing_tex:Texture2D
+var standing_region:Rect2
+var accent:=Color.WHITE
+var last_hit:=Vector2.ZERO
+var ground_pos:=Vector2(0,FLOOR)
+var target_serial:=0
+
+func _ready()->void:
+	mouse_filter=Control.MOUSE_FILTER_STOP
+	clip_contents=true
+	accent=Color(Pet.SPECIES[species].color)
+	var wp:String="res://assets/motion_walk_"+WALK_NAMES[species]+".webp"
+	var jp:String="res://assets/motion_jump_"+JUMP_NAMES[species/2]+".webp"
+	walk_tex=load(wp);jump_tex=load(jp)
+	walk_regions=Frames.for_path(wp);jump_regions=Frames.for_path(jp)
+	var index:=species
+	var rows:=2
+	standing_tex=preload("res://assets/pets.webp")
+	if growth_stage==4: standing_tex=preload("res://assets/guardians.webp")
+	elif growth_stage in [0,2,3]:
+		standing_tex=preload("res://assets/growth.webp");rows=6
+		index+=0 if growth_stage==0 else 6 if growth_stage==2 else 12
+	var tile:=Vector2i(standing_tex.get_size()/Vector2(3,rows))
+	var cell:=Rect2i(Vector2i(index%3,index/3)*tile,tile)
+	var used:=standing_tex.get_image().get_region(cell).get_used_rect()
+	standing_region=Rect2(cell.position+used.position,used.size) if used.has_area() else Rect2(cell)
+	rng.seed=fixed_seed if fixed_seed>=0 else int(Time.get_ticks_usec())+randi()
+	reset_round()
+	queue_redraw()
+
+func reset_round()->void:
+	objects.clear()
+	match mode:
+		"islands":
+			actor=Vector2(214,405);target=actor;grounded=true;camera_y=0;next_platform=1;best_platform=0
+			objects.append({"id":0,"x":214.0,"base":214.0,"y":405.0,"w":124.0,"phase":0.0})
+			for i in range(8): spawn_platform()
+		"wings":
+			actor=Vector2(93,230);target=actor;grounded=false;velocity=Vector2.ZERO
+			for i in range(3): spawn_gate(455+i*240)
+		"hurdles":
+			actor=Vector2(94,FLOOR);target=actor;grounded=true
+			for i in range(3): spawn_hurdle(445+i*245)
+		"blasts":
+			actor=Vector2(214,416);target=actor;grounded=true
+			for i in range(4): spawn_target(i)
+		"lanterns":
+			actor=Vector2(214,355);target=actor;grounded=true;cargo=0
+			for i in range(8): spawn_lantern()
+			for i in range(difficulty+1): objects.append({"kind":"wisp","p":Vector2(68+i*117,210+i*27),"base":Vector2(68+i*117,210+i*27),"phase":rng.randf()*TAU})
+	velocity=Vector2.ZERO
+
+func clear_gesture()->void:
+	pointer.reset();held=false;aim=Vector2.ZERO
+
+func _gui_input(event:InputEvent)->void:
+	if not active or not is_processing(): return
+	var ev:=pointer.read(event,size,Vector2(W,H))
+	if ev.is_empty(): return
+	var p:Vector2=ev.position.clamp(Vector2(12,45),Vector2(W-12,H-28))
+	match ev.phase:
+		"down":
+			held=true;started=true;aim=p
+			match mode:
+				"islands":
+					target.x=clampf(p.x,27,W-27)
+					if grounded: jump_island()
+				"wings": flap()
+				"hurdles": hurdle_jump()
+				"lanterns": target=p
+		"move":
+			aim=p
+			if mode=="islands": target.x=clampf(p.x,27,W-27)
+			elif mode=="lanterns": target=p
+		"up":
+			if mode=="blasts" and held: fire(p)
+			held=false
+		"cancel": clear_gesture()
+	accept_event()
+
+func _process(delta:float)->void:
+	advance(delta)
+	queue_redraw()
+
+func advance(delta:float)->void:
+	if not active or not is_finite(delta) or delta<=0: return
+	var remaining:=minf(delta,.12)
+	while remaining>0.0001 and active:
+		var step:=minf(remaining,1.0/100.0)
+		tick(step)
+		remaining-=step
+
+func tick(dt:float)->void:
+	clock+=dt
+	flash=maxf(0,flash-dt)
+	invulnerable=maxf(0,invulnerable-dt)
+	cooldown=maxf(0,cooldown-dt)
+	for i in range(particles.size()-1,-1,-1):
+		var p:=particles[i]
+		p.life-=dt;p.p+=p.v*dt;p.v.y+=80*dt
+		if p.life<=0: particles.remove_at(i)
+	for i in range(notices.size()-1,-1,-1):
+		notices[i].left-=dt
+		if notices[i].left<=0: notices.remove_at(i)
+	if not started: return
+	elapsed+=dt
+	match mode:
+		"islands": step_islands(dt)
+		"wings": step_wings(dt)
+		"hurdles": step_hurdles(dt)
+		"blasts": step_blasts(dt)
+		"lanterns": step_lanterns(dt)
+
+func gain(n:int,p:Vector2)->void:
+	if not active: return
+	score=mini(20,score+n)
+	scored.emit(score);cue.emit("burst" if mode=="blasts" else "win")
+	burst(p,accent,9)
+	notices.append({"p":p,"left":.7,"text":"+"+str(n)})
+	if score>=20: finish()
+
+func fail(p:Vector2)->void:
+	if invulnerable>0 or not active: return
+	lives-=1;invulnerable=1.0;flash=.35;last_hit=p;cue.emit("miss")
+	burst(p,Color("#ffab8e"),8)
+	if lives<=0: finish()
+
+func finish()->void:
+	if not active: return
+	active=false;clear_gesture();completed.emit()
+
+func burst(p:Vector2,color:Color,count:int)->void:
+	for i in range(count):
+		particles.append({"p":p,"v":Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(32,110),"life":rng.randf_range(.28,.65),"color":color})
+	while particles.size()>95: particles.pop_front()
+
+# Floating islands: a real landing is the only event that advances the score.
+func spawn_platform()->void:
+	var prev:Dictionary=objects.back()
+	var x:=clampf(float(prev.base)+rng.randf_range(-95-difficulty*5,95+difficulty*5),59,W-59)
+	objects.append({"id":next_platform,"x":x,"base":x,"y":float(prev.y)-rng.randf_range(59+4*difficulty,76+5*difficulty),"w":117.0-difficulty*14,"phase":rng.randf()*TAU})
+	next_platform+=1
+
+func jump_island()->void:
+	grounded=false;velocity.y=-360.0;cue.emit("wing")
+
+func island_screen(p:Vector2)->Vector2:
+	return p-Vector2(0,camera_y)
+
+func step_islands(dt:float)->void:
+	var old_y:=actor.y
+	velocity.x=move_toward(velocity.x,clampf((target.x-actor.x)*5.3,-215,215),dt*680)
+	actor.x=clampf(actor.x+velocity.x*dt,24,W-24)
+	if absf(velocity.x)>9: facing=signf(velocity.x)
+	velocity.y+=620*dt;actor.y+=velocity.y*dt
+	for platform in objects:
+		platform.x=clampf(float(platform.base)+sin(clock*(.75+.3*difficulty)+float(platform.phase))*float(difficulty-1)*9,53,W-53)
+		if velocity.y>=0 and old_y<=float(platform.y) and actor.y>=float(platform.y) and absf(actor.x-float(platform.x))<float(platform.w)*.5+8:
+			actor.y=platform.y
+			if int(platform.id)>best_platform:
+				best_platform=int(platform.id);gain(1,island_screen(actor)-Vector2(0,20))
+			velocity.y=-360.0;cue.emit("wing")
+			break
+	if actor.y-camera_y<182:
+		camera_y=lerpf(camera_y,actor.y-182,1.0-exp(-dt*8))
+	while objects.size()>1 and float(objects[0].y)-camera_y>H+85: objects.pop_front()
+	while float(objects.back().y)-camera_y>-140: spawn_platform()
+	if actor.y-camera_y>H+55:
+		fail(Vector2(actor.x,H-25))
+		if active:
+			var p:Dictionary=objects[0]
+			for entry in objects:
+				if int(entry.id)==best_platform: p=entry;break
+			actor=Vector2(float(p.x),float(p.y)-1);target.x=actor.x
+			velocity=Vector2(0,-350)
+
+# Wind gates: pass through a moving circular gate in free flight, not a pipe.
+func spawn_gate(at:float)->void:
+	var previous:=float(objects.back().get("y",235)) if not objects.is_empty() else 235.0
+	var y:=clampf(previous+rng.randf_range(-81,81),145,320)
+	objects.append({"x":at,"y":y,"base":y,"gap":156.0-(difficulty-1)*16.0,"phase":rng.randf()*TAU,"done":false})
+
+func flap()->void:
+	if cooldown>0: return
+	velocity.y=-222.0;cooldown=.12;cue.emit("wing")
+
+func step_wings(dt:float)->void:
+	velocity.y=minf(velocity.y+490*dt,270)
+	actor.y+=velocity.y*dt
+	var speed:=124.0+difficulty*17+score*1.8
+	stream_distance+=speed*dt
+	for gate in objects:
+		gate.x-=speed*dt
+		gate.y=float(gate.base)+sin(clock*.95+float(gate.phase))*float(difficulty-1)*13
+		if not gate.done and float(gate.x)<=actor.x:
+			gate.done=true
+			if absf(actor.y-float(gate.y))<=float(gate.gap)*.5-16: gain(1,actor)
+			else: fail(actor);actor.y=float(gate.y);velocity.y=-80
+	while not objects.is_empty() and float(objects[0].x)<-100: objects.pop_front()
+	if objects.is_empty() or float(objects.back().x)<W+50: spawn_gate((float(objects.back().x) if not objects.is_empty() else W)+240)
+	if actor.y<55 or actor.y>H-27:
+		fail(actor);actor.y=clampf(actor.y,80,H-55);velocity.y=100 if actor.y<100 else -190
+
+# Ground obstacle course: single physical jump, actual hit region and pacing.
+func spawn_hurdle(at:float)->void:
+	var kind:=rng.randi_range(0,2 if difficulty>1 else 1)
+	var h:float=[32.,49.,65.][kind]
+	objects.append({"x":at,"h":h,"w":40.0+kind*7,"kind":kind,"done":false,"hit":false})
+
+func hurdle_jump()->void:
+	if not grounded: return
+	velocity.y=-385.0;grounded=false;cue.emit("wing")
+
+func step_hurdles(dt:float)->void:
+	var speed:=151.0+difficulty*24+score*2.1
+	stream_distance+=speed*dt;gait+=speed*dt/26.0
+	velocity.y+=790*dt;actor.y+=velocity.y*dt
+	if actor.y>=FLOOR:
+		if not grounded: cue.emit("landing")
+		actor.y=FLOOR;velocity.y=0;grounded=true
+	for rock in objects:
+		rock.x-=speed*dt
+		if not rock.done and not rock.hit and absf(float(rock.x)-actor.x)<(float(rock.w)*.5+19) and actor.y>FLOOR-float(rock.h)+3:
+			if invulnerable<=0: fail(actor)
+			rock.hit=true
+		if not rock.done and float(rock.x)<actor.x-float(rock.w)*.5-24:
+			rock.done=true
+			if not rock.hit: gain(1,Vector2(actor.x,FLOOR-72))
+	while not objects.is_empty() and float(objects[0].x)<-100: objects.pop_front()
+	if objects.is_empty() or float(objects.back().x)<W+65:
+		spawn_hurdle((float(objects.back().x) if not objects.is_empty() else W)+maxf(215.0,speed*1.16)+rng.randf_range(0,55))
+
+# Elemental target range. Projectiles travel and collide geometrically.
+func spawn_target(lane:int)->void:
+	target_serial+=1
+	var p:=Vector2(79+float(lane%4)*90,rng.randf_range(115,231))
+	objects.append({"kind":"target","id":target_serial,"p":p,"base":p,"phase":rng.randf()*TAU,"r":26.0-(difficulty-1)*3,"decoy":difficulty>=2 and rng.randf()<.15,"dead":false,"lane":lane%4,"age":0.0})
+
+func fire(p:Vector2)->void:
+	if cooldown>0 or not active or p.y>actor.y-37: return
+	var profile:Array=ELEMENTS[species]
+	var source:=actor-Vector2(0,44)
+	var toward:=(p-source).normalized()
+	if toward.y>=-.10: return
+	# Water and shadow have visible arcs; novice aim compensation targets
+	# the chosen point while preserving ballistic flight.
+	var flight:=source.distance_to(p)/float(profile[0])
+	var compensated:=(p-source-Vector2(0,.5*float(profile[2])*flight*flight)).normalized()
+	projectiles.append({"p":source,"prev":source,"v":compensated*float(profile[0]),"life":1.25,"r":float(profile[1]),"hits":int(profile[3]),"hit_ids":[]})
+	cooldown=.32 if species==4 or species==3 else .40;cue.emit("bolt")
+	facing=signf(toward.x) if absf(toward.x)>.1 else facing
+	burst(source,accent,4)
+
+func step_blasts(dt:float)->void:
+	for o in objects:
+		o.age+=dt
+		var lane_center:Vector2=o.base
+		var tempo:=.8+.36*difficulty
+		o.p=lane_center+Vector2(sin(clock*tempo+float(o.phase))*float(difficulty)*8,sin(clock*.8+float(o.phase))*18)
+	for i in range(projectiles.size()-1,-1,-1):
+		var bolt:=projectiles[i]
+		bolt.prev=bolt.p;bolt.v.y+=float(ELEMENTS[species][2])*dt
+		bolt.p+=bolt.v*dt;bolt.life-=dt
+		for o in objects:
+			if o.dead or int(o.id) in bolt.hit_ids or bolt.hits<=0: continue
+			var near:=Geometry2D.get_closest_point_to_segment(o.p,bolt.prev,bolt.p)
+			if near.distance_to(o.p)<float(o.r)+float(bolt.r)*.48:
+				bolt.hit_ids.append(o.id);bolt.hits-=1;o.dead=true
+				if o.decoy: fail(o.p)
+				else: gain(1,o.p)
+		if bolt.life<=0 or bolt.hits<=0 or not Rect2(-70,-80,W+140,H+150).has_point(bolt.p): projectiles.remove_at(i)
+	for i in range(objects.size()-1,-1,-1):
+		if objects[i].dead:
+			var lane:int=objects[i].lane
+			objects.remove_at(i)
+			spawn_target(lane)
+	# Ensure at least two valid targets remain for every seed.
+	var safe:=0
+	for o in objects:
+		if not o.decoy: safe+=1
+	if safe<2:
+		for o in objects:
+			if o.decoy: o.decoy=false;break
+
+# Festival: gather individual lanterns, return to the sanctuary to bank
+# points. Touch directs the Draco; moving wisps scatter unbanked lanterns.
+func spawn_lantern()->void:
+	var p:=Vector2(rng.randf_range(44,W-44),rng.randf_range(180,H-69))
+	objects.append({"kind":"lantern","p":p,"phase":rng.randf()*TAU})
+
+func step_lanterns(dt:float)->void:
+	var before:=actor
+	actor=actor.move_toward(target.clamp(Vector2(29,96),Vector2(W-29,H-34)),dt*(164.0-difficulty*5))
+	var move:=actor-before
+	if absf(move.x)>1: facing=signf(move.x)
+	gait+=move.length()/20.0
+	for i in range(objects.size()-1,-1,-1):
+		var o:=objects[i]
+		if o.kind=="wisp":
+			var base:Vector2=o.base
+			o.p=base+Vector2(sin(clock*(1.0+difficulty*.16)+float(o.phase))*67,cos(clock*.9+float(o.phase))*47)
+			if actor.distance_to(o.p)<32 and invulnerable<=0:
+				if cargo>0: cargo=0;cue.emit("miss");invulnerable=1.0;burst(actor,Color("#ffb2ad"),10)
+				else: fail(actor)
+		elif cargo<3 and actor.distance_to(o.p)<29:
+			cargo+=1;cue.emit("win");burst(o.p,GOLD,7);objects.remove_at(i);spawn_lantern()
+	if cargo>0 and actor.distance_to(shrine)<49:
+		bank+=cargo;gain(cargo,shrine);cargo=0;cue.emit("burst")
+
+func text_at(message:String,at:Vector2,color:=CREAM,fs:=16)->void:
+	draw_string(FONT,at,message,HORIZONTAL_ALIGNMENT_CENTER,W-20,fs,color)
+
+func hero(foot:Vector2,h:float,flight:bool=false,walking:bool=false)->void:
+	var tex:=standing_tex
+	var region:=standing_region
+	if flight and jump_regions.size()==20:
+		tex=jump_tex;region=jump_regions[growth_stage*4+(species%2)*2+1]
+	elif walking and walk_regions.size()==20:
+		tex=walk_tex;region=walk_regions[growth_stage*4+posmod(floori(gait*2.0),4)]
+	var wh:=Vector2(h*region.size.x/region.size.y,h)
+	var alpha:=.48 if invulnerable>0 and fposmod(clock,.12)<.052 else 1.0
+	draw_set_transform(foot*size/Vector2(W,H),clampf(velocity.y/1700,-.11,.12) if flight else 0,size/Vector2(W,H)*Vector2(facing,1))
+	draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region,Color(1,1,1,alpha))
+	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
+
+func polygon(points:Array,c:Color)->void:
+	draw_colored_polygon(PackedVector2Array(points),c)
+
+func island(p:Vector2,w:float,index:int)->void:
+	var x:=w*.5
+	var stone:=Color("#374b58") if arena_skin in [0,1] else Color("#3e4659") if arena_skin in [3,5] else Color("#65533c")
+	polygon([p+Vector2(-x,3),p+Vector2(x,3),p+Vector2(x*.76,19),p+Vector2(x*.17,37),p+Vector2(-x*.19,30),p+Vector2(-x*.73,18)],stone.darkened(.32))
+	polygon([p+Vector2(-x,0),p+Vector2(x,0),p+Vector2(x*.72,15),p+Vector2(-x*.7,16)],stone.lightened(.35))
+	polygon([p+Vector2(-x,0),p+Vector2(-x*.8,-7),p+Vector2(x*.82,-7),p+Vector2(x,0),p+Vector2(x*.68,7),p+Vector2(-x*.72,7)],Color("#9ab481") if arena_skin in [1,4] else Color("#b6b4dc"))
+	draw_line(p+Vector2(-x*.80,-5),p+Vector2(x*.8,-5),CREAM,1.4,true)
+	for i in range(3):
+		var q:=p+Vector2((i-1)*x*.47,14+float(i%2)*7)
+		A.gem(self,q,5.2,(species+index+i)%6,0,.86)
+	if index>best_platform: A.gem(self,p-Vector2(0,19),6.5,(species+index)%6,0,.85)
+
+func draw_gates()->void:
+	for gate in objects:
+		var p:=Vector2(gate.x,gate.y);var r:=float(gate.gap)*.5
+		# Golden curved fins and suspended crystal rings, not rectangular tubes.
+		for segment in [-1,1]:
+			var q:=p+Vector2(0,segment*(r+17))
+			polygon([q+Vector2(-22,-segment*9),q+Vector2(0,-segment*19),q+Vector2(26,segment*8),q+Vector2(12,segment*46),q+Vector2(-12,segment*43)],accent.darkened(.35))
+			A.gem(self,q+Vector2(0,segment*11),14,(species+2)%6,1)
+			draw_line(q+Vector2(0,segment*45),q+Vector2(0,segment*95),Color(.9,.83,.68,.5),2,true)
+		var c:=Color(1,.87,.54,.68)
+		for i in range(3):
+			var q:=PackedVector2Array()
+			for j in range(49):
+				var ang:=float(j)*TAU/48
+				q.append(p+Vector2(cos(ang)*(15+i*4),sin(ang)*(r+i*3)))
+			draw_polyline(q,Color(c.r,c.g,c.b,c.a-float(i)*.16),2.0,true)
+		A.gem(self,p,7,(species+4)%6,0,.65)
+	hero(actor+Vector2(0,22),54,true)
+
+func draw_ground()->void:
+	var palette:=Color("#746d57") if arena_skin in [2,4] else Color("#465970")
+	draw_rect(Rect2(0,FLOOR,W,H-FLOOR),palette.darkened(.27))
+	for i in range(14):
+		var x:=fposmod(i*41-stream_distance,560)-65
+		polygon([Vector2(x,FLOOR),Vector2(x+40,FLOOR),Vector2(x+31,FLOOR+16),Vector2(x-12,FLOOR+16)],palette.lightened(.20))
+		draw_line(Vector2(x,FLOOR+16),Vector2(x+34,FLOOR+16),palette.darkened(.5),2)
+	draw_line(Vector2(0,FLOOR),Vector2(W,FLOOR),GOLD,2,true)
+	for o in objects:
+		var p:=Vector2(o.x,FLOOR);var h:=float(o.h);var w:=float(o.w)*.5
+		if o.kind==0:
+			polygon([p+Vector2(-w,0),p+Vector2(-w*.84,-h*.58),p+Vector2(-w*.13,-h),p+Vector2(w*.73,-h*.74),p+Vector2(w,0)],palette.darkened(.48))
+			polygon([p+Vector2(-w*.84,-h*.58),p+Vector2(-w*.13,-h),p+Vector2(w*.73,-h*.74),p+Vector2(4,-8)],palette.lightened(.30))
+		elif o.kind==1:
+			for i in range(3): A.gem(self,p+Vector2((i-1)*w*.49,-h*.43),h*.50,(species+i+2)%6)
+		else:
+			for i in range(5):
+				var base:=p+Vector2((i-2)*w*.35,0)
+				var tip:=base+Vector2(sin(clock*8+i)*8,-h*(.64+.2*sin(clock*5+i)))
+				polygon([base+Vector2(-10,0),base+Vector2(-8,-h*.36),tip,base+Vector2(10,-h*.34),base+Vector2(12,0)],Color("#e87443"))
+				polygon([base+Vector2(-5,0),tip.lerp(base,.26),base+Vector2(6,0)],Color("#ffd575"))
+	draw_circle(Vector2(actor.x,FLOOR),23*(1.0-clampf((FLOOR-actor.y)/115,0,.65)),Color(.04,.06,.09,.30))
+	hero(actor,65,not grounded,grounded)
+
+func draw_targets()->void:
+	var p:=actor-Vector2(0,13)
+	draw_circle(p,63,Color(.11,.07,.20,.68))
+	draw_arc(p,59,PI,TAU,40,GOLD,2.0,true)
+	for o in objects:
+		var q:Vector2=o.p;var r:=float(o.r)
+		draw_line(Vector2(q.x,52),q-Vector2(0,r),Color(.86,.79,.57,.38),1.3,true)
+		draw_circle(q+Vector2(0,4),r+5,Color(.03,.03,.13,.45))
+		draw_circle(q,r+4,Color("#473447") if o.decoy else Color("#263e54"))
+		draw_arc(q,r+3,0,TAU,36,Color("#f3a38d") if o.decoy else GOLD,2.5,true)
+		A.gem(self,q,r*.72,(species+int(o.id))%6,1 if o.decoy else 0)
+		if o.decoy:
+			draw_line(q-Vector2(12,12),q+Vector2(12,12),Color("#ffb5a7"),3,true)
+			draw_line(q+Vector2(-12,12),q+Vector2(12,-12),Color("#ffb5a7"),3,true)
+	for bolt in projectiles:
+		var q:Vector2=bolt.p;var v:Vector2=bolt.v.normalized()
+		draw_line(q-v*27,q,Color(accent.r,accent.g,accent.b,.34),float(bolt.r)*.72,true)
+		if species==3:
+			polygon([q+v*12,q-v*10+v.orthogonal()*7,q-v*3,q-v*10-v.orthogonal()*7],accent.lightened(.45))
+		elif species==4: draw_line(q-v*24,q+v*6,CREAM,4,true)
+		else:
+			draw_circle(q,float(bolt.r)*.53,Color(accent.r,accent.g,accent.b,.7))
+			draw_circle(q,float(bolt.r)*.24,accent.lightened(.65))
+	if held and aim.y<actor.y-37:
+		var source:=actor-Vector2(0,48);var v:=(aim-source).normalized()
+		for i in range(1,7): draw_circle(source.lerp(aim,float(i)/8),2.1,Color(1,.95,.75,.44))
+		draw_arc(aim,18,0,TAU,36,CREAM,1.5,true)
+	hero(actor,89)
+	draw_string(FONT,Vector2(10,H-13),ELEMENTS[species][4],HORIZONTAL_ALIGNMENT_CENTER,W-20,15,CREAM)
+
+func draw_festival()->void:
+	draw_circle(shrine,47,Color("#294c58"))
+	draw_arc(shrine,47,0,TAU,48,GOLD,3,true)
+	draw_arc(shrine,38,0,TAU,48,Color("#a4e3cc"),1.6,true)
+	for i in range(6):
+		A.gem(self,shrine+Vector2.from_angle(i*TAU/6)*33,8,(species+i)%6)
+	for o in objects:
+		var p:Vector2=o.p
+		if o.kind=="lantern":
+			draw_circle(p,19,Color(1,.81,.29,.12))
+			A.gem(self,p+Vector2(0,sin(clock*2+float(o.phase))*3),13,(species+2)%6,1)
+		else:
+			draw_circle(p,16,Color(.52,.20,.47,.66))
+			draw_arc(p,20,clock*2,clock*2+TAU*.75,28,Color("#f5a5d6"),2.6,true)
+			draw_circle(p+Vector2(-5,-2),3,CREAM);draw_circle(p+Vector2(5,-2),3,CREAM)
+	hero(actor+Vector2(0,18),69,false,actor.distance_to(target)>6)
+	for i in range(cargo):
+		A.gem(self,actor+Vector2((i-1)*14,-65),7,i+species)
+	draw_string(FONT,Vector2(10,H-12),"Carregando %d/3 · leve ao altar"%cargo,HORIZONTAL_ALIGNMENT_CENTER,W-20,15,CREAM)
+
+func _draw()->void:
+	if size.x<=0 or size.y<=0 or standing_tex==null: return
+	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
+	A.scenario(self,Rect2(0,0,W,H),arena_skin)
+	draw_rect(Rect2(0,0,W,H),Color(.05,.07,.13,.18))
+	# Light depth on the board. Direction of drifting scenery depends on
+	# actual scrolling distance, independent from decorative UI.
+	if mode in ["wings","hurdles"]:
+		for i in range(11):
+			var x:=fposmod(i*69-stream_distance*.25,570)-65
+			var y:=90+float(i%5)*48
+			draw_line(Vector2(x,y),Vector2(x+17,y-3),Color(1,.94,.73,.17),1.5,true)
+	if mode=="islands":
+		for o in objects: island(island_screen(Vector2(o.x,o.y)),float(o.w),int(o.id))
+		hero(island_screen(actor),62,not grounded)
+	elif mode=="wings": draw_gates()
+	elif mode=="hurdles": draw_ground()
+	elif mode=="blasts": draw_targets()
+	elif mode=="lanterns": draw_festival()
+	for p in particles:
+		var a:=clampf(float(p.life)*2,0,1)
+		draw_circle(p.p,2.3,Color(p.color.r,p.color.g,p.color.b,a))
+	for n in notices:
+		draw_string(FONT,n.p+Vector2(-18,-18*(1-float(n.left))),n.text,HORIZONTAL_ALIGNMENT_CENTER,50,19,GOLD)
+	draw_rect(Rect2(0,0,W,40),Color("#211a3eea"))
+	for i in range(3):
+		var c:=Color("#ffc7b6") if i<lives else Color("#634d6b")
+		draw_circle(Vector2(24+i*22,19),7,c)
+		draw_circle(Vector2(24+i*22,17),3,c.lightened(.25))
+	draw_string(FONT,Vector2(112,25),"%02d / 20"%score,HORIZONTAL_ALIGNMENT_CENTER,112,17,GOLD)
+	draw_string(FONT,Vector2(242,25),Games.level_name(difficulty),HORIZONTAL_ALIGNMENT_RIGHT,167,13,CREAM)
+	if flash>0: draw_rect(Rect2(0,40,W,H-40),Color(1,.28,.18,.16*flash/.35))
+	if not started:
+		draw_rect(Rect2(38,185,W-76,88),Color("#211a3eea"))
+		draw_rect(Rect2(38,185,W-76,88),GOLD,false,1.5)
+		draw_string(DISPLAY,Vector2(48,218),"Toque para começar",HORIZONTAL_ALIGNMENT_CENTER,W-96,22,CREAM)
+		draw_string(FONT,Vector2(48,246),"Seu Draco está pronto!",HORIZONTAL_ALIGNMENT_CENTER,W-96,14,GOLD)

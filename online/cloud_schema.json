@@ -286,7 +286,12 @@
                           "fusion",
                           "portals",
                           "dash",
-                          "match"
+                          "match",
+                          "islands",
+                          "wings",
+                          "hurdles",
+                          "blasts",
+                          "lanterns"
                         ],
                         [
                           "n",
@@ -561,7 +566,12 @@
                             "fusion",
                             "portals",
                             "dash",
-                            "match"
+                            "match",
+                            "islands",
+                            "wings",
+                            "hurdles",
+                            "blasts",
+                            "lanterns"
                           ],
                           [
                             "n",
@@ -630,7 +640,12 @@
                 "fusion",
                 "portals",
                 "dash",
-                "match"
+                "match",
+                "islands",
+                "wings",
+                "hurdles",
+                "blasts",
+                "lanterns"
               ],
               [
                 "n",
@@ -663,7 +678,12 @@
                   "fusion",
                   "portals",
                   "dash",
-                  "match"
+                  "match",
+                  "islands",
+                  "wings",
+                  "hurdles",
+                  "blasts",
+                  "lanterns"
                 ],
                 [
                   "n",
@@ -916,7 +936,12 @@
                           "fusion",
                           "portals",
                           "dash",
-                          "match"
+                          "match",
+                          "islands",
+                          "wings",
+                          "hurdles",
+                          "blasts",
+                          "lanterns"
                         ],
                         [
                           "n",
@@ -1286,7 +1311,12 @@
                     "fusion",
                     "portals",
                     "dash",
-                    "match"
+                    "match",
+                    "islands",
+                    "wings",
+                    "hurdles",
+                    "blasts",
+                    "lanterns"
                   ],
                   [
                     "n",

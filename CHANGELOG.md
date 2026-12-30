@@ -1,3 +1,11 @@
+# v0.42 — Casa viva e aventuras elementais
+
+- Interação com móveis e objetos, profundidade, banheira com borda em primeiro plano, luz e água persistentes durante a sessão; saída de cômodo com despertar e caminhada antes da transição.
+- Salto por deslize vertical ao soltar, sem arraste/arremesso corporal; irritação temporária por toques rápidos; redução de deformações globais.
+- Sensores ativos por padrão com migração de preferência e indicação de sinal. Filtro independente de aceleração e rotação, queda após agitação repetida.
+- Cinco novas provas com controles touch, colisões, três dificuldades reais, recordes e seis comportamentos de rajadas. Salão com 14 modalidades e 42 níveis; oito novos efeitos originais.
+- Testes de integração para gestos, cenário, sono, banheira, sensores e todas as provas; APK permanece manual. Validação física em aparelho ainda necessária.
+
 # v0.41 — O mundo em movimento
 
 - Nove estações distintas: Bosque Saltitante, Jardim de Runas e Fusão de Cristais deixam o salão; atalhos antigos abrem Disparada ou Cristais do Reino. Recordes e saves históricos são mantidos; rotação diária e medalhas usam o catálogo ativo. Treino de arena exibe somente modalidades vigentes.

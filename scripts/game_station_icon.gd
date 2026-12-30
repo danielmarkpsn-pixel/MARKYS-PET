@@ -8,6 +8,26 @@ var species := 0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 func _draw() -> void:
+	if station in ["islands","wings","hurdles","blasts","lanterns"]:
+		var c:=size/2
+		var r:=minf(size.x,size.y)*.31
+		draw_circle(c,r*1.48,Color("#26364c"))
+		draw_arc(c,r*1.48,0,TAU,40,Color("#ebca83"),1.7,true)
+		match station:
+			"islands":
+				for i in range(3): draw_line(c+Vector2(-r*.9+i*r*.5,r*.7-i*r*.65),c+Vector2(-r*.15+i*r*.5,r*.7-i*r*.65),Color("#b8edb5"),3,true)
+			"wings":
+				draw_arc(c,r*.95,-PI*.75,PI*.75,37,Color("#d4c4ff"),2.6,true)
+				draw_colored_polygon(PackedVector2Array([c+Vector2(-r,-r*.3),c+Vector2(r*.9,-r*.78),c+Vector2(r*.4,r*.26),c+Vector2(-r*.24,r*.75)]),Color("#9ad9f3"))
+			"hurdles":
+				for i in range(2): MagicArt.gem(self,c+Vector2((i-.5)*r,r*.35),r*.65,(species+i)%6)
+			"blasts":
+				draw_arc(c,r*.91,0,TAU,36,Color("#ffdc95"),2,true)
+				MagicArt.gem(self,c,r*.55,species,1)
+			"lanterns":
+				MagicArt.gem(self,c,r*.75,(species+2)%6,1)
+				draw_line(c+Vector2(0,-r*1.2),c+Vector2(0,-r*.8),Color("#f6e6b4"),1.7,true)
+		return
 	if station=="match":
 		var c:=size/2
 		var r:=minf(size.x,size.y)*.30

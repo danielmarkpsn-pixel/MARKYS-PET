@@ -19,6 +19,23 @@ const Emotion=preload("res://scripts/draco_emotion.gd")
 const Meal=preload("res://scripts/draco_meal.gd")
 const CareMotion=preload("res://scripts/draco_care_motion.gd")
 const Balance=preload("res://scripts/balance_reaction.gd")
+const RoomObjects=preload("res://scripts/room_interaction.gd")
+signal scene_action(kind:String)
+signal movement_sound(kind:String)
+var departing:=false
+var depth:=0.0
+var target_depth:=0.0
+var perch_goal:=0.0
+var perch_progress:=0.0
+var room_focus:=""
+var pending_scene:=""
+var scene_state:Dictionary={}
+var scene_pulses:Dictionary={}
+var touch_object:=""
+var poke_times:Array[float]=[]
+var irritation_left:=0.0
+var irritation_duration:=3.6
+var gesture_travel:=0.0
 var balance=Balance.new()
 var swing_x:=0.0
 var swing_direction:=0
@@ -313,7 +330,7 @@ func expression_press_ok(kind:String)->bool:
 	return not pressed or (kind=="giggle" and ((drag=="pet_pending" and not head_touch) or (drag=="prop" and prop_kind=="feather")))
 
 func begin_expression(kind:String,strength:float=1.0)->bool:
-	if not expression_possible(kind) or not expression_press_ok(kind): return false
+	if irritation_left>0 or not expression_possible(kind) or not expression_press_ok(kind): return false
 	var duration:=FaceMotion.duration(kind,species,temperament_stage)
 	if duration<=0: return false
 	if kind=="yawn" and (energy>=30 or unwell): return false
@@ -358,7 +375,7 @@ func configure_request(kind:String,strength:float)->void:
 	if kind in ["request_sick","request_tired","request_food"] and expression_kind in ["giggle","cheer","wonder","greet","ball_pass","ball_invite"]: cancel_expression()
 
 func begin_request()->bool:
-	if request_kind.is_empty() or ball_phase!="" or expression_active() or gesture_kind!="" or inspection_pending or stubborn_hold>0 or active_move or not is_instance_valid(actor): return false
+	if request_kind.is_empty() or ball_phase!="" or irritation_left>0 or expression_active() or gesture_kind!="" or inspection_pending or stubborn_hold>0 or active_move or not is_instance_valid(actor): return false
 	if absf(actor.velocity.x)>12 or absf(actor.position.x-target_x)>9: return false
 	return begin_expression(request_kind,request_strength)
 
@@ -383,7 +400,7 @@ func step_expression(delta:float)->void:
 			if expression_elapsed>=expression_duration: cancel_expression(false)
 	var stroking:=pressed and head_touch and drag in ["pet_pending","stroke"]
 	var goal:=0.0
-	if stroking:
+	if stroking and irritation_left<=0:
 		goal=smoothstep(.12,.65,hold_time)
 		if drag=="stroke": goal=maxf(goal,smoothstep(0.0,50.0,stroke_distance))
 	petting_strength=lerpf(petting_strength,goal,1.0-exp(-delta*(5.5 if goal>petting_strength else 9.0)))
@@ -445,6 +462,8 @@ func configure_appetite(food:String,play:String)->void:
 func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
 	sleep_goal=value
+	pending_scene="";room_focus="";target_depth=0;perch_goal=0
+	irritation_left=0;poke_times.clear()
 	cancel_ball_round()
 	cancel_expression()
 	clear_refusal()
@@ -478,7 +497,7 @@ func configure_life(stage:int, trust:float, allowed:bool) -> void:
 	bond=clampf(trust,0,100)
 	idle_allowed=allowed
 	if not idle_allowed:
-		cancel_balance()
+		if unwell or energy<20 or sleep_goal: cancel_balance()
 		if expression_kind in AUTONOMOUS_EXPRESSIONS: cancel_expression()
 		interrupt_gesture()
 		if not active_move and not sleep_goal and chase_left<=0 and is_instance_valid(actor):
@@ -497,6 +516,7 @@ func gesture_progress() -> float:
 func suspend_interaction() -> void:
 	if not foreground: return
 	foreground=false
+	pending_scene="";room_focus="";touch_object=""
 	presented_food=0.0
 	# Do not finish a serving or a bath invisibly after a real app pause.
 	if care_kind!="" or drag=="prop" or prop_return_duration>0:
@@ -621,20 +641,24 @@ func finish_inspection()->void:
 
 func visual_feet() -> Vector2:
 	if not is_instance_valid(actor): return Vector2(220,FLOOR_Y)
+	if room==2 and perch_progress>0:
+		var u:=smoothstep(0,1,perch_progress)
+		return (actor.position-Vector2(0,depth*34.0)).lerp(Vector2(128,205),u)-Vector2(0,sin(PI*u)*10)
 	if room==0 and rest_progress>0:
 		# Choreographed climb onto the illustrated bed after walking over.
 		var u:=smoothstep(0.0,1.0,rest_progress)
 		return actor.position.lerp(Vector2(129 if temperament_stage>=2 else 109,227),u)-Vector2(0,sin(PI*u)*8.0)
-	return actor.position
+	return actor.position-Vector2(0,depth*34.0)
 
 func visual_scale() -> float:
 	# Keep broad adult elemental wings within the mattress and scene instead
 	# of cutting off a wing at the room boundary.
 	var bed_scale:=.64 if temperament_stage>=3 else .70 if temperament_stage==2 else .76
-	return lerpf(1.0,bed_scale,rest_progress) if room==0 else 1.0
+	if room==2 and perch_progress>0: return lerpf(1.0-depth*.10,.74,perch_progress)
+	return lerpf(1.0-depth*.10,bed_scale,rest_progress) if room==0 else 1.0-depth*.10
 
 func is_airborne() -> bool:
-	return is_instance_valid(actor) and (actor.position.y<FLOOR_Y-2.5 or drag=="pet")
+	return is_instance_valid(actor) and (actor.position.y<FLOOR_Y-2.5)
 
 func clamp_destination(x:float)->float:
 	return clampf(x,room_margin,ROOM_WIDTH-room_margin)
@@ -656,7 +680,7 @@ func cancel_jump()->void:
 func movement_state()->String:
 	if balance.holds_body(): return "balance"
 	if resting: return "rest"
-	if drag=="pet": return "drag"
+	if irritation_left>0 and not moving: return "irritated"
 	if jump_queued: return "crouch"
 	if is_airborne(): return "airborne"
 	if land_pulse>.18: return "land"
@@ -692,6 +716,8 @@ func presentation_grounded(delta:float,grounded:bool)->void:
 
 func walk_to(x: float, manual := true) -> void:
 	if sleep_goal or rest_progress>.02 or not foreground or balance.blocked(): return
+	if manual: pending_scene="";room_focus=""
+	perch_goal=0
 	if balance.holds_body(): cancel_balance()
 	cancel_ball_round()
 	cancel_expression()
@@ -712,6 +738,9 @@ func walk_to(x: float, manual := true) -> void:
 
 func jump() -> void:
 	if sleep_goal or rest_progress>.02 or not foreground or balance.blocked() or not is_instance_valid(actor) or jump_queued or is_airborne() or drag!="": return
+	if perch_progress>.02:
+		instruction.emit("Toque no chão para sair da banheira.")
+		return
 	if balance.holds_body(): cancel_balance()
 	if not play_refusal.is_empty() or energy<30 or unwell:
 		reject(play_refusal if not play_refusal.is_empty() else "tired")
@@ -735,6 +764,21 @@ func jump() -> void:
 func _physics_process(delta: float) -> void:
 	if not foreground or not is_instance_valid(actor): return
 	motion_clock+=delta
+	irritation_left=maxf(0,irritation_left-delta)
+	for key in scene_pulses.keys():
+		scene_pulses[key]=maxf(0,float(scene_pulses[key])-delta)
+	if pending_scene=="" and room_focus!="" and float(scene_pulses.get(room_focus,0))<=0: room_focus=""
+	# Depth is eased and from floor movement only, never finger translation.
+	var old_depth:=depth
+	perch_progress=move_toward(perch_progress,perch_goal,delta*1.8)
+	if not is_airborne() and not sleep_goal and not balance.holds_body():
+		depth=move_toward(depth,target_depth,delta*1.8)
+	elif sleep_goal: depth=move_toward(depth,0.0,delta*2)
+	if pending_scene!="" and not sleep_goal and perch_progress<.02 and absf(actor.position.x-target_x)<9 and absf(actor.velocity.x)<18 and absf(depth-target_depth)<.12:
+		var arrived:=pending_scene
+		pending_scene=""
+		room_focus=arrived
+		activate_room(arrived)
 	step_prop_return(delta)
 	prop_spawn=move_toward(prop_spawn,1.0,delta*4.0)
 	if touch_kind!="":
@@ -787,7 +831,7 @@ func _physics_process(delta: float) -> void:
 		hold_time+=delta
 		# A still or stroked head is comfort, not a forced tickle.
 		# Belly hold retains the original tickle shortcut.
-		if drag=="pet_pending" and not head_touch and not held_tickled and hold_time>.75:
+		if drag=="pet_pending" and not head_touch and not held_tickled and hold_time>.75 and irritation_left<=0:
 			held_tickled=true
 			if play_refusal.is_empty(): interaction.emit("tickle")
 			else: interaction.emit("cuddle")
@@ -802,16 +846,6 @@ func _physics_process(delta: float) -> void:
 	var rest_rate:float=[1.9,1.7,1.62,1.45,1.30][temperament_stage]
 	rest_progress=move_toward(rest_progress,1.0 if resting else 0.0,delta*rest_rate)
 	rest_time=rest_time+delta if resting else 0.0
-	if drag=="pet":
-		cancel_jump()
-		moving=false
-		land_pulse=0
-		land_recovery=0
-		walk_presence=0
-		drag_pose_time+=delta
-		was_airborne=true
-		actor.velocity=Vector2.ZERO
-		return
 	drag_pose_time=0
 	# Ball life: trail, bounce squash and a draco that watches it even at rest.
 	if prop_kind=="ball" and is_instance_valid(prop):
@@ -830,7 +864,7 @@ func _physics_process(delta: float) -> void:
 		step_ball_round(delta)
 	else: watch_ball=false
 	if inspection_pending: finish_inspection()
-	if ball_phase=="" and not inspection_pending and not expression_active() and care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
+	if ball_phase=="" and perch_progress<.02 and not inspection_pending and not expression_active() and care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
 		# Wait only after arrival. Old behavior immediately re-routed mid-step.
 		if absf(actor.position.x-target_x)<8 and absf(actor.velocity.x)<15:
 			walk_timer-=delta
@@ -846,7 +880,7 @@ func _physics_process(delta: float) -> void:
 	var dist:=target_x-actor.position.x
 	var desired:=0.0
 	var braking:float=float(element_profile.get("accel",480.0))*1.5
-	if not expression_active() and not resting and rest_progress<=.02 and care_kind=="" and not jump_queued and gesture_kind=="" and stubborn_hold<=0 and absf(dist)>1.5:
+	if not expression_active() and not resting and rest_progress<=.02 and perch_progress<=.02 and care_kind=="" and not jump_queued and gesture_kind=="" and stubborn_hold<=0 and absf(dist)>1.5:
 		var locomotion:float=float(element_profile.get("speed",1.0))
 		var speed:=154.0*speed_scale*locomotion
 		if sleep_goal: speed=maxf(speed,30.0)
@@ -885,6 +919,7 @@ func _physics_process(delta: float) -> void:
 		land_pulse=clampf(prev_velocity_y/460.0,.35,1)
 		land_duration=.16+.09*land_pulse
 		land_recovery=1.0
+		movement_sound.emit("landing")
 		airborne_now=false
 		air_time=0.0
 	else:
@@ -897,14 +932,15 @@ func _physics_process(delta: float) -> void:
 		air_time=0
 	was_airborne=airborne_now
 	var travelled:=absf(actor.position.x-old)
-	if absf(actor.velocity.x)>8 and not airborne_now and not jump_queued and not resting:
-		facing=signf(actor.velocity.x)
+	if (absf(actor.velocity.x)>8 or absf(depth-old_depth)>.012) and not airborne_now and not jump_queued and not resting:
+		if absf(actor.velocity.x)>8: facing=signf(actor.velocity.x)
 		moving=true
-		gait+=travelled/Motion.stride(float(element_profile.get("stride",18.0)),temperament_stage)
+		gait+=(travelled+absf(depth-old_depth)*34.0)/Motion.stride(float(element_profile.get("stride",18.0)),temperament_stage)
 		var step:=floori(gait)
 		if step>last_step:
 			footsteps+=step-last_step
 			last_step=step
+			movement_sound.emit("step")
 	else: moving=false
 	presentation_grounded(delta,grounded)
 	update_turn(delta)
@@ -1254,8 +1290,57 @@ func update_care(delta: float) -> void:
 func mouth_near(p: Vector2) -> bool:
 	return p.distance_to(mouth_pos())<clampf(head_radii().x*.82+18.0,43.0,60.0)
 
+func activate_room(key:String)->void:
+	if key.is_empty(): return
+	scene_pulses[key]=2.2
+	match key:
+		"lamp","hearth","faucet","window":
+			scene_state[key]=not bool(scene_state.get(key,key in ["lamp","hearth"]))
+		"basket":
+			menu_index=(menu_index+1)%menu_foods.size()
+			select_prop("fruit")
+		"tub":
+			select_prop("soap")
+			perch_goal=1.0
+			target_x=actor.position.x
+			walk_timer=99.0
+		"toys": select_prop("ball")
+	scene_action.emit(key)
+
+func request_room_object(key:String)->void:
+	if key.is_empty() or sleep_goal: return
+	if key in ["lamp","window","hearth","faucet"]:
+		activate_room(key)
+		return
+	var aim:=RoomObjects.approach(room,key)
+	walk_to(aim.x,false)
+	target_depth=RoomObjects.floor_depth(aim)
+	pending_scene=key
+	walk_timer=6.0
+	instruction.emit("O Draco vai até o objeto...")
+
+func poke()->bool:
+	# A sequence of deliberate, short taps is different from a soft stroke.
+	while not poke_times.is_empty() and motion_clock-poke_times[0]>1.65: poke_times.pop_front()
+	poke_times.append(motion_clock)
+	var threshold:int=[5,5,5,4,5,4][temperament_stage]
+	if irritation_left>0 or poke_times.size()>=threshold:
+		if irritation_left<=0:
+			irritation_duration=3.6 if temperament_stage==3 else 2.8
+			irritation_left=irritation_duration
+			cancel_expression();interrupt_gesture()
+			active_move=false;target_x=actor.position.x
+			scene_action.emit("annoyed")
+		poke_times.clear()
+		return false
+	return true
+
+func upward_swipe(p:Vector2)->bool:
+	var travel:=p-origin_pointer
+	return travel.y<=-38.0 and -travel.y>absf(travel.x)*1.15
+
 func pointer_down(p: Vector2) -> void:
-	if pressed or care_kind!="" or not foreground or not is_instance_valid(actor) or balance.blocked() or (rest_progress>.02 and not sleep_goal): return
+	if departing or pressed or care_kind!="" or not foreground or not is_instance_valid(actor) or balance.blocked() or (rest_progress>.02 and not sleep_goal) or jump_queued or is_airborne(): return
 	cancel_ball_round()
 	if balance.holds_body(): cancel_balance()
 	cancel_jump()
@@ -1266,6 +1351,9 @@ func pointer_down(p: Vector2) -> void:
 	head_touch=false
 	stroke_distance=0.0
 	stroke_voice_sent=false
+	gesture_travel=0.0
+	touch_object=""
+	pending_scene="";room_focus=""
 	swing_x=p.x; swing_direction=0; swing_count=0; swing_at=-10; swing_start=0
 	pending_tumble=false
 	interrupt_gesture()
@@ -1278,7 +1366,7 @@ func pointer_down(p: Vector2) -> void:
 	last_motion_time=Time.get_ticks_msec()/1000.0
 	throw_velocity=Vector2.ZERO
 	if sleep_goal:
-		drag="wake" if body_near(p) else ""
+		drag="wake" if body_near(p) or RoomObjects.at(room,p)=="bed" else ""
 		return
 	care_kind=""
 	if prop_near(p):
@@ -1309,8 +1397,10 @@ func pointer_down(p: Vector2) -> void:
 		target_x=actor.position.x
 		walk_timer=2.8
 	else:
-		drag="walk"
-		walk_to(p.x)
+		touch_object=RoomObjects.at(room,p)
+		drag="scene" if touch_object!="" else "walk"
+		# Floor taps issue a destination on release; upward swipes never
+		# become a walk or lift command in the meantime.
 
 func pointer_move(p: Vector2) -> void:
 	if not pressed: return
@@ -1321,27 +1411,19 @@ func pointer_move(p: Vector2) -> void:
 	pointer=p
 	last_pointer=p
 	last_motion_time=clock
+	gesture_travel+=distance
 	if drag in ["pet_pending","stroke"]:
 		var gesture_delta:=p-origin_pointer
-		# Short lateral strokes inside the face stay grounded. A deliberate
-		# upward pull or leaving the head zone remains the existing lift.
-		var lift:=absf(gesture_delta.y)>24.0 or not head_near(p,1.34)
-		if head_touch and not lift and (drag=="stroke" or absf(gesture_delta.x)>7.5 and absf(gesture_delta.x)>absf(gesture_delta.y)*1.15):
-			if drag!="stroke":
-				drag="stroke"
-				instruction.emit("Faça carinho com movimentos suaves.")
+		if head_touch and absf(gesture_delta.y)<24.0 and head_near(p,1.34) and (drag=="stroke" or absf(gesture_delta.x)>7.5):
+			drag="stroke"
 			stroke_distance+=minf(distance,18.0)
-		elif (drag=="pet_pending" and gesture_delta.length()>16.0) or (drag=="stroke" and lift):
-			drag="pet"
+		elif gesture_delta.length()>24.0:
+			drag="pet_gesture"
 			head_touch=false
 			petting_strength=0.0
-			# Preserve the original grab offset so a deliberate lift is exact.
-			instruction.emit("Arraste para mover; solte para aterrissar.")
-	if drag=="pet":
-		track_touch_swing(p.x,clock)
-		actor.position=Vector2(clamp_destination(p.x+grab_offset.x),clampf(p.y+grab_offset.y,clampf(body_height+14,105,FLOOR_Y-45),FLOOR_Y-1))
-		actor.velocity=Vector2.ZERO
-		target_x=actor.position.x
+	elif drag=="pet_gesture":
+		# The player may signal, but never attach a body to the finger.
+		pass
 	elif drag=="prop":
 		var old:=prop.position
 		var aim:=p+prop_grab_offset
@@ -1368,12 +1450,6 @@ func pointer_move(p: Vector2) -> void:
 			else: feather_travel=0
 		elif prop_kind=="magic" and body_near(prop.position) and play_refusal.is_empty():
 			touch_contact("magic",coat_uv(prop.position),.55)
-	elif drag=="walk":
-		# Drag updates the same command; it does not issue a new order on every pixel.
-		target_x=clamp_destination(p.x)
-		active_move=true
-		walk_timer=3.4
-
 func pointer_up(p: Vector2) -> void:
 	if not pressed: return
 	if p.distance_to(pointer)>.5: pointer_move(p)
@@ -1384,20 +1460,17 @@ func pointer_up(p: Vector2) -> void:
 	head_touch=false
 	if held=="wake":
 		interaction.emit("wake")
+	elif held in ["pet_pending","stroke","pet_gesture","walk","scene"] and upward_swipe(p):
+		# One grounded impulse only after the finger is released.
+		jump()
 	elif held in ["pet_pending","stroke"]:
-		if not held_tickled: interaction.emit("cuddle")
-	elif held=="pet":
-		if swing_count>=4 and Time.get_ticks_msec()/1000.0-swing_at<.65 and balance.cooldown<=0 and idle_allowed and not unwell and energy>=10:
-			pending_tumble=true
-			actor.velocity=Vector2.ZERO
-			target_x=actor.position.x
-			return
-		var release_age:=maxf(0,Time.get_ticks_msec()/1000.0-last_motion_time)
-		var momentum:=throw_velocity*exp(-release_age*12)
-		actor.velocity=Vector2(momentum.x*.45,clampf(momentum.y*.3,-155,190))
-		target_x=clamp_destination(actor.position.x+actor.velocity.x*.26)
-		walk_timer=2.6
-		instruction.emit("O Draco acompanha seus movimentos.")
+		if not held_tickled and irritation_left<=0:
+			if held=="stroke" and stroke_distance>=12: interaction.emit("cuddle")
+			elif gesture_travel<17 and hold_time<.7 and poke(): interaction.emit("cuddle")
+	elif held=="pet_gesture":
+		if irritation_left<=0: instruction.emit("Deslize para cima para saltar; toque no chão para caminhar.")
+	elif held=="scene":
+		if gesture_travel<30 and RoomObjects.at(room,p)==touch_object: request_room_object(touch_object)
 	elif held=="prop":
 		var kind:=prop_kind
 		if kind in ["fruit","banquet","potion","stock_food","stock_treatment"] and mouth_near(prop.position):
@@ -1422,9 +1495,8 @@ func pointer_up(p: Vector2) -> void:
 				else: begin_ball_round(origin_pointer.x)
 			else: instruction.emit("O objeto caiu. Pegue-o novamente.")
 	elif held=="walk":
-		target_x=clamp_destination(p.x)
-		active_move=true
-		walk_timer=3.4
+		target_depth=RoomObjects.floor_depth(p)
+		walk_to(p.x)
 
 # Repeated side-to-side drag reversals, rather than a single ordinary lift.
 func track_touch_swing(x:float,clock:float)->void:
@@ -1438,7 +1510,7 @@ func track_touch_swing(x:float,clock:float)->void:
 	swing_x=x
 
 func balance_allowed()->bool:
-	return foreground and idle_allowed and not sleep_goal and not unwell and energy>=10 and is_instance_valid(actor) and not pressed and drag=="" and not is_airborne() and not jump_queued and land_pulse<=.18
+	return foreground and not sleep_goal and perch_progress<=.02 and not unwell and energy>=20 and is_instance_valid(actor) and not pressed and drag=="" and not is_airborne() and not jump_queued and land_pulse<=.18
 
 func motion_sample(sample:Dictionary)->void:
 	if balance_allowed(): balance.feed(sample)

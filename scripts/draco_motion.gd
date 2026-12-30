@@ -20,7 +20,7 @@ static func margin(stage:int,body_width:float)->float:
 	return clampf(maxf(STAGE_MARGIN[clampi(stage,0,4)],body_width*.5+12),76,166)
 
 static func turn_scale(progress:float)->float:
-	return 1.0-.25*pow(sin(PI*clampf(progress,0,1)),2)
+	return 1.0-.075*pow(sin(PI*clampf(progress,0,1)),2)
 
 static func desired_speed(distance:float,maximum:float,brake:float)->float:
 	# Stop at the destination without oscillating around it.

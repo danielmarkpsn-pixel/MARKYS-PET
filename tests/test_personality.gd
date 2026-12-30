@@ -83,8 +83,8 @@ func run()->void:
 		check(w.gesture_kind==P.profile(spec).motion and w.gesture_left>0 and ui.pet.coins==wallet and ui.pet.xp==before.xp and ui.pet.needs==before.needs,"element %d spontaneous gesture has no economy or care reward" % spec)
 		w.gesture_left=w.gesture_duration*.51
 		check(valid_pose(ui.art.performance_pose()),"element %d live art consumes distinct gesture pose" % spec)
-		w.pointer_down(Vector2(345,180))
-		w.pointer_up(Vector2(345,180))
+		w.pointer_down(Vector2(345,320))
+		w.pointer_up(Vector2(345,320))
 		check(w.gesture_kind=="" and is_equal_approx(w.target_x,w.clamp_destination(345.0)),"element %d player input interrupts autonomous gesture" % spec)
 		var start_x:float=w.actor.position.x
 		await frames(24)

@@ -75,12 +75,10 @@ func run()->void:
 	ui.pet.start(0,"Flamy",ui.now())
 	ui.pet.needs=[85.0,85.0,85.0,75.0,100.0,60.0]
 	ui.screen="settings"; ui.redraw()
-	check(not ui.motion_enabled,"motion is opt-in by default")
+	check(ui.motion_enabled,"phone motion defaults to enabled")
 	ui.toggle_motion()
-	ui.motion_enabled=false; ui.load_motion_preference()
-	check(ui.motion_enabled,"setting persists locally across app startup")
-	ui.toggle_motion()
-	check(not ui.motion_enabled,"motion can be disabled")
+	ui.motion_enabled=true; ui.load_motion_preference()
+	check(not ui.motion_enabled,"explicit sensor opt-out persists after migration")
 	ui.demo_balance()
 	var w=ui.art.world
 	check(w.balance.state=="sway" and not ui.motion_enabled,"demo works without motion sensor")
@@ -103,13 +101,16 @@ func run()->void:
 	check(w.balance.state=="idle","normal activity resumes automatically")
 	w.actor.position=Vector2(220,w.FLOOR_Y)
 	w.pointer_down(Vector2(220,235))
-	w.drag="pet"
-	var t:=Time.get_ticks_msec()/1000.0
-	for i in range(4): w.track_touch_swing(220.0+(-65.0 if i%2==0 else 65.0),t-.45+i*.14)
+	for i in range(5): w.pointer_move(Vector2(220+(-75 if i%2==0 else 75),235))
 	w.pointer_up(Vector2(220,235))
-	check(w.pending_tumble,"repeated on-screen horizontal drag also triggers same tumble")
-	await frames(4)
-	check(w.balance.state=="sway","touch tumble begins after natural landing")
+	check(not w.pending_tumble and not w.is_airborne() and w.balance.state=="idle","touch may signal but cannot throw or shake body")
+	# Drive the same merged sensor pipeline used by the real phone.
+	ui.motion.reset()
+	for i in range(40): ui.feed_motion(gravity,Vector3.ZERO,gravity,.02)
+	for i in range(60):
+		var force:=Vector3(5.5*(1 if (i/7)%2==0 else -1),0,0)
+		ui.feed_motion(gravity+force,Vector3.ZERO,gravity,.02)
+	check(w.balance.state=="fall","accelerometer samples travel from UI to body and trigger stumble")
 	ui._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	check(w.balance.state=="idle" and not w.pending_tumble and not w.foreground,"pause cancels choreography and input")
 	ui._notification(Node.NOTIFICATION_APPLICATION_RESUMED)

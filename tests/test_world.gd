@@ -51,10 +51,11 @@ func run() -> void:
 	var foot:Vector2=w.actor.position
 	w.pointer_down(foot-Vector2(0,83))
 	w.pointer_move(Vector2(210,100))
-	verify(w.drag=="pet" and w.actor.position.y<250,"drag lifts draco")
+	verify(w.drag=="pet_gesture" and absf(w.actor.position.y-w.FLOOR_Y)<4,"finger cannot lift Draco")
 	w.pointer_up(Vector2(210,100))
-	await frames(70)
-	verify(absf(w.actor.position.y-w.FLOOR_Y)<4,"released draco falls and lands")
+	verify(w.jump_queued,"upward swipe release queues physical jump")
+	await frames(85)
+	verify(absf(w.actor.position.y-w.FLOOR_Y)<4,"Draco completes self-propelled jump and lands")
 	ui.pet.needs[2]=20
 	ui.toggle_sleep()
 	await frames(440)

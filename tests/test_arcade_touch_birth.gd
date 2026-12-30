@@ -24,12 +24,12 @@ func healthy(ui)->void:
 func start(ui,key:String,level:int=1):
 	healthy(ui);ui.start_game(key,level);return ui.arcade
 func run()->void:
-	check(Games.ORDER.size()==9 and not "runes" in Games.ORDER and not "fusion" in Games.ORDER and not "runner" in Games.ORDER,"only nine distinct stations visible")
+	check(Games.ORDER.size()==14 and not "runes" in Games.ORDER and not "fusion" in Games.ORDER and not "runner" in Games.ORDER,"only fourteen distinct stations visible")
 	for key in Games.ORDER:
 		var skins:Dictionary={}
 		for level in range(1,4): skins[Games.realm(key,level)]=true
 		check(skins.size()==3,"each level of "+key+" has a distinct illustrated arena")
-	check(Games.max_level(0)==1 and Games.max_level(5)==2 and Games.max_level(12)==3 and Games.mastery_goal(3)==9,"level and mastery unlocks based on actual records")
+	check(Games.max_level(0)==1 and Games.max_level(5)==2 and Games.max_level(12)==3 and Games.mastery_goal(3)==14,"level and mastery unlocks based on actual records")
 	for spec in range(6):
 		var first:=Birth.sample(0,spec)
 		var flight:=Birth.sample(1.53,spec)

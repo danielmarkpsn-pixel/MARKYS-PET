@@ -2,7 +2,14 @@ extends Control
 
 const MotionTracker=preload("res://scripts/motion_tracker.gd")
 var motion=MotionTracker.new()
-var motion_enabled:=false
+var motion_enabled:=true
+var motion_status_label:Label
+var motion_meter_label:Label
+var motion_house_label:Label
+var motion_sample_peak:=0.0
+var motion_seen_gyro:=false
+var motion_seen_accel:=false
+var motion_scan_time:=0.0
 var motion_path:="user://encantics_motion.cfg"
 var preferences_path:="user://encantics_preferences.cfg"
 # Authorization is scoped to a single optional activity, never a game mode.
@@ -51,6 +58,7 @@ const EchoSession=preload("res://scripts/echo_session.gd")
 const EchoDSP=preload("res://scripts/echo_dsp.gd")
 const EchoMeter=preload("res://scripts/echo_meter.gd")
 const ElementSymbol = preload("res://scripts/element_symbol.gd")
+const AdventureArcade=preload("res://scripts/adventure_arcade.gd")
 const ExpandedArcade=preload("res://scripts/arcade_expanded.gd")
 const GameIcon=preload("res://scripts/game_station_icon.gd")
 const Garden=preload("res://scripts/garden_catalog.gd")
@@ -83,6 +91,10 @@ const STAT_COLORS := [Color("#e7aa6d"),Color("#87c8dc"),Color("#b8a7de"),Color("
 var pet = Pet.new()
 var screen := "select"
 var room := 0
+var next_room_request:=-1
+var room_request_age:=0.0
+var room_request_phase:=""
+var room_scene_cache:Dictionary={}
 var selected := 0
 var cracks := 0
 var content: Control
@@ -250,7 +262,8 @@ var foley_clock:Dictionary={}
 const GAME_FOLEY={
 	"crystal":preload("res://assets/foley/crystal.wav"),"bump":preload("res://assets/foley/bump.wav"),
 	"crack":preload("res://assets/foley/crack.wav"),"hatch":preload("res://assets/foley/hatch.wav"),
-	"flutter":preload("res://assets/foley/flutter.wav"),"pour":preload("res://assets/foley/pour.wav"),"tile":preload("res://assets/foley/tile.wav")
+	"flutter":preload("res://assets/foley/flutter.wav"),"pour":preload("res://assets/foley/pour.wav"),"tile":preload("res://assets/foley/tile.wav"),
+	"annoyed":preload("res://assets/foley/annoyed.wav"),"waking":preload("res://assets/foley/waking.wav"),"landing":preload("res://assets/foley/landing.wav"),"footstep":preload("res://assets/foley/footstep.wav"),"wing":preload("res://assets/foley/wing.wav"),"bolt":preload("res://assets/foley/bolt.wav"),"burst":preload("res://assets/foley/burst.wav"),"object":preload("res://assets/foley/object.wav")
 }
 var tune := AudioStreamWAV.new()
 var rng := RandomNumberGenerator.new()
@@ -432,6 +445,7 @@ func _process(delta: float) -> void:
 	tick_growth(delta)
 	tick_habit_room(delta)
 	update_motion(delta)
+	update_room_request(delta)
 	if app_active and screen=="coop" and coop_due>=0 and Time.get_ticks_msec()>=coop_due:
 		coop_finish_partner()
 	if app_active and screen=="ranking" and is_instance_valid(rank_clock):
@@ -482,6 +496,7 @@ func _process(delta: float) -> void:
 			if screen=="collection": redraw()
 			else: refresh_stats()
 	if screen == "game" and app_active and not game_paused:
+		if game_kind in Games.ADVENTURES and is_instance_valid(arcade) and not arcade.started: return
 		game_play_seconds+=minf(maxf(delta,0),1.0)
 		var duration:float=Games.duration(game_kind,game_difficulty)
 		if duration>0:
@@ -778,13 +793,16 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	if is_instance_valid(art) and is_instance_valid(art.world):
+		room_scene_cache[art.room]=art.world.scene_state.duplicate(true)
+	if screen=="house" and pet.sleeping and room!=0: room=0
+	if screen!="house": next_room_request=-1;room_request_phase=""
 	stop_timed_voice()
 	if (consent_scope=="echo" and screen!="echo") or (consent_scope=="network" and not screen in NETWORK_SCREENS):
 		parent_unlocked=false
 		consent_scope=""
 	if screen!="progress": confirm_import=false
 	if is_instance_valid(meal_player): meal_player.stop()
-	motion.reset()
 	if screen!="coop":
 		coop_preview.clear()
 		coop_due=-1
@@ -1230,6 +1248,9 @@ func draw_house() -> void:
 	art.day_phase=local_day_phase()
 	art.trust=pet.bond
 	art.enable_world()
+	art.world.scene_state=room_scene_cache.get(room,{}).duplicate(true)
+	art.world.scene_action.connect(on_room_action)
+	art.world.movement_sound.connect(on_body_sound)
 	art.world.spontaneous.connect(on_world_spontaneous)
 	art.world.balance_changed.connect(on_world_balance)
 	art.world.interaction.connect(on_world_interaction)
@@ -1250,7 +1271,9 @@ func draw_house() -> void:
 		feedback(message,false))
 	art.world.exertion.connect(on_exertion)
 	art.world.set_sleeping(pet.sleeping)
-	var hints:=["Acaricie a cabeça ou toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Arraste e solte a bola para trocar passes.","Jogue com "+pet.pet_name+" ou grave sua voz."]
+	if mobile_motion():
+		motion_house_label=label(Rect2(291,279,165,22),"Sensor desligado" if not motion_enabled else "Aguardando sensor",11,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	var hints:=["Toque na cama ou luminária. Deslize ↑ para pular.","Toque na cesta ou arraste a fruta até a boca.","Toque na banheira, torneira ou espelho.","Toque na fonte, flores ou brinque com a bola.","Toque no fliperama ou nos brinquedos."]
 	var room_hint:String=Personality.text("sleep",pet.species) if pet.sleeping else hints[room]
 	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else room_hint,16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	warning_button=button(Rect2(26,680,428,34),"",go_to_care,Color("#6c3945"),CREAM,13,10)
@@ -1258,7 +1281,7 @@ func draw_house() -> void:
 	match room:
 		0:
 			sleep_button=icon_button(Rect2(26,720,211,66),"Acordar" if pet.sleeping else "Dormir","bed",toggle_sleep,STAT_COLORS[2],BG,19)
-			icon_button(Rect2(244,720,210,66),"Pular","game",func(): art.world.jump(),PANEL,CREAM,19)
+			icon_button(Rect2(244,720,210,66),"Deslize ↑","game",func(): feedback("Deslize um dedo para cima no cenário e solte.",false),PANEL,CREAM,17)
 		1:
 			fruit_button=icon_button(Rect2(26,720,139,66),"Fruta • 5 M","food",func(): choose_object("fruit"),STAT_COLORS[0],BG,15)
 			button(Rect2(171,720,139,66),str(pet.profile().food)+"\n12 M",func(): choose_object("banquet"),Color(Pet.SPECIES[pet.species].color).darkened(.50),CREAM,13)
@@ -1290,40 +1313,108 @@ var portal_busy := false
 
 func change_room(next_room:int)->void:
 	if next_room==room or portal_busy or next_room<0 or next_room>4 or screen!="house": return
+	if not is_instance_valid(art) or not is_instance_valid(art.world): return
+	# A sleeping creature first gets up in its own room. Never copy a
+	# resting pose into another environment.
+	if pet.sleeping or art.world.rest_progress>.02:
+		next_room_request=next_room;room_request_age=0;room_request_phase="wake"
+		if pet.sleeping: toggle_sleep()
+		feedback("Espere "+pet.pet_name+" se levantar...",false)
+		return
+	if DisplayServer.get_name()=="headless":
+		do_room_transition(next_room)
+		return
+	begin_room_exit(next_room)
+
+func begin_room_exit(next_room:int)->void:
+	if not is_instance_valid(art) or not is_instance_valid(art.world): return
+	next_room_request=next_room;room_request_phase="walk";room_request_age=0
+	art.reset_touch()
+	var w=art.world
+	w.target_depth=0
+	w.departing=true
+	w.walk_to(440.0 if next_room>room else 0.0,false)
+	feedback(pet.pet_name+" está indo para "+ROOM_NAMES[next_room].to_lower()+".",false)
+
+func update_room_request(delta:float)->void:
+	if next_room_request<0: return
+	if not app_active: return
+	if screen!="house" or not is_instance_valid(art) or not is_instance_valid(art.world):
+		next_room_request=-1;room_request_phase="";return
+	room_request_age+=delta
+	var w=art.world
+	var dest:=next_room_request
+	if room_request_phase=="wake":
+		if not pet.sleeping and w.rest_progress<=.02 and (not w.expression_active() or room_request_age>2.0):
+			if DisplayServer.get_name()=="headless": do_room_transition(dest)
+			else: begin_room_exit(dest)
+	elif room_request_phase=="walk":
+		if not pet.sleeping and not w.is_airborne() and w.perch_progress<=.02 and (absf(w.actor.position.x-w.target_x)<9 or room_request_age>2.0):
+			do_room_transition(dest)
+
+func do_room_transition(next_room:int)->void:
 	var previous_room:=room
+	next_room_request=-1;room_request_phase="";room_request_age=0
 	status=""
-	if is_instance_valid(art) and is_instance_valid(art.world): art.world.suspend_interaction()
+	if is_instance_valid(art) and is_instance_valid(art.world):
+		room_scene_cache[room]=art.world.scene_state.duplicate(true)
+		art.world.suspend_interaction()
 	if is_instance_valid(meal_player): meal_player.stop()
 	stop_timed_voice()
 	if DisplayServer.get_name()=="headless" or not is_instance_valid(art):
 		room=next_room;redraw();return
 	portal_busy=true
 	var old_art:=art
-	# Keep the real previous environment visible, with the pet and props
-	# frozen, while the actual next room fades into view underneath.
 	old_art.reparent(self,true)
 	old_art.process_mode=Node.PROCESS_MODE_DISABLED
 	old_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	old_art.z_index=70
 	room=next_room
 	redraw()
-	if not pet.sleeping and is_instance_valid(art.world):
+	if is_instance_valid(art.world):
 		var w=art.world
-		var entry_x:=82.0 if next_room>previous_room else 358.0
+		var entry_x:float=w.room_margin if next_room>previous_room else 440.0-w.room_margin
 		w.actor.position.x=entry_x
+		w.facing=1.0 if next_room>previous_room else -1.0
+		w.visual_facing=w.facing;w.turn_to=w.facing;w.turn_from=w.facing
 		w.walk_to(220.0,false)
 	var shield:=Control.new()
 	shield.size=Vector2(480,900);shield.z_index=95
 	shield.mouse_filter=Control.MOUSE_FILTER_STOP
 	add_child(shield);portal_overlay=shield
-	play_game_foley("flutter")
+	play_game_foley("object",-14)
 	var tw:=create_tween()
-	tw.tween_property(old_art,"modulate:a",0.0,.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(old_art,"modulate:a",0.0,.26).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(func():
 		portal_busy=false
 		if is_instance_valid(old_art): old_art.queue_free()
 		if is_instance_valid(shield): shield.queue_free()
 		portal_overlay=null)
+
+func on_room_action(kind:String)->void:
+	if screen!="house" or not app_active or not is_instance_valid(art.world): return
+	if kind=="annoyed":
+		express("angry",art.world.irritation_duration,"")
+		play_game_foley("annoyed",-2)
+		feedback("Chega de cutucar! "+pet.pet_name+" ficou irritado.",false)
+		return
+	if kind=="bed":
+		if not pet.sleeping: toggle_sleep()
+		return
+	if kind=="arcade":
+		call_deferred("open_arcade")
+		return
+	var messages:Dictionary={"lamp":"Luminária ajustada.","window":"Uma brisa passa pela janela.","cauldron":"A poção borbulha e solta vapor.","hearth":"O fogo encantado mudou.","basket":"Escolha uma fruta da cesta.","tub":"A água está pronta! Pegue o sabonete.","mirror":"O Draco observa o próprio reflexo.","faucet":"A torneira encantada mudou.","flowers":"O Draco mexeu nas flores!","fountain":"A fonte responde com ondas de água.","arch":"O Draco observa a trilha.","toys":"Escolha um brinquedo na estante."}
+	if kind=="basket": food_menu_index=art.world.menu_index
+	play_game_foley("pour" if kind in ["faucet","tub","fountain","cauldron"] else "object",-6)
+	feedback(messages.get(kind,"O Draco descobriu algo novo!"),false)
+	if kind in ["mirror","flowers","arch","fountain","cauldron","basket"]:
+		art.world.begin_expression("sniff" if kind in ["flowers","basket"] else "scan")
+	refresh_stats()
+
+func on_body_sound(kind:String)->void:
+	if screen!="house" or not app_active: return
+	play_game_foley("footstep" if kind=="step" else "landing",-17 if kind=="step" else -5)
 
 func local_day_phase() -> String:
 	var h:int=Time.get_time_dict_from_system().hour
@@ -1761,6 +1852,7 @@ func on_world_interaction(kind: String) -> void:
 		"wake": toggle_sleep()
 		"settled": feedback(Personality.text("sleep",pet.species),false); vocalize("sleep"); voice_next=elapsed+32
 		"jump":
+			play_game_foley("wing",-8)
 			vocalize("jump")
 			pet.needs[2]=maxf(0,float(pet.needs[2])-1.2)
 			pet.needs[0]=maxf(0,float(pet.needs[0])-.4)
@@ -1948,6 +2040,7 @@ func display_mood()->String:
 	if pet.sleeping or pet.needs[4]<60 or pet.needs[0]<18 or pet.needs[1]<15 or pet.needs[2]<30 or pet.diagnosis()!="healthy": return actual
 	if screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
 		var phase:String=art.world.balance.state
+		if art.world.irritation_left>0: return "angry"
 		if phase!="idle": return "balance_angry" if phase=="angry" else phase
 	return emotion_override if elapsed<emotion_until and emotion_override!="" else actual
 
@@ -2016,6 +2109,8 @@ func toggle_sleep() -> void:
 	pet.advance(now())
 	if show_loss(): return
 	pet.sleeping=not pet.sleeping
+	if pet.sleeping and screen=="house" and room!=0:
+		room=0;redraw()
 	attention_elapsed=0
 	emotion_until=0
 	voice_next=elapsed+5
@@ -2026,6 +2121,7 @@ func toggle_sleep() -> void:
 	if not pet.sleeping and is_instance_valid(art):
 		if screen=="house" and is_instance_valid(art.world): played=art.world.begin_expression("wake_up")
 		art.react("wake",status,art.world.expression_duration if played else 0.0)
+	if not pet.sleeping: play_game_foley("waking",-4)
 	if not played: vocalize("tired" if pet.sleeping else "wake")
 	feedback(status,false)
 	ping()
@@ -2301,8 +2397,8 @@ func draw_arcade_menu()->void:
 	label(Rect2(112,145,338,40),"Aventuras de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
 	label(Rect2(112,187,338,27),"%d jogos  •  Energia %d%%"%[GAME_ORDER.size(),roundi(pet.needs[2])],15,TEAL,BOLD)
 	for page in range(4):
-		button(Rect2(28+page*107,229,101,44),["Arcade","Desafios","Corrida","Cristais"][page],func():choose_arcade_page(page),TEAL if arcade_page==page else PANEL,BG if arcade_page==page else CREAM,14,10)
-	var keys:Array=Games.CLASSICS if arcade_page==0 else Games.NEW_GAMES if arcade_page==1 else ["dash"] if arcade_page==2 else ["match"]
+		button(Rect2(28+page*107,229,101,44),["Arcade","Desafios","Aventura","Magia"][page],func():choose_arcade_page(page),TEAL if arcade_page==page else PANEL,BG if arcade_page==page else CREAM,14,10)
+	var keys:Array=Games.PAGES[arcade_page]
 	for i in range(keys.size()):
 		var key:String=keys[i]
 		var info:Array=GAME_INFO[key]
@@ -2319,7 +2415,7 @@ func draw_arcade_menu()->void:
 		shade.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(shade)
 		label(Rect2(x+8,y+(242 if wide else 89),w-16,24),info[1],15 if wide else 12,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		var name_y:=y+(276 if wide else 114)
-		var name_text:=label(Rect2(x+9,name_y,w-18,43),info[0],26 if wide else 17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var name_text:=label(Rect2(x+9,name_y,w-18,43),info[0],26 if wide else 16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		name_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		label(Rect2(x+9,name_y+46,w-18,27),"Nível %d/3  •  %s"%[Games.max_level(best),Games.medal_name(best)],14 if wide else 12,Games.medal_color(best),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		label(Rect2(x+9,name_y+(76 if wide else 68),w-18,24),"Escolher nível  ›",17 if wide else 13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -2394,11 +2490,11 @@ func draw_medals()->void:
 	label(Rect2(25,250,430,26),Pet.SPECIES[medal_species].element+"  ·  "+str(pet.medal_count(medal_species,3))+"/"+str(GAME_ORDER.size())+" ouros",17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(GAME_ORDER.size()):
 		var x:=28+(i%2)*214
-		var y:=288+floori(float(i)/2)*61
+		var y:=281+floori(float(i)/2)*54
 		var key:String=GAME_ORDER[i]
 		var pts:int=pet.element_record(medal_species,key)
 		var color:=Games.medal_color(pts)
-		panel(Rect2(x,y,207,56),PANEL,10,color.darkened(.5))
+		panel(Rect2(x,y,207,51),PANEL,10,color.darkened(.5))
 		var gi=GameIcon.new()
 		gi.station=key
 		gi.species=medal_species
@@ -2406,7 +2502,7 @@ func draw_medals()->void:
 		gi.size=Vector2(39,39)
 		content.add_child(gi)
 		label(Rect2(x+47,y+2,155,24),GAME_INFO[key][0],12,CREAM,BOLD)
-		label(Rect2(x+47,y+27,155,23),"%d pts · %s" % [pts,Games.medal_name(pts)] if pts>0 else "Ainda sem medalha",12,color,BOLD)
+		label(Rect2(x+47,y+25,155,23),"%d pts · %s" % [pts,Games.medal_name(pts)] if pts>0 else "Ainda sem medalha",12,color,BOLD)
 	for i in range(3):
 		var tier:=i+1
 		var goal:int=Games.mastery_goal(tier)
@@ -2482,7 +2578,7 @@ func draw_game() -> void:
 		game_timer_fill=panel(Rect2(32,185,416,5),accent,3)
 	var board_rect:=Rect2(18,210,444,488)
 	if game_kind!="stars":
-		arcade=CrystalMatch.new() if game_kind=="match" else ExpandedArcade.new() if game_kind in Games.NEW_GAMES else Arcade.new()
+		arcade=AdventureArcade.new() if game_kind in Games.ADVENTURES else CrystalMatch.new() if game_kind=="match" else ExpandedArcade.new() if game_kind in Games.NEW_GAMES else Arcade.new()
 		arcade.position=board_rect.position
 		arcade.size=board_rect.size
 		arcade.mode=game_kind
@@ -2629,8 +2725,8 @@ func draw_settings() -> void:
 	menu_icon(Rect2(38,283,44,44),"game")
 	label(Rect2(90,287,210,32),"Movimento do celular",20,CREAM,BOLD)
 	button(Rect2(303,287,135,44),"Ligado" if motion_enabled else "Desligado",toggle_motion,TEAL if motion_enabled else PANEL_DARK,BG if motion_enabled else CREAM,15)
-	label(Rect2(42,337,396,24),"Incline suavemente o celular." if mobile_motion() else "Sem sensor: experimente pelo toque.",14,MUTED)
-	label(Rect2(42,363,396,24),"Ou arraste o Draco de um lado para o outro.",14,MUTED)
+	motion_status_label=label(Rect2(42,337,396,24),"Verificando sensores..." if mobile_motion() else "Sensores disponíveis somente no celular.",14,MUTED)
+	motion_meter_label=label(Rect2(42,363,396,24),"Aguarde a leitura e incline o aparelho." if mobile_motion() else "Teste a animação abaixo.",14,MUTED)
 	button(Rect2(42,399,396,51),"Testar reação do Draco",demo_balance,GOLD,BG,17)
 	panel(Rect2(26,482,428,121),PANEL,18)
 	menu_icon(Rect2(38,488,42,42),"egg")
@@ -2643,7 +2739,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.37")
+	footer("Encantics • Versão 0.42")
 
 func load_legacy_growth_preference()->void:
 	# Read the former choice only to preserve the phase of old v7-v9 saves.
@@ -2735,31 +2831,57 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.37")
+	footer("Encantics • Versão 0.42")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
 
 func load_motion_preference()->void:
 	var cfg:=ConfigFile.new()
-	if cfg.load(motion_path)==OK: motion_enabled=bool(cfg.get_value("device","motion",false))
+	# The old v1 preference was opt-in and often left disabled. Migrate once.
+	if cfg.load(motion_path)==OK and int(cfg.get_value("device","revision",0))>=2:
+		motion_enabled=bool(cfg.get_value("device","motion",true))
+	else:
+		motion_enabled=true
+		cfg.set_value("device","revision",2)
+		cfg.set_value("device","motion",true)
+		cfg.save(motion_path)
 
 func toggle_motion()->void:
 	motion_enabled=not motion_enabled
 	motion.reset()
+	motion_seen_accel=false;motion_seen_gyro=false;motion_available=false;motion_sample_peak=0
 	var cfg:=ConfigFile.new()
+	cfg.set_value("device","revision",2)
 	cfg.set_value("device","motion",motion_enabled)
 	cfg.save(motion_path)
 	redraw()
 
 func update_motion(delta:float)->void:
-	if not (app_active and motion_focused and motion_enabled and mobile_motion() and screen=="house" and is_instance_valid(art) and is_instance_valid(art.world)): return
-	if not art.world.balance_allowed() and art.world.balance.state=="idle":
-		motion.reset()
-		return
-	var sample:Dictionary=motion.sample(Input.get_accelerometer(),Input.get_gyroscope(),Input.get_gravity(),delta)
+	if not (app_active and motion_focused and motion_enabled and mobile_motion()): return
+	# Always sample on an active handset, including the settings screen
+	# and while the pet is walking. Never reset calibration just for a touch.
+	var accel:=Input.get_accelerometer()
+	var gyro:=Input.get_gyroscope()
+	var gravity:=Input.get_gravity()
+	feed_motion(accel,gyro,gravity,delta)
+
+func feed_motion(accel:Vector3,gyro:Vector3,gravity:Vector3,delta:float)->Dictionary:
+	var sample:Dictionary=motion.sample(accel,gyro,gravity,delta)
 	motion_available=sample.available
-	art.world.motion_sample(sample)
+	motion_seen_accel=motion_seen_accel or accel.length()>.08 or gravity.length()>.08
+	motion_seen_gyro=motion_seen_gyro or gyro.length()>.025
+	motion_sample_peak=move_toward(motion_sample_peak,0.0,delta*3.0)
+	motion_sample_peak=maxf(motion_sample_peak,maxf(gyro.length(),float(sample.wobble)*3))
+	motion_scan_time+=delta
+	if screen=="house" and is_instance_valid(motion_house_label):
+		motion_house_label.text="Movimento ativo" if motion_available else "Aguardando sensor"
+	if screen=="settings" and is_instance_valid(motion_status_label):
+		motion_status_label.text="Acelerômetro: %s · Giro: %s"%["ATIVO" if motion_seen_accel else "aguardando","ATIVO" if motion_seen_gyro else "aguardando"]
+		if is_instance_valid(motion_meter_label): motion_meter_label.text="Sinal: %.2f · incline o aparelho"%motion_sample_peak
+	if screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
+		art.world.motion_sample(sample)
+	return sample
 
 func demo_balance()->void:
 	if not pet.born: return
@@ -3503,7 +3625,7 @@ func draw_photo() -> void:
 
 func play_game_foley(kind:String,volume:float=-9.0)->void:
 	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or foley_players.is_empty() or not GAME_FOLEY.has(kind): return
-	if elapsed-float(foley_clock.get(kind,-100.0))<.095: return
+	if elapsed-float(foley_clock.get(kind,-100.0))<(.19 if kind=="footstep" else .095): return
 	foley_clock[kind]=elapsed
 	var fx:AudioStreamPlayer=foley_players[foley_cursor%foley_players.size()]
 	foley_cursor+=1
@@ -3517,6 +3639,7 @@ func on_game_cue(kind:String)->void:
 		# The sequence instrument stays stable so the player can memorize it.
 		vocalize(kind);return
 	match kind:
+		"wing","bolt","burst","landing": play_game_foley(kind,-6)
 		"win": play_game_foley("crystal" if game_kind in ["catch","match","portals"] else "tile")
 		"miss": play_game_foley("bump")
 		"pour": play_game_foley("pour")
