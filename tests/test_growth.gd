@@ -2,6 +2,7 @@ extends SceneTree
 
 const Pet = preload("res://scripts/pet_state.gd")
 const Scene = preload("res://main.tscn")
+const BallPlay=preload("res://scripts/draco_ball_play.gd")
 var failures:=0
 func check(ok:bool, description:String)->void:
 	if ok: print("PASS: "+description)
@@ -97,7 +98,7 @@ func run()->void:
 	w.pointer_down(w.prop.position)
 	w.pointer_move(Vector2(285,200))
 	w.pointer_up(Vector2(285,200))
-	check(w.temperament_stage==4 and w.chase_left>0 and w.chase_left<=3.2,"adult plays for a shorter time")
+	check(w.temperament_stage==4 and w.ball_phase=="watch" and is_equal_approx(w.chase_left,BallPlay.round_seconds(w.species,4)) and w.chase_left<BallPlay.round_seconds(w.species,1),"adult plays for a shorter time")
 	ui.pet.growth_seconds=Pet.DEPARTURE_SECONDS-0.25
 	ui.tick_growth(.5)
 	check(ui.screen=="house" and ui.pet.born and ui.pet.ready_to_depart() and ui.pet.legacy.is_empty(),"100 hours unlocks optional journey without removing companion")

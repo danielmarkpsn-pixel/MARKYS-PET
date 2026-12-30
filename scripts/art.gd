@@ -1154,6 +1154,10 @@ func draw_prop(sc: Vector2) -> void:
 			var fade:=1.0-float(j)/maxf(1.0,float(world.ball_trail.size()))
 			star(tp,3.0+5.0*fade,Color(1,.88,.48,.55*fade),4)
 	oval(Vector2(p.x,WorldScript.FLOOR_Y),Vector2(19*maxf(.3,1-alt/220),5),Color(.1,.14,.13,.19))
+	if kind=="ball" and world.ball_phase=="invite" and not dragging:
+		# The next playable touch target is visible without covering the pet.
+		var shimmer:=.5+.5*sin(world.motion_clock*4.0)
+		draw_arc(p,25+shimmer*3,0,TAU,36,Color(1,.90,.61,.28+.3*shimmer),1.8,true)
 	if world.prop.freeze and not dragging and not world.meal_active() and world.refusal_left<=0:
 		draw_arc(p,24+sin(t*3)*2,0,TAU,32,Color("#ffebbbbd"),2.2,true)
 	var item_scale:=sc

@@ -24,6 +24,7 @@ const Catalog=preload("res://scripts/care_catalog.gd")
 const Guide=preload("res://scripts/care_guide.gd")
 const Personality=preload("res://scripts/draco_personality.gd")
 const Emotion=preload("res://scripts/draco_emotion.gd")
+const BallPlay=preload("res://scripts/draco_ball_play.gd")
 const Habits=preload("res://scripts/draco_habits.gd")
 const SupplyIcon=preload("res://scripts/supply_icon.gd")
 const Art = preload("res://scripts/art.gd")
@@ -153,6 +154,7 @@ var tickle_ready := 0.0
 var voice_player: AudioStreamPlayer
 var meal_player:AudioStreamPlayer
 var meal_variant:=0
+var ball_variant:=0
 var food_menu_index:=0
 const MealSound=preload("res://scripts/draco_meal_sound.gd")
 var echo_session
@@ -1151,6 +1153,7 @@ func draw_house() -> void:
 	art.world.interaction.connect(on_world_interaction)
 	art.world.refused.connect(on_care_refusal)
 	art.world.meal_sound.connect(on_meal_sound)
+	art.world.ball_impact.connect(on_ball_impact)
 	art.world.expression_sound.connect(on_expression_sound)
 	art.world.performance_stopped.connect(stop_timed_voice)
 	art.world.care_authorizer=authorize_care
@@ -1159,7 +1162,7 @@ func draw_house() -> void:
 	art.world.instruction.connect(func(message): feedback(message,false))
 	art.world.exertion.connect(on_exertion)
 	art.world.set_sleeping(pet.sleeping)
-	var hints:=["Acaricie a cabeça ou toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Solte a bola para "+pet.pet_name+" perseguir.","Jogue com "+pet.pet_name+" ou grave sua voz."]
+	var hints:=["Acaricie a cabeça ou toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Arraste e solte a bola para trocar passes.","Jogue com "+pet.pet_name+" ou grave sua voz."]
 	var room_hint:String=Personality.text("sleep",pet.species) if pet.sleeping else hints[room]
 	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else room_hint,16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	warning_button=button(Rect2(26,680,428,34),"",go_to_care,Color("#6c3945"),CREAM,13,10)
@@ -1591,6 +1594,13 @@ func on_meal_sound(kind:String,food:String)->void:
 	meal_player.stream=MealSound.sound(kind,food,meal_variant)
 	meal_player.play()
 
+func on_ball_impact(power:float)->void:
+	# Reuse the care Foley bus; a ball pass and a meal cannot overlap.
+	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(meal_player): return
+	ball_variant=(ball_variant+1)%4
+	meal_player.stream=BallPlay.impact_sound(power,ball_variant)
+	meal_player.play()
+
 func choose_object(kind: String) -> void:
 	if not is_instance_valid(art) or not is_instance_valid(art.world): return
 	if pet.sleeping:
@@ -1605,7 +1615,7 @@ func choose_object(kind: String) -> void:
 	if is_instance_valid(warning_button): warning_button.hide()
 	match kind:
 		"soap": feedback("Hora do banho! Espuma pra todo lado.",false)
-		"ball": feedback("Arraste a bola e solte para arremessar.",false)
+		"ball": feedback("Arraste e solte. Seu Draco devolve a bola!",false)
 		"feather": feedback("Cócegas!",false)
 		"magic": feedback("O cristal desperta a magia.",false)
 		_: feedback("Hora de comer..." if kind!="potion" else "Um golinho de poção...",false)
@@ -1668,7 +1678,7 @@ func on_world_interaction(kind: String) -> void:
 			pet.needs[1]=maxf(0,float(pet.needs[1])-(2.2 if room==3 else .8))
 			pet.save()
 			refresh_stats()
-			feedback(Personality.text("ball",pet.species),true,"play")
+			feedback(Personality.text("ball",pet.species),false)
 
 func refresh_stats() -> void:
 	if screen=="routine":

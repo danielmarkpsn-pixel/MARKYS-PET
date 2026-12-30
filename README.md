@@ -8,7 +8,7 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.37)
+## Estado atual (v0.38)
 
 - Seis Dracos elementais ilustrados, até seis residentes no santuário.
 - Casa com cinco ambientes, 180 novos quadros exclusivos de movimentação (30 formas), passo por distância, virada, preparação de salto e aterrissagem.
@@ -19,8 +19,8 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 - Expressões emocionais contextualizadas: fome, banho, companhia, indisposição e sono têm sequências próprias de olhar, postura, boca e voz; recusa por saciedade deixa a boca fechada, enquanto falta de moedas/estoque gera apenas uma breve reação neutra. Alívio, banho, magia, sabor desagradável e despertar têm performances próprias, sem interromper cuidados reais.
 - Intenções espontâneas ponderadas por espécie, fase, vínculo e ambiente: andar, assinatura elemental, investigar um objeto sem consumi-lo, farejar, se espreguiçar, observar o ambiente ou cumprimentar. O jogador pode interromper a qualquer momento.
 - Memória individual: refeições aceitas, partidas realmente jogadas, carinho, cócegas, bola/cristal e visitas a cômodos formam preferências graduais e reversíveis. O Diário → Meu Draco mostra o que já foi descoberto; os hábitos alteram a curiosidade, o cumprimento, a serenidade e a resposta adolescente, sem bônus econômicos ou punições. O novo ovo começa sem hábitos; os anteriores ficam no álbum e os residentes mantêm seus próprios gostos.
-- O Draco anda, pula, segue o toque,
-  persegue a bola e reage a carinho, cócegas, comida, banho e sono.
+- O Draco anda, pula, segue o toque e reage a carinho, cócegas, comida, banho e sono.
+- Bola de troca de passes: a criatura acompanha o arremesso com os olhos, aproxima-se, apoia as patas, devolve a bola física e convida o jogador a jogar novamente. Cada arremesso rende no máximo um contato; comida, saúde, energia, sono, troca de atividade e pausa interrompem a brincadeira. Os adultos observam e jogam com mais calma.
 - Livro da jornada: 4 capítulos permanentes, objetivos reais de cuidados, medalhas, colheitas, exploração e coleção, com acesso direto a cada atividade.
 - Trilhas encantadas: seis regiões e quatro orientações de cada mapa, três runas, baú opcional, portal, relíquias, medalhas, pistas de rota e um impulso mágico. Cada elemento atravessa um terreno por menos passos. A jornada fica salva durante a pausa, inclusive após fechar o jogo; custos de energia, fome e higiene vêm de passos reais.
 - Pausa manual nos onze minijogos e automática quando o aplicativo vai ao fundo; retomada explícita preserva o estado da partida enquanto o processo estiver vivo.
@@ -61,7 +61,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.37-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.38-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

@@ -3,13 +3,13 @@ extends RefCounted
 # expression, posture and one vocal cue. No game mechanics are modified.
 const DURATIONS:={"request_food":1.9,"request_bath":1.65,"request_company":1.9,"request_sad":2.25,"request_sick":2.45,"request_tired":2.1,
 	"clean":1.65,"relief":2.05,"wonder":1.75,"wake_up":2.2,"cheer":1.45,"taste_bad":1.5,"disagree":1.35,
-	"refuse_full":1.55,"refuse_sick":1.95,"refuse_tired":2.0,"refuse_hungry":1.65,"refuse_quiet":1.1}
+	"refuse_full":1.55,"refuse_sick":1.95,"refuse_tired":2.0,"refuse_hungry":1.65,"refuse_quiet":1.1,"ball_pass":.82,"ball_invite":1.40}
 const VOICES:={"request_food":"hungry","request_bath":"huff","request_company":"attention","request_sad":"cry","request_sick":"sick","request_tired":"tired",
 	"clean":"bath","relief":"relief","wonder":"magic","wake_up":"wake","cheer":"laugh","taste_bad":"taste_bad","disagree":"huff",
-	"refuse_full":"full","refuse_sick":"sick","refuse_tired":"tired","refuse_hungry":"hungry"}
+	"refuse_full":"full","refuse_sick":"sick","refuse_tired":"tired","refuse_hungry":"hungry","ball_pass":"laugh","ball_invite":"curious"}
 const START:={"request_food":.26,"request_bath":.30,"request_company":.31,"request_sad":.27,"request_sick":.28,"request_tired":.31,
 	"clean":.24,"relief":.31,"wonder":.29,"wake_up":.44,"cheer":.20,"taste_bad":.24,"disagree":.30,
-	"refuse_full":.31,"refuse_sick":.28,"refuse_tired":.31,"refuse_hungry":.26}
+	"refuse_full":.31,"refuse_sick":.28,"refuse_tired":.31,"refuse_hungry":.26,"ball_pass":.12,"ball_invite":.39}
 const TEMPO:=[.93,1.12,1.15,.88,.95,1.22]
 const AGE:=[.94,1.0,1.06,1.14,1.24]
 const VIGOR:=[.88,1.0,.88,.75,.56]
@@ -46,6 +46,7 @@ static func refusal(reason:String)->String:
 
 static func voice(kind:String,stage:int,bond:float)->String:
 	if kind=="request_company" and (stage>=4 or bond<20): return "call_soft"
+	if kind in ["ball_pass","ball_invite"] and stage>=4: return "call_soft"
 	return str(VOICES.get(kind,""))
 
 static func cue(kind:String)->float: return float(START.get(kind,.30))
@@ -140,6 +141,20 @@ static func sample(kind:String,u:float,species:int,stage:int,bond:float,strength
 			r.look=Vector2(dir*.36,-.57);r.eyes=.93*prep+.32*stretch;r.focus=.62*settle
 			r.oral=.88*env;r.open=.55*pulse(u,.30,.47,.59,.74);r.quiet=.45*settle
 			bob=-3.0*stretch;tilt=dir*.04*stretch;shape=Vector2(-.05*stretch,.105*stretch)
+		"ball_pass":
+			# A compact follow-through after the actual impulse; keep the
+			# gaze on the moving toy, not a fixed celebratory direction.
+			var push:=pulse(u,0,.14,.32,.73)
+			var grin:=pulse(u,.07,.28,.56,.92)
+			r.look=Vector2(.55,.21);r.look_mix=.18*env
+			r.eyes=.32*grin;r.oral=env*.8;r.open=.48*grin
+			bob=-3.1*push;tilt=.065*push;shape=Vector2(-.033*push,.065*push)
+		"ball_invite":
+			# Glance up from the ball toward the player, pause, then relax.
+			var nod:=pulse(u,.14,.32,.49,.75)
+			r.look=Vector2(dir*.15,-.67);r.focus=.62*phrase;r.eyes=.38*settle
+			r.oral=.80*env;r.open=.42*phrase;r.quiet=.48*settle
+			bob=-2.2*nod;tilt=dir*.055*nod;shape=Vector2(-.026*nod,.035*nod)
 		"cheer":
 			var chuckle:=pow(absf(sin(u*TAU*2.2)),1.7)*phrase
 			r.look=Vector2(dir*.25,-.53);r.eyes=.72*phrase;r.oral=env;r.open=.75*chuckle;r.quiet=.28*settle

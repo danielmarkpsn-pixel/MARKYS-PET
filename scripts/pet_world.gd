@@ -11,6 +11,7 @@ signal balance_changed(state:String)
 signal refused(reason:String)
 signal meal_sound(kind:String,food:String)
 signal expression_sound(kind:String)
+signal ball_impact(power:float)
 signal performance_stopped
 const FaceMotion=preload("res://scripts/draco_expression.gd")
 const Emotion=preload("res://scripts/draco_emotion.gd")
@@ -27,6 +28,7 @@ var pending_tumble:=false
 const Personality=preload("res://scripts/draco_personality.gd")
 const Motion=preload("res://scripts/draco_motion.gd")
 const Intent=preload("res://scripts/draco_intent.gd")
+const BallPlay=preload("res://scripts/draco_ball_play.gd")
 
 const FLOOR_Y := 338.0
 const ROOM_WIDTH := 440.0
@@ -123,11 +125,16 @@ var last_motion_time := 0.0
 var throw_velocity := Vector2.ZERO
 var scrub := 0.0
 var chase_left := 0.0
-var kick_cooldown := 0.0
 var ball_squash := 0.0
 var ball_prev_vy := 0.0
 var ball_trail: Array[Vector2] = []
 var watch_ball := false
+# One player throw is one turn: look, approach, plant paws, return, invite.
+var ball_phase:=""
+var ball_phase_left:=0.0
+var ball_return_x:=220.0
+var ball_prepare_duration:=.20
+var ball_prepare_side:=1.0
 var care_kind := ""
 var food_refusal:=""
 var play_refusal:=""
@@ -221,6 +228,7 @@ func make_wall(at: Vector2, extent: Vector2) -> void:
 	add_child(wall)
 
 func select_prop(kind: String) -> void:
+	cancel_ball_round()
 	inspection_pending=false
 	inspection_prop=""
 	prop_kind=kind
@@ -253,6 +261,7 @@ func select_prop(kind: String) -> void:
 	(prop_shape.shape as CircleShape2D).radius=21.0 if kind=="ball" else 17.0
 	ball_trail.clear()
 	ball_squash=0.0
+	ball_prev_vy=0.0
 	if kind=="ball":
 		prop.freeze=false
 		prop.sleeping=false
@@ -266,7 +275,7 @@ func cancel_expression(interrupted:bool=true)->void:
 	expression_voiced=false
 
 func expression_active()->bool:
-	return expression_kind!="" or (pressed and head_touch and drag in ["pet_pending","stroke"] and petting_strength>.015)
+	return ball_phase=="prepare" or expression_kind!="" or (pressed and head_touch and drag in ["pet_pending","stroke"] and petting_strength>.015)
 
 func expression_possible(kind:String="")->bool:
 	var placed_feather:=kind=="giggle" and drag=="prop" and prop_kind=="feather"
@@ -280,7 +289,7 @@ func begin_expression(kind:String,strength:float=1.0)->bool:
 	var duration:=FaceMotion.duration(kind,species,temperament_stage)
 	if duration<=0: return false
 	if kind=="yawn" and (energy>=30 or unwell): return false
-	if kind in ["giggle","cheer","wonder"] and not play_refusal.is_empty(): return false
+	if kind in ["giggle","cheer","wonder","ball_pass","ball_invite"] and not play_refusal.is_empty(): return false
 	if kind.begins_with("request_") and kind!=request_kind: return false
 	cancel_expression()
 	interrupt_gesture()
@@ -295,6 +304,8 @@ func begin_expression(kind:String,strength:float=1.0)->bool:
 	return true
 
 func expression_frame()->Dictionary:
+	if ball_phase=="prepare":
+		return BallPlay.preparation(1.0-ball_phase_left/maxf(.01,ball_prepare_duration),species,temperament_stage,ball_prepare_side*visual_facing)
 	if pressed and head_touch and drag in ["pet_pending","stroke"] and petting_strength>.015:
 		var local:Vector2=(pointer-head_pos())/head_radii()
 		local.x*=visual_facing
@@ -308,10 +319,10 @@ func configure_request(kind:String,strength:float)->void:
 	request_kind=kind
 	request_strength=clampf(strength,0,1)
 	if expression_kind.begins_with("request_") and expression_kind!=request_kind: cancel_expression()
-	if kind in ["request_sick","request_tired","request_food"] and expression_kind in ["giggle","cheer","wonder","greet"]: cancel_expression()
+	if kind in ["request_sick","request_tired","request_food"] and expression_kind in ["giggle","cheer","wonder","greet","ball_pass","ball_invite"]: cancel_expression()
 
 func begin_request()->bool:
-	if request_kind.is_empty() or expression_active() or gesture_kind!="" or inspection_pending or stubborn_hold>0 or active_move or not is_instance_valid(actor): return false
+	if request_kind.is_empty() or ball_phase!="" or expression_active() or gesture_kind!="" or inspection_pending or stubborn_hold>0 or active_move or not is_instance_valid(actor): return false
 	if absf(actor.velocity.x)>12 or absf(actor.position.x-target_x)>9: return false
 	return begin_expression(request_kind,request_strength)
 
@@ -366,6 +377,7 @@ func refusal_frame()->Dictionary:
 
 func reject(reason:String)->void:
 	if reason.is_empty(): return
+	cancel_ball_round()
 	if refusal_left>.25 and refusal_reason==reason: return
 	clear_stubborn()
 	cancel_expression()
@@ -396,6 +408,7 @@ func configure_appetite(food:String,play:String)->void:
 func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
 	sleep_goal=value
+	cancel_ball_round()
 	cancel_expression()
 	clear_refusal()
 	clear_stubborn()
@@ -444,6 +457,7 @@ func gesture_progress() -> float:
 func suspend_interaction() -> void:
 	if not foreground: return
 	foreground=false
+	cancel_ball_round()
 	cancel_expression()
 	clear_refusal()
 	clear_stubborn()
@@ -489,7 +503,7 @@ func can_inspect()->bool:
 	return is_instance_valid(prop) and prop_kind!="" and not prop_kind in ["stock_treatment","potion"] and prop.linear_velocity.length()<30.0 and prop.position.y>=FLOOR_Y-145.0
 
 func idle_possible()->bool:
-	return not expression_active() and care_kind=="" and refusal_left<=0 and not balance.holds_body() and foreground and idle_allowed and not sleep_goal and drag=="" and not pressed and chase_left<=0 and is_instance_valid(actor) and not is_airborne() and not jump_queued
+	return ball_phase=="" and not expression_active() and care_kind=="" and refusal_left<=0 and not balance.holds_body() and foreground and idle_allowed and not sleep_goal and drag=="" and not pressed and chase_left<=0 and is_instance_valid(actor) and not is_airborne() and not jump_queued
 
 func start_idle_intent(kind:String)->bool:
 	if not idle_possible() or inspection_pending or gesture_kind!="": return false
@@ -632,6 +646,7 @@ func presentation_grounded(delta:float,grounded:bool)->void:
 func walk_to(x: float, manual := true) -> void:
 	if sleep_goal or not foreground or balance.blocked(): return
 	if balance.holds_body(): cancel_balance()
+	cancel_ball_round()
 	cancel_expression()
 	clear_refusal()
 	interrupt_gesture()
@@ -655,6 +670,7 @@ func jump() -> void:
 		reject(play_refusal if not play_refusal.is_empty() else "tired")
 		return
 	if actor.is_on_floor() or actor.position.y>FLOOR_Y-3:
+		cancel_ball_round()
 		clear_stubborn()
 		clear_refusal()
 		cancel_expression()
@@ -703,7 +719,6 @@ func _physics_process(delta: float) -> void:
 	step_expression(delta)
 	gesture_left=maxf(0,gesture_left-delta)
 	if gesture_left<=0 and gesture_kind!="": interrupt_gesture()
-	kick_cooldown=maxf(0,kick_cooldown-delta)
 	if stubborn_hold>0:
 		stubborn_hold=maxf(0,stubborn_hold-delta)
 		if not stubborn_voiced and stubborn_duration>0 and 1.0-stubborn_hold/stubborn_duration>=Emotion.cue("disagree"):
@@ -719,12 +734,11 @@ func _physics_process(delta: float) -> void:
 			held_tickled=true
 			if play_refusal.is_empty(): interaction.emit("tickle")
 			else: interaction.emit("cuddle")
-	chase_left=maxf(0,chase_left-delta)
-	if (not play_refusal.is_empty() or energy<30 or unwell) and chase_left>0:
-		chase_left=0
-		active_move=false
-		target_x=actor.position.x
-		reject(play_refusal if not play_refusal.is_empty() else "tired")
+	if ball_phase!="" and not ball_allowed():
+		var was_playing:=ball_phase in ["watch","seek","prepare"]
+		cancel_ball_round()
+		if was_playing and foreground and not sleep_goal:
+			reject(play_refusal if not play_refusal.is_empty() else "sick" if unwell else "tired")
 	if sleep_goal and not resting and absf(actor.position.x-target_x)<7 and actor.position.y>=FLOOR_Y-5:
 		resting=true
 		interaction.emit("settled")
@@ -751,30 +765,13 @@ func _physics_process(delta: float) -> void:
 			ball_squash=clampf(ball_prev_vy/900.0,.25,.8)
 		ball_prev_vy=prop.linear_velocity.y
 		ball_squash=maxf(0.0,ball_squash-delta*5.5)
-		watch_ball=play_refusal.is_empty() and not sleep_goal and drag!="prop" and prop.linear_velocity.length()>55.0
-		if watch_ball and absf(prop.position.x-actor.position.x)>24.0 and absf(actor.velocity.x)<12.0 and chase_left<=0:
+		watch_ball=ball_allowed() and not pressed and care_kind=="" and (ball_phase!="" or (not expression_active() and prop.linear_velocity.length()>55.0))
+		if watch_ball and ball_phase!="prepare" and absf(prop.position.x-actor.position.x)>24.0 and absf(actor.velocity.x)<12.0 and chase_left<=0 and ball_phase!="invite":
 			facing=signf(prop.position.x-actor.position.x)
-		# A moving ball keeps the chase alive; a still ball lets it end.
-		if chase_left>0 and prop.linear_velocity.length()>120.0:
-			chase_left=maxf(chase_left,1.6)
-	if prop_kind=="ball" and not sleep_goal and drag!="prop" and chase_left>0:
-		# Run to where the ball will be, not where it was.
-		target_x=clamp_destination(prop.position.x+prop.linear_velocity.x*.38)
-		# Pounce when the ball flies close overhead.
-		if not is_airborne() and not jump_queued and kick_cooldown<=0 and absf(actor.position.x-prop.position.x)<64.0 and prop.position.y<actor.position.y-95.0 and prop.linear_velocity.y>-60.0:
-			jump()
-			kick_cooldown=.8
-		if absf(actor.position.x-prop.position.x)<54 and prop.position.y>actor.position.y-64 and kick_cooldown<=0:
-			var kick_dir:=facing
-			if absf(prop.position.x-actor.position.x)>5: kick_dir=signf(prop.position.x-actor.position.x)
-			var power:=rng.randf_range(.85,1.25)
-			prop.apply_central_impulse(Vector2(kick_dir*58.0*power,-52.0*power))
-			prop.apply_torque_impulse(kick_dir*120.0)
-			ball_squash=.55
-			kick_cooldown=1.0
-			interaction.emit("ball_hit")
+		step_ball_round(delta)
+	else: watch_ball=false
 	if inspection_pending: finish_inspection()
-	if not inspection_pending and not expression_active() and care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
+	if ball_phase=="" and not inspection_pending and not expression_active() and care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
 		# Wait only after arrival. Old behavior immediately re-routed mid-step.
 		if absf(actor.position.x-target_x)<8 and absf(actor.velocity.x)<15:
 			walk_timer-=delta
@@ -794,7 +791,7 @@ func _physics_process(delta: float) -> void:
 		var locomotion:float=float(element_profile.get("speed",1.0))
 		var speed:=154.0*speed_scale*locomotion
 		if sleep_goal: speed=maxf(speed,30.0)
-		if chase_left>0 and prop_kind=="ball": speed*=1.55
+		if ball_phase=="seek": speed*=BallPlay.run_scale(temperament_stage)
 		desired=Motion.desired_speed(dist,speed,braking)
 	# A quadruped brakes and plants its feet before reversing. Near standstill,
 	# let the body turn past the midpoint before running in the new direction.
@@ -866,6 +863,103 @@ func _physics_process(delta: float) -> void:
 	if prop_kind!="" and drag!="prop" and (prop.position.y>420 or prop.position.x< -20 or prop.position.x>460):
 		select_prop(prop_kind)
 
+func ball_allowed()->bool:
+	return foreground and not sleep_goal and not unwell and energy>=30 and play_refusal.is_empty() and not balance.holds_body()
+
+func cancel_ball_round()->void:
+	# Keep the physical ball where it is. Interrupting a round never pays out.
+	if ball_phase in ["watch","seek","prepare"] and is_instance_valid(actor):
+		target_x=actor.position.x
+		active_move=false
+	ball_phase=""
+	ball_phase_left=0.0
+	chase_left=0.0
+	watch_ball=false
+	if expression_kind in ["ball_pass","ball_invite"]: cancel_expression()
+
+func begin_ball_round(from_x:float)->bool:
+	if not ball_allowed() or prop_kind!="ball" or not is_instance_valid(prop) or prop.freeze: return false
+	cancel_ball_round()
+	cancel_expression()
+	interrupt_gesture()
+	clear_stubborn()
+	ball_return_x=clampf(from_x,24.0,ROOM_WIDTH-24.0)
+	ball_phase="watch"
+	ball_phase_left=BallPlay.observe_seconds(species,temperament_stage)
+	chase_left=BallPlay.round_seconds(species,temperament_stage)
+	target_x=actor.position.x
+	active_move=false
+	walk_timer=4.0
+	instruction.emit("Observando a bola..." if temperament_stage>=3 else "Lá vai a bola!")
+	return true
+
+func ball_reachable()->bool:
+	return not prop.freeze and not is_airborne() and not jump_queued and prop.position.y>=actor.position.y-64.0 and absf(prop.position.x-actor.position.x)<=BallPlay.reach(body_width)
+
+func step_ball_round(delta:float)->void:
+	if ball_phase=="": return
+	ball_phase_left=maxf(0,ball_phase_left-delta)
+	if ball_phase in ["watch","seek","prepare"]:
+		chase_left=maxf(0,chase_left-delta)
+		if chase_left<=0:
+			cancel_ball_round()
+			walk_timer=2.0
+			instruction.emit("A bola escapou. Tente outro passe!")
+			return
+	match ball_phase:
+		"watch":
+			if absf(prop.position.x-actor.position.x)>12: facing=signf(prop.position.x-actor.position.x)
+			if ball_phase_left<=0: ball_phase="seek"
+		"seek":
+			var predicted:=clampf(prop.position.x+prop.linear_velocity.x*.23,24.0,ROOM_WIDTH-24.0)
+			var side:=signf(BallPlay.return_velocity(predicted,ball_return_x,actor.position.x,species,temperament_stage).x)
+			var approach:=clamp_destination(predicted-side*BallPlay.reach(body_width)*.60)
+			# Near a wall, there may be no room on the preferred side. Use
+			# the nearest legal stance rather than walking through scenery.
+			if absf(approach-predicted)<10 or signf(predicted-approach)!=side:
+				side=signf(predicted-actor.position.x)
+				if side==0: side=visual_facing
+				approach=clamp_destination(predicted-side*BallPlay.reach(body_width)*.60)
+			target_x=approach
+			# Don't fake contact with a fast airborne ball. Plant the feet first.
+			if ball_reachable() and prop.linear_velocity.length()<125 and absf(actor.velocity.x)<38 and absf(actor.position.x-approach)<BallPlay.reach(body_width)*.38:
+				ball_prepare_side=signf(prop.position.x-actor.position.x)
+				if ball_prepare_side==0: ball_prepare_side=visual_facing
+				facing=ball_prepare_side
+				target_x=actor.position.x
+				ball_prepare_duration=BallPlay.prepare_seconds(species,temperament_stage)
+				ball_phase_left=ball_prepare_duration
+				ball_phase="prepare"
+		"prepare":
+			if not ball_reachable() or prop.linear_velocity.length()>150:
+				ball_phase="seek"
+				return
+			if ball_phase_left<=0:
+				var velocity:=BallPlay.return_velocity(prop.position.x,ball_return_x,actor.position.x,species,temperament_stage)
+				prop.apply_central_impulse((velocity-prop.linear_velocity)*prop.mass)
+				prop.apply_torque_impulse(velocity.x*.48)
+				ball_squash=.65
+				ball_phase="return"
+				ball_phase_left=BallPlay.return_seconds(temperament_stage)
+				chase_left=0.0
+				target_x=actor.position.x
+				walk_timer=4.0
+				# Mark the turn finished BEFORE notifying care code: exactly one
+				# reward even if refreshing needs interrupts this round.
+				ball_impact.emit(clampf(absf(velocity.x)/235.0,0,1))
+				interaction.emit("ball_hit")
+				if ball_allowed() and ball_phase=="return": begin_expression("ball_pass")
+		"return":
+			if ball_phase_left<=0 and not expression_active():
+				ball_phase="invite"
+				ball_phase_left=BallPlay.invite_seconds(temperament_stage)
+				begin_expression("ball_invite",.85)
+				instruction.emit("Sua vez! Pegue a bola e devolva.")
+		"invite":
+			if ball_phase_left<=0 and not expression_active():
+				cancel_ball_round()
+				walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,.5)
+
 func prop_near(p: Vector2) -> bool:
 	return prop_kind!="" and is_instance_valid(prop) and p.distance_to(prop.position)<37
 
@@ -907,6 +1001,7 @@ func care_progress() -> float:
 
 func start_care(kind:String,from_drag:=false)->bool:
 	if sleep_goal or not foreground or balance.holds_body() or care_kind==kind and care_kind!="": return false
+	cancel_ball_round()
 	cancel_expression()
 	if care_kind!="":
 		care_kind=""
@@ -1000,6 +1095,7 @@ func mouth_near(p: Vector2) -> bool:
 
 func pointer_down(p: Vector2) -> void:
 	if pressed or care_kind!="" or not foreground or not is_instance_valid(actor) or balance.blocked(): return
+	cancel_ball_round()
 	if balance.holds_body(): cancel_balance()
 	cancel_jump()
 	cancel_expression()
@@ -1140,11 +1236,9 @@ func pointer_up(p: Vector2) -> void:
 			prop.sleeping=false
 			prop.linear_velocity=throw_velocity.limit_length(550)
 			prop.angular_velocity=throw_velocity.x/24
-			if kind=="ball" and not play_refusal.is_empty():
-				reject(play_refusal)
-			elif kind=="ball":
-				chase_left=Personality.chase_seconds(species,temperament_stage)
-				instruction.emit("Só uma voltinha com a bola." if temperament_stage==4 else "Olha a bola! Vou atrás dela!")
+			if kind=="ball":
+				if not ball_allowed(): reject(play_refusal if not play_refusal.is_empty() else "sick" if unwell else "tired")
+				else: begin_ball_round(origin_pointer.x)
 			else: instruction.emit("O objeto caiu. Pegue-o novamente.")
 	elif held=="walk":
 		walk_to(p.x)
@@ -1177,6 +1271,7 @@ func cancel_balance()->void:
 
 func on_balance_changed(state:String)->void:
 	if state=="sway" or state=="fall":
+		cancel_ball_round()
 		cancel_expression()
 		clear_refusal()
 		clear_stubborn()

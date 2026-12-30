@@ -1,3 +1,10 @@
+# v0.38 — Brincadeira de troca de passes
+
+- No jardim e na sala de brincadeiras, arrastar e soltar a bola inicia um turno completo: observar o objeto, prever sua trajetória, aproximar-se pelo chão, apoiar as patas antes da devolução e acompanhar a bola física com os olhos. A direção do passe considera a posição em que o jogador pegou a bola.
+- A preparação usa a malha original do corpo e do rosto; depois do contato real, o Draco faz uma curta expressão e convida para outro passe. Um som original de contato acompanha a patada e um aro discreto indica a bola quando chega a vez do jogador. Idade e elemento variam tempo de observação, velocidade, força e vocalização; adultos brincam de forma mais tranquila.
+- Um único contato por arremesso concede a alegria e cobra os custos de cuidado existentes. A bola não é teletransportada, a rodada expira se escapar, e o Draco não corre indefinidamente para acumular recompensas. Sono, indisposição, fome, cansaço, toque, troca de objeto e pausa podem interromper a rodada.
+- Sem migração de save, alteração de crescimento ou ativação de serviços online. Nenhum APK gerado.
+
 # v0.37 — Emoções em movimento
 
 - Pedidos contextualizados por fome, sujeira, companhia, tristeza, indisposição e cansaço: olhar antecede a vocalização, com boca, cabeça, postura e recuperação coordenadas.

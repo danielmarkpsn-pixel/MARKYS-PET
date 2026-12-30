@@ -122,9 +122,8 @@ func run() -> void:
 	w.prop.freeze=false
 	w.prop.position=w.actor.position+Vector2(32,-18)
 	w.prop.linear_velocity=Vector2.ZERO
-	w.kick_cooldown=0
 	w.chase_left=2
-	await frames(4)
+	await frames(90)
 	verify(ui.pet.needs[3]>40 and ui.pet.needs[2]<70 and ui.pet.needs[1]<80 and ui.pet.needs[0]<80,"real ball contact increases fun and consumes energy, hunger, hygiene")
 	verify(ui.pet.save(),"updated draco state persists")
 	var save_path:String=ui.pet.save_path
