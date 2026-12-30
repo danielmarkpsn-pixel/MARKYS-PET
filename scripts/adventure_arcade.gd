@@ -434,7 +434,18 @@ func draw_ground()->void:
 		var x:=fposmod(i*41-stream_distance,560)-65
 		polygon([Vector2(x,FLOOR),Vector2(x+40,FLOOR),Vector2(x+31,FLOOR+16),Vector2(x-12,FLOOR+16)],palette.lightened(.20))
 		draw_line(Vector2(x,FLOOR+16),Vector2(x+34,FLOOR+16),palette.darkened(.5),2)
-	draw_line(Vector2(0,FLOOR),Vector2(W,FLOOR),GOLD,2,true)
+	# Exposed rock ledge below the running surface. Its facets and seams
+	# scroll with the obstacle field, rather than leaving a flat rectangle.
+	for row in range(2):
+		var y:=FLOOR+16.0+row*22
+		for i in range(11):
+			var x:=fposmod(i*54.0+row*27-stream_distance,594)-80
+			var p:=Vector2(x,y)
+			var shade:=palette.darkened(.22+float(posmod(i+row,4))*.09)
+			polygon([p,p+Vector2(49,-2),p+Vector2(56,18),p+Vector2(27,23),p+Vector2(-4,18)],shade)
+			draw_line(p+Vector2(1,2),p+Vector2(48,0),palette.lightened(.12),1.3,true)
+			draw_line(p+Vector2(48,0),p+Vector2(54,18),palette.darkened(.6),1.8,true)
+	draw_line(Vector2(0,FLOOR),Vector2(W,FLOOR),palette.lightened(.5),2,true)
 	for o in objects:
 		var p:=Vector2(o.x,FLOOR);var h:=float(o.h);var w:=float(o.w)*.5
 		if o.kind==0:

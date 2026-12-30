@@ -1880,7 +1880,7 @@ func refresh_stats() -> void:
 		if is_instance_valid(bars[i]):
 			var target_w:=124*float(pet.needs[i])/100.0
 			if absf(bars[i].size.x-target_w)>0.5 and DisplayServer.get_name()!="headless":
-				var previous_tween=bars[i].get_meta("meter_tween",null)
+				var previous_tween=bars[i].get_meta("meter_tween") if bars[i].has_meta("meter_tween") else null
 				if previous_tween is Tween and previous_tween.is_valid(): previous_tween.kill()
 				var tw:=create_tween()
 				bars[i].set_meta("meter_tween",tw)
@@ -2410,6 +2410,13 @@ func draw_arcade_menu()->void:
 		var h:=430 if wide else 207
 		button(Rect2(x,y,w,h),"",func():open_station(key),PANEL_DARK,CREAM,15,15)
 		scene_thumbnail(Rect2(x+5,y+5,w-10,265 if wide else 105),Games.realm(key,1))
+		# Recognizable game emblem, independent of the selected landscape.
+		var icon=GameIcon.new()
+		icon.station=key;icon.species=pet.species
+		var emblem:=104.0 if wide else 69.0
+		icon.position=Vector2(x+(w-emblem)*.5,y+(65 if wide else 10))
+		icon.size=Vector2(emblem,emblem)
+		content.add_child(icon)
 		var shade:=ColorRect.new();shade.color=Color("#17132bbb")
 		shade.position=Vector2(x+5,y+(239 if wide else 88));shade.size=Vector2(w-10,30 if wide else 24)
 		shade.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(shade)
@@ -2436,6 +2443,10 @@ func draw_arcade_detail()->void:
 	label(Rect2(27,21,326,46),info[0],26,CREAM,DISPLAY_FONT)
 	button(Rect2(363,25,90,39),"Voltar",open_arcade,PANEL,CREAM,14,10)
 	scene_thumbnail(Rect2(28,84,424,365),Games.realm(key,arcade_level))
+	var icon=GameIcon.new()
+	icon.station=key;icon.species=pet.species
+	icon.position=Vector2(168,170);icon.size=Vector2(144,144)
+	content.add_child(icon)
 	panel(Rect2(28,405,424,69),PANEL_DARK,13,TEAL.darkened(.4))
 	label(Rect2(42,411,396,31),Games.level_name(arcade_level),23,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(42,441,396,25),"Recorde %d/20  •  %s"%[best,Games.medal_name(best)],14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)

@@ -107,10 +107,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --script res://tests/living_rooms_preview.gd 2>&1 | tee build/preview42.log
+          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --script res://tests/living_rooms_preview.gd 2>&1 | tee build/preview42.log
           test -s build/screenshots/v42-05-banheira.png
           test -s build/screenshots/v42-09-blasts.png
-          ! grep -E 'SCRIPT ERROR|Invalid polygon' build/preview42.log
+          ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview42.log
       - name: Disponibilizar prévia focada
         if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4

@@ -58,4 +58,5 @@ func run()->void:
 		await settle(.25)
 		await capture("09-"+key)
 		ui.finish_game()
+	root.remove_child(ui);ui.queue_free();await process_frame
 	quit()
