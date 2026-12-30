@@ -709,18 +709,36 @@ func menu_icon(rect: Rect2, kind: String, dim := false) -> Control:
 
 func icon_button(rect: Rect2, title: String, kind: String, callback: Callable, fill := TEAL, font_color := BG, fs := 19, radius := 16) -> Button:
 	var b:=button(rect,title,callback,fill,font_color,fs,radius)
-	var side:=minf(rect.size.y-14.0,44.0)
+	var compact:=rect.size.x<=150.0 and rect.size.y>=58.0
+	var side:=28.0 if compact else minf(rect.size.y-14.0,44.0)
 	var m:=MenuIcon.new()
-	m.position=Vector2(7,(rect.size.y-side)/2.0)
+	m.position=Vector2((rect.size.x-side)/2.0,5.0) if compact else Vector2(7,(rect.size.y-side)/2.0)
 	m.size=Vector2(side,side)
 	m.kind=kind
 	b.add_child(m)
-	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	b.alignment=HORIZONTAL_ALIGNMENT_CENTER if compact else HORIZONTAL_ALIGNMENT_LEFT
 	for state in ["normal","hover","pressed","disabled"]:
 		var sb:StyleBoxFlat=b.get_theme_stylebox(state)
-		sb.content_margin_left=side+16.0
-		sb.content_margin_right=8.0
+		# Narrow action buttons have their own text row, below the emblem
+		# and away from the side gems. Keep all labels inside the frame.
+		sb.content_margin_left=10.0 if compact else side+16.0
+		sb.content_margin_right=10.0 if compact else 20.0 if rect.size.x>=120 and rect.size.y>=44 else 5.0
+		if compact:
+			sb.content_margin_top=33.0
+			sb.content_margin_bottom=5.0
+	b.set_meta("icon_font_size",fs)
+	fit_icon_title(b,title)
+	b.size=rect.size
 	return b
+
+func fit_icon_title(b:Button,title:String)->void:
+	var fs:int=int(b.get_meta("icon_font_size",15))
+	var sb:=b.get_theme_stylebox("normal")
+	var available:=b.size.x-sb.get_margin(SIDE_LEFT)-sb.get_margin(SIDE_RIGHT)-3.0
+	while fs>10 and BOLD.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>available:
+		fs-=1
+	b.add_theme_font_size_override("font_size",fs)
+	b.text=title
 
 func room_hotspot(rect: Rect2, kind: String, callback: Callable) -> void:
 	button(rect,"",callback,Color("#163540c9"),CREAM,14,24)
@@ -1177,7 +1195,12 @@ func draw_house() -> void:
 	art.world.care_authorizer=authorize_care
 	art.world.menu_index=food_menu_index
 	if room==1: art.world.select_prop("fruit")
-	art.world.instruction.connect(func(message): feedback(message,false))
+	art.world.instruction.connect(func(message):
+		if is_instance_valid(warning_button): warning_button.hide()
+		if message=="Leve o item até a boca do Draco." and not stock_selected.is_empty():
+			var item:=Catalog.item(stock_selected)
+			if not item.is_empty(): message="Ofereça "+str(item.name).to_lower()+" ao Draco."
+		feedback(message,false))
 	art.world.exertion.connect(on_exertion)
 	art.world.set_sleeping(pet.sleeping)
 	var hints:=["Acaricie a cabeça ou toque no chão.","Arraste a fruta até a boca de "+pet.pet_name+".","Passe o sabonete pelo corpo de "+pet.pet_name+".","Arraste e solte a bola para trocar passes.","Jogue com "+pet.pet_name+" ou grave sua voz."]
@@ -1774,13 +1797,13 @@ func refresh_stats() -> void:
 		mood_label.add_theme_color_override("font_color",Color("#ff9595") if pet.needs[4]<60 else TEAL)
 	if is_instance_valid(warning_button):
 		var warning:String=pet.care_warning()
-		warning_button.visible=not warning.is_empty() and (not is_instance_valid(art.world) or (art.world.refusal_left<=0 and not art.world.meal_active()))
+		warning_button.visible=not warning.is_empty() and (not is_instance_valid(art.world) or (art.world.refusal_left<=0 and art.world.care_kind.is_empty() and not art.world.pressed))
 		warning_button.text=warning+"  ›"
 	if is_instance_valid(fruit_button):
 		var names:=["Maçã","Baga azul","Pera","Pêssego","Amora","Pimenta","Favo"]
-		fruit_button.text="%s • 5 M"%names[food_menu_index%names.size()] if pet.food_cost()>0 else "Fruta grátis"
-	if is_instance_valid(potion_button): potion_button.text="Poção • 8 M" if pet.potion_cost()>0 else "Poção grátis"
-	if is_instance_valid(sleep_button): sleep_button.text="Acordar" if pet.sleeping else "Dormir"
+		fit_icon_title(fruit_button,"%s • 5 M"%names[food_menu_index%names.size()] if pet.food_cost()>0 else "Fruta grátis")
+	if is_instance_valid(potion_button): fit_icon_title(potion_button,"Poção • 8 M" if pet.potion_cost()>0 else "Poção grátis")
+	if is_instance_valid(sleep_button): fit_icon_title(sleep_button,"Acordar" if pet.sleeping else "Dormir")
 	if pet.save_error and is_instance_valid(status_label):
 		status_label.text="Não foi possível salvar. Tente novamente."
 

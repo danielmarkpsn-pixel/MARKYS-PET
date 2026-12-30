@@ -97,10 +97,24 @@ func run()->void:
 	ui.pet.start(1,"Maré",ui.now())
 	ui.pet.needs=[42.,40.,80.,60.,80.,40.]
 	ui.pet.inventory["root_soup"]=2
+	# Check real font metrics and width of every compact care control.
+	ui.screen="house"
+	for room_id in range(5):
+		ui.room=room_id;ui.redraw();await frames(2)
+		for control in ui.content.get_children():
+			if not control is Button or not control.has_meta("icon_font_size"): continue
+			var sb:StyleBox=control.get_theme_stylebox("normal")
+			var font:Font=control.get_theme_font("font")
+			var fs:int=control.get_theme_font_size("font_size")
+			var text_width:float=font.get_string_size(control.text,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+			check(text_width<=control.size.x-sb.get_margin(SIDE_LEFT)-sb.get_margin(SIDE_RIGHT)+.1,"care room %d label fits: %s"%[room_id,control.text])
+			if control.position.y==720 and room_id in [1,2,3,4]:
+				check(control.size.x<=140 and control.size.y<=67,"care room %d button stays inside its column"%room_id)
 	ui.market_use("root_soup");await frames(4)
 	var bowl=ui.art.world
 	bowl.pointer_down(bowl.prop.position);bowl.pointer_move(bowl.mouth_pos());bowl.pointer_up(bowl.mouth_pos())
 	check(bowl.meal_active() and bowl.liquid_form=="bowl" and ui.pet.quantity("root_soup")==2,"stock soup uses actual bowl and waits for completion")
+	check(not ui.warning_button.visible and "caldo" in ui.status_label.text.to_lower(),"stock-specific instruction is not covered by warning")
 	await frames(55)
 	bowl.suspend_interaction();bowl.resume_interaction();await frames(160)
 	check(ui.pet.quantity("root_soup")==2 and not bowl.meal_active(),"interrupting a stock drink uses no item")

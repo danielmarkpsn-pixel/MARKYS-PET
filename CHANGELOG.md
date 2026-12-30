@@ -6,6 +6,7 @@
 - Biscoito em estágios de mordida, tigela e frasco em quatro níveis ilustrados, arte compartilhada na despensa. Líquidos usam goles próprios, inclinação em torno da borda real do recipiente e retirada antes do próximo gole; remédios e refeições são consumidos somente na conclusão aceita. A abertura da boca e o gesto permanecem sincronizados.
 - Transição de descanso com postura preparatória, movimento na cama, luz gradual e despertar após voltar ao chão. Emoções cotidianas usam a malha viva em vez de quadros estáticos e ícones repetidos; as poses especiais de equilíbrio permanecem.
 - Cristais do Reino aceita deslizes longos como uma única troca de peças vizinhas, sem repetir ação no fim do toque. Mosaico Celeste aceita arrastar a peça, destaca encaixe e cancela o gesto ao pausar. Medidores interrompem animações antigas para evitar concorrência de tweens.
+- Botões compactos reorganizados em duas faixas (ícone e rótulo), com medição de fonte para evitar cortes. Instruções nomeiam o item em uso e não ficam atrás do aviso de necessidade durante o cuidado.
 - Novos testes de seis espécies, cinco fases, economia, cancelamento e controles; sem mudanças de crescimento, rede ou formato de save. Nenhum APK solicitado nesta atualização.
 
 # v0.39 — Cristais do Reino e refinamento do arcade
