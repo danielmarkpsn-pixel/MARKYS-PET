@@ -1,3 +1,11 @@
+# v0.37 — Emoções em movimento
+
+- Pedidos contextualizados por fome, sujeira, companhia, tristeza, indisposição e cansaço: olhar antecede a vocalização, com boca, cabeça, postura e recuperação coordenadas.
+- Cada resposta considera a intensidade da necessidade, os seis temperamentos, a idade e o vínculo; adultos têm vocalizações de companhia mais suaves.
+- Recusas diferentes por saciedade, indisposição, sono ou fome; moedas e estoque não geram sofrimento. O toque, novos cuidados, pausa e recuperação cancelam performances obsoletas.
+- Banho, alívio, descoberta mágica, despertar, comemoração e sabor desagradável têm sequências visuais próprias; hesitação adolescente preserva o caminho solicitado.
+- Geração de APK somente sob solicitação, por execução manual ou marcador explícito `[build-apk]`.
+
 # v0.36 — Caderno de convivência e personalidade individual
 
 - Cada Draco aprende preferências próprias e reversíveis na convivência: sabores aceitos, minijogos concluídos, maneiras de brincar e cantinhos do lar.

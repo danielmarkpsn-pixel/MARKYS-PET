@@ -1,17 +1,20 @@
 extends RefCounted
 # Small, interruptible facial performances, sampled by the real room clock.
 # These curves never change needs, currency, sleep or any saved data.
+const Emotion=preload("res://scripts/draco_emotion.gd")
 const BASE_DURATIONS:={"satisfied":1.55,"yawn":2.05,"pet":1.38,"giggle":1.15,"sniff":1.50,"stretch":2.15,"scan":1.75,"greet":1.45}
 const CHARACTER:=[1.0,1.12,1.16,.88,.96,1.24]
 const AGE:=[.92,1.0,1.02,1.10,1.21]
 
 static func duration(kind:String,species:int,stage:int)->float:
+	if Emotion.has_clip(kind): return Emotion.duration(kind,species,stage)
 	return float(BASE_DURATIONS.get(kind,0))*CHARACTER[clampi(species,0,5)]*AGE[clampi(stage,0,4)]
 
 static func pulse(u:float,start:float,peak:float,hold:float,finish:float)->float:
 	return smoothstep(start,peak,u)*(1.0-smoothstep(hold,finish,u))
 
-static func sample(kind:String,u:float,species:int,stage:int,bond:float)->Dictionary:
+static func sample(kind:String,u:float,species:int,stage:int,bond:float,strength:float=1.0,side:float=0.0)->Dictionary:
+	if Emotion.has_clip(kind): return Emotion.sample(kind,u,species,stage,bond,strength,side)
 	u=clampf(u,0,1)
 	var env:=pulse(u,0,.18,.73,1)
 	var age:float=[.88,1.0,.89,.72,.58][stage]
@@ -111,7 +114,8 @@ static func stroking(intensity:float,local_finger:Vector2,species:int,stage:int,
 		"look":reach,"look_mix":pleasure,"quiet":pleasure*.85,
 		"body":{"bob":1.8*pleasure*age,"tilt":side*.075*pleasure*age,"scale":Vector2(1.0+.035*pleasure*age,1.0-.041*pleasure*age)}}
 
-static func sound(kind:String,bond:float)->String:
+static func sound(kind:String,bond:float,stage:int=1)->String:
+	if Emotion.has_clip(kind): return Emotion.voice(kind,stage,bond)
 	match kind:
 		"satisfied": return "satisfied"
 		"yawn": return "yawn"
@@ -122,4 +126,5 @@ static func sound(kind:String,bond:float)->String:
 	return ""
 
 static func sound_moment(kind:String)->float:
+	if Emotion.has_clip(kind): return Emotion.cue(kind)
 	return .27 if kind=="yawn" else .31 if kind=="satisfied" else .14

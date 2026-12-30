@@ -11,7 +11,9 @@ signal balance_changed(state:String)
 signal refused(reason:String)
 signal meal_sound(kind:String,food:String)
 signal expression_sound(kind:String)
+signal performance_stopped
 const FaceMotion=preload("res://scripts/draco_expression.gd")
+const Emotion=preload("res://scripts/draco_emotion.gd")
 const Meal=preload("res://scripts/draco_meal.gd")
 const Balance=preload("res://scripts/balance_reaction.gd")
 var balance=Balance.new()
@@ -39,6 +41,9 @@ var expression_kind:=""
 var expression_elapsed:=0.0
 var expression_duration:=0.0
 var expression_voiced:=false
+var expression_strength:=1.0
+var request_kind:=""
+var request_strength:=.85
 var yawn_wait:=2.7
 var was_drowsy:=false
 var art_head_offset:=Vector2.ZERO
@@ -102,6 +107,9 @@ var age_scale := 1.0
 var temperament_stage := 0
 var manual_orders := 0
 var stubborn_hold := 0.0
+var stubborn_duration:=0.0
+var stubborn_voiced:=false
+var stubborn_side:=1.0
 var order_cooldown := 0.0
 var sleep_goal := false
 var resting := false
@@ -128,6 +136,9 @@ var refusal_from:=Vector2.ZERO
 var refusal_item:=false
 var refusal_left:=0.0
 const REFUSAL_DURATION:=1.55
+var refusal_duration:=REFUSAL_DURATION
+var refusal_voiced:=false
+var refusal_side:=1.0
 var meal_food:="valley_fruit"
 var meal_liquid:=false
 var meal_pose:Dictionary={}
@@ -247,7 +258,8 @@ func select_prop(kind: String) -> void:
 		prop.sleeping=false
 	if drag=="prop": drag=""
 
-func cancel_expression()->void:
+func cancel_expression(interrupted:bool=true)->void:
+	if interrupted and expression_kind!="" and expression_voiced: performance_stopped.emit()
 	expression_kind=""
 	expression_elapsed=0
 	expression_duration=0
@@ -263,14 +275,17 @@ func expression_possible(kind:String="")->bool:
 func expression_press_ok(kind:String)->bool:
 	return not pressed or (kind=="giggle" and ((drag=="pet_pending" and not head_touch) or (drag=="prop" and prop_kind=="feather")))
 
-func begin_expression(kind:String)->bool:
+func begin_expression(kind:String,strength:float=1.0)->bool:
 	if not expression_possible(kind) or not expression_press_ok(kind): return false
 	var duration:=FaceMotion.duration(kind,species,temperament_stage)
 	if duration<=0: return false
 	if kind=="yawn" and (energy>=30 or unwell): return false
-	if kind=="giggle" and not play_refusal.is_empty(): return false
+	if kind in ["giggle","cheer","wonder"] and not play_refusal.is_empty(): return false
+	if kind.begins_with("request_") and kind!=request_kind: return false
+	cancel_expression()
 	interrupt_gesture()
 	expression_kind=kind
+	expression_strength=clampf(strength,0,1)
 	expression_duration=duration
 	expression_elapsed=0.0
 	expression_voiced=false
@@ -284,8 +299,21 @@ func expression_frame()->Dictionary:
 		var local:Vector2=(pointer-head_pos())/head_radii()
 		local.x*=visual_facing
 		return FaceMotion.stroking(petting_strength,local,species,temperament_stage,bond)
+	if stubborn_hold>0 and stubborn_duration>0 and expression_kind=="":
+		return Emotion.sample("disagree",1.0-stubborn_hold/stubborn_duration,species,temperament_stage,bond,.78,stubborn_side)
 	if expression_kind=="" or expression_duration<=0: return {}
-	return FaceMotion.sample(expression_kind,expression_elapsed/expression_duration,species,temperament_stage,bond)
+	return FaceMotion.sample(expression_kind,expression_elapsed/expression_duration,species,temperament_stage,bond,expression_strength)
+
+func configure_request(kind:String,strength:float)->void:
+	request_kind=kind
+	request_strength=clampf(strength,0,1)
+	if expression_kind.begins_with("request_") and expression_kind!=request_kind: cancel_expression()
+	if kind in ["request_sick","request_tired","request_food"] and expression_kind in ["giggle","cheer","wonder","greet"]: cancel_expression()
+
+func begin_request()->bool:
+	if request_kind.is_empty() or expression_active() or gesture_kind!="" or inspection_pending or stubborn_hold>0 or active_move or not is_instance_valid(actor): return false
+	if absf(actor.velocity.x)>12 or absf(actor.position.x-target_x)>9: return false
+	return begin_expression(request_kind,request_strength)
 
 func step_expression(delta:float)->void:
 	var drowsy:=energy<30 and not unwell and not sleep_goal
@@ -297,14 +325,14 @@ func step_expression(delta:float)->void:
 		was_drowsy=true
 		yawn_wait=2.2+float(species)*.21
 	if expression_kind!="":
-		if not expression_possible(expression_kind) or not expression_press_ok(expression_kind):
+		if not expression_possible(expression_kind) or not expression_press_ok(expression_kind) or (expression_kind.begins_with("request_") and expression_kind!=request_kind):
 			cancel_expression()
 		else:
 			expression_elapsed+=delta
 			if not expression_voiced and expression_elapsed>=expression_duration*FaceMotion.sound_moment(expression_kind):
 				expression_voiced=true
-				expression_sound.emit(FaceMotion.sound(expression_kind,bond))
-			if expression_elapsed>=expression_duration: cancel_expression()
+				expression_sound.emit(FaceMotion.sound(expression_kind,bond,temperament_stage))
+			if expression_elapsed>=expression_duration: cancel_expression(false)
 	var stroking:=pressed and head_touch and drag in ["pet_pending","stroke"]
 	var goal:=0.0
 	if stroking:
@@ -319,23 +347,44 @@ func step_expression(delta:float)->void:
 		if yawn_wait<=0 and begin_expression("yawn"):
 			yawn_wait=(14.0+species*1.8)*[.9,1.0,1.06,1.20,1.45][temperament_stage]
 
+func clear_stubborn()->void:
+	if stubborn_hold>0 and stubborn_voiced: performance_stopped.emit()
+	stubborn_hold=0.0
+	stubborn_duration=0.0
+	stubborn_voiced=false
+
+func clear_refusal(interrupted:bool=true)->void:
+	if interrupted and refusal_left>0 and refusal_voiced: performance_stopped.emit()
+	if refusal_item and is_instance_valid(prop): prop.position=prop_home
+	refusal_left=0
+	refusal_item=false
+	refusal_voiced=false
+
+func refusal_frame()->Dictionary:
+	if refusal_left<=0: return {}
+	return Emotion.sample(Emotion.refusal(refusal_reason),refusal_pose(),species,temperament_stage,bond,.92,refusal_side)
+
 func reject(reason:String)->void:
 	if reason.is_empty(): return
 	if refusal_left>.25 and refusal_reason==reason: return
+	clear_stubborn()
 	cancel_expression()
+	clear_refusal()
 	refusal_reason=reason
-	refusal_left=REFUSAL_DURATION
-	refusal_item=false
+	refusal_duration=Emotion.duration(Emotion.refusal(reason),species,temperament_stage)
+	refusal_left=refusal_duration
+	refusal_side=signf(prop.position.x-mouth_pos().x)*visual_facing if is_instance_valid(prop) else 1.0
+	if refusal_side==0: refusal_side=1.0
 	cancel_jump()
 	interrupt_gesture()
 	chase_left=0
 	active_move=false
 	target_x=actor.position.x
-	walk_timer=REFUSAL_DURATION+1.0
+	walk_timer=refusal_duration+1.0
 	refused.emit(reason)
 
 func refusal_pose()->float:
-	return clampf(1.0-refusal_left/REFUSAL_DURATION,0,1)
+	return clampf(1.0-refusal_left/maxf(.01,refusal_duration),0,1)
 
 func meal_active()->bool:
 	return care_kind in ["fruit","banquet","potion","stock_food","stock_treatment"]
@@ -348,6 +397,8 @@ func set_sleeping(value: bool) -> void:
 	if value==sleep_goal: return
 	sleep_goal=value
 	cancel_expression()
+	clear_refusal()
+	clear_stubborn()
 	petting_strength=0.0
 	head_touch=false
 	if value:
@@ -394,6 +445,8 @@ func suspend_interaction() -> void:
 	if not foreground: return
 	foreground=false
 	cancel_expression()
+	clear_refusal()
+	clear_stubborn()
 	petting_strength=0.0
 	head_touch=false
 	cancel_jump()
@@ -580,6 +633,7 @@ func walk_to(x: float, manual := true) -> void:
 	if sleep_goal or not foreground or balance.blocked(): return
 	if balance.holds_body(): cancel_balance()
 	cancel_expression()
+	clear_refusal()
 	interrupt_gesture()
 	target_x=clamp_destination(x)
 	if manual and temperament_stage==3 and order_cooldown<=0 and absf(target_x-actor.position.x)>24:
@@ -587,6 +641,9 @@ func walk_to(x: float, manual := true) -> void:
 		order_cooldown=2.4
 		if manual_orders%3==0:
 			stubborn_hold=Personality.hesitation(species,bond)*(.82 if learned_habits.get("contact","")=="cuddle" else 1.0)
+			stubborn_duration=stubborn_hold
+			stubborn_voiced=false
+			stubborn_side=signf(target_x-actor.position.x)*visual_facing
 			interaction.emit("stubborn")
 	active_move=manual
 	walk_timer=3.4
@@ -598,6 +655,8 @@ func jump() -> void:
 		reject(play_refusal if not play_refusal.is_empty() else "tired")
 		return
 	if actor.is_on_floor() or actor.position.y>FLOOR_Y-3:
+		clear_stubborn()
+		clear_refusal()
 		cancel_expression()
 		interrupt_gesture()
 		# Brief anticipation before take-off, and no extra impulses while airborne.
@@ -613,7 +672,11 @@ func jump() -> void:
 func _physics_process(delta: float) -> void:
 	if not foreground or not is_instance_valid(actor): return
 	motion_clock+=delta
-	refusal_left=maxf(0,refusal_left-delta)
+	if refusal_left>0:
+		refusal_left=maxf(0,refusal_left-delta)
+		if not refusal_voiced and refusal_pose()>=Emotion.cue(Emotion.refusal(refusal_reason)):
+			refusal_voiced=true
+			expression_sound.emit(Emotion.voice(Emotion.refusal(refusal_reason),temperament_stage,bond))
 	if refusal_item:
 		prop.position=refusal_from.lerp(prop_home,smoothstep(.12,.70,refusal_pose()))
 		if refusal_left<=0: refusal_item=false
@@ -641,7 +704,11 @@ func _physics_process(delta: float) -> void:
 	gesture_left=maxf(0,gesture_left-delta)
 	if gesture_left<=0 and gesture_kind!="": interrupt_gesture()
 	kick_cooldown=maxf(0,kick_cooldown-delta)
-	stubborn_hold=maxf(0,stubborn_hold-delta)
+	if stubborn_hold>0:
+		stubborn_hold=maxf(0,stubborn_hold-delta)
+		if not stubborn_voiced and stubborn_duration>0 and 1.0-stubborn_hold/stubborn_duration>=Emotion.cue("disagree"):
+			stubborn_voiced=true
+			expression_sound.emit(Emotion.voice("disagree",temperament_stage,bond))
 	order_cooldown=maxf(0,order_cooldown-delta)
 	feather_cooldown=maxf(0,feather_cooldown-delta)
 	if pressed and drag in ["pet_pending","stroke"]:
@@ -859,6 +926,8 @@ func start_care(kind:String,from_drag:=false)->bool:
 			refusal_from=presented if from_drag else mouth_pos()+Vector2(32*visual_facing,6)
 			prop.position=refusal_from
 		return false
+	clear_refusal()
+	clear_stubborn()
 	if kind=="ball": return true
 	if kind not in ["fruit","banquet","potion","stock_food","stock_treatment","soap","feather","magic"]: return false
 	refusal_left=0
@@ -934,6 +1003,8 @@ func pointer_down(p: Vector2) -> void:
 	if balance.holds_body(): cancel_balance()
 	cancel_jump()
 	cancel_expression()
+	clear_refusal()
+	clear_stubborn()
 	petting_strength=0.0
 	head_touch=false
 	stroke_distance=0.0
@@ -1107,6 +1178,8 @@ func cancel_balance()->void:
 func on_balance_changed(state:String)->void:
 	if state=="sway" or state=="fall":
 		cancel_expression()
+		clear_refusal()
+		clear_stubborn()
 		cancel_jump()
 		interrupt_gesture()
 		chase_left=0; active_move=false; stubborn_hold=0; moving=false

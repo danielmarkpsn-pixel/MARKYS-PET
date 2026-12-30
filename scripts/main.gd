@@ -23,6 +23,7 @@ const Pet = preload("res://scripts/pet_state.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
 const Guide=preload("res://scripts/care_guide.gd")
 const Personality=preload("res://scripts/draco_personality.gd")
+const Emotion=preload("res://scripts/draco_emotion.gd")
 const Habits=preload("res://scripts/draco_habits.gd")
 const SupplyIcon=preload("res://scripts/supply_icon.gd")
 const Art = preload("res://scripts/art.gd")
@@ -144,6 +145,7 @@ var habit_contact_ready:Dictionary={} # bounded by the six resident slots
 var voice_next := 0.0
 var expression_voice_at:=-10.0
 var expression_voice_kind:=""
+var timed_voice:=false
 var voice_variant:=0
 var emotion_override := ""
 var emotion_until := 0.0
@@ -720,6 +722,7 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	return a
 
 func redraw() -> void:
+	stop_timed_voice()
 	if (consent_scope=="echo" and screen!="echo") or (consent_scope=="network" and not screen in NETWORK_SCREENS):
 		parent_unlocked=false
 		consent_scope=""
@@ -1149,6 +1152,7 @@ func draw_house() -> void:
 	art.world.refused.connect(on_care_refusal)
 	art.world.meal_sound.connect(on_meal_sound)
 	art.world.expression_sound.connect(on_expression_sound)
+	art.world.performance_stopped.connect(stop_timed_voice)
 	art.world.care_authorizer=authorize_care
 	art.world.menu_index=food_menu_index
 	if room==1: art.world.select_prop("fruit")
@@ -1486,7 +1490,8 @@ func use_selected_stock() -> void:
 	refresh_stats()
 	if used.taste==-1:
 		feedback(msg,false)
-		express("angry",1.8,"angry")
+		var played:bool=screen=="house" and is_instance_valid(art) and is_instance_valid(art.world) and art.world.begin_expression("taste_bad")
+		express("angry",art.world.expression_duration if played else 1.8,"" if played else "taste_bad")
 	else:
 		feedback(msg,true,"food" if d.group=="food" else "bath" if d.form=="soap" else "health")
 
@@ -1576,9 +1581,9 @@ func refusal_phrase(reason:String)->String:
 func on_care_refusal(reason:String)->void:
 	feedback(refusal_phrase(reason),false)
 	if is_instance_valid(warning_button): warning_button.hide()
-	if reason in ["full","sick","tired","hungry"]:
-		vocalize("sick" if reason=="sick" else "tired" if reason=="tired" else "angry" if reason=="hungry" else "curious")
-		voice_next=elapsed+4
+	# The refusal clock owns the vocal cue. Never play a generic voice before
+	# the Draco looks away or sinks its head.
+	if reason in ["full","sick","tired","hungry"]: voice_next=elapsed+4
 
 func on_meal_sound(kind:String,food:String)->void:
 	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(meal_player): return
@@ -1644,7 +1649,9 @@ func on_world_interaction(kind: String) -> void:
 		"tickle": tickle()
 		"stubborn":
 			feedback(Personality.text("stubborn",pet.species),false)
-			express("angry",1.8,"angry")
+			# The world keeps the requested destination and plays a quiet huff
+			# during its existing hesitation. It resumes walking on its own.
+			express("angry",maxf(1.0,art.world.stubborn_duration),"")
 		"wake": toggle_sleep()
 		"settled": feedback(Personality.text("sleep",pet.species),false); vocalize("sleep"); voice_next=elapsed+32
 		"jump":
@@ -1718,6 +1725,7 @@ func refresh_stats() -> void:
 			art.world.energy=pet.needs[2]
 			art.world.unwell=pet.needs[4]<60 or pet.diagnosis()!="healthy" or pet.needs[0]<18
 			art.world.configure_appetite(pet.food_refusal(),pet.play_refusal())
+			sync_emotion_context(art.mood)
 			art.world.speed_scale=pet.movement_factor()
 			art.world.set_sleeping(pet.sleeping)
 	if is_instance_valid(mood_label) and is_instance_valid(art):
@@ -1735,6 +1743,18 @@ func refresh_stats() -> void:
 	if pet.save_error and is_instance_valid(status_label):
 		status_label.text="Não foi possível salvar. Tente novamente."
 
+func sync_emotion_context(mood:String)->void:
+	if screen!="house" or not is_instance_valid(art) or not is_instance_valid(art.world): return
+	var actual:String=pet.current_mood(attention_elapsed)
+	var context:String=mood if mood=="attention" and actual=="happy" else actual
+	var kind:=Emotion.request(context,pet.needs)
+	art.world.configure_request(kind,Emotion.intensity(kind,pet.needs,pet.bond))
+
+func stop_timed_voice()->void:
+	if not timed_voice: return
+	timed_voice=false
+	if is_instance_valid(voice_player): voice_player.stop()
+
 func on_expression_sound(kind:String)->void:
 	if not app_active or screen!="house" or kind.is_empty(): return
 	# Continuous caresses and their release share a short voice cooldown.
@@ -1744,6 +1764,7 @@ func on_expression_sound(kind:String)->void:
 	expression_voice_at=elapsed
 	expression_voice_kind=kind
 	vocalize(kind)
+	timed_voice=true
 	voice_next=maxf(voice_next,elapsed+3.0)
 
 func feedback(message: String, celebrate := true, effect: String="magic") -> void:
@@ -1755,9 +1776,9 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 	if is_instance_valid(status_label): status_label.text=message
 	var performed:=false
 	if is_instance_valid(art) and celebrate:
-		if screen=="house" and is_instance_valid(art.world) and effect in ["food","cuddle","tickle"]:
-			var clip:String={"food":"satisfied","cuddle":"pet","tickle":"giggle"}[effect]
-			performed=art.world.begin_expression(clip)
+		if screen=="house" and is_instance_valid(art.world):
+			var clip:String={"food":"satisfied","cuddle":"pet","tickle":"giggle","bath":"clean","health":"relief","magic":"wonder","play":"cheer"}.get(effect,"")
+			if not clip.is_empty(): performed=art.world.begin_expression(clip)
 		if performed:
 			# Use the physical facial expression instead of a second generic
 			# body bounce/floating particle celebration over the same face.
@@ -1766,7 +1787,7 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 	if celebrate:
 		attention_elapsed=0
 		var voice_kind: String = {"food":"happy","cuddle":"purr" if pet.bond>=50 else "cuddle","play":"laugh","bath":"bath","health":"relief","magic":"magic","tickle":"laugh"}.get(effect,"happy")
-		express("laugh" if effect in ["play","tickle"] else "cuddle" if effect=="cuddle" else "happy",2.0,"" if performed else voice_kind)
+		express("laugh" if effect in ["play","tickle"] else "cuddle" if effect=="cuddle" else "happy",art.world.expression_duration if performed else 2.0,"" if performed else voice_kind)
 
 func basic_care(stat:int,food_key:String="valley_fruit") -> void:
 	match stat:
@@ -1798,6 +1819,7 @@ func care(stat: int, amount: float, cost: int, message: String,food_key:String="
 	else: feedback("Essa necessidade está completa.",false)
 
 func vocalize(kind: String) -> void:
+	timed_voice=false
 	if screen=="echo" and is_instance_valid(echo_session) and echo_session.state in ["recording","playing"]: return
 	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(voice_player): return
 	voice_variant=(voice_variant+1)%3
@@ -1814,7 +1836,7 @@ func express(mood: String,duration:float,sound_kind:String) -> void:
 func display_mood()->String:
 	var actual:String=pet.current_mood(attention_elapsed)
 	# A celebration cannot hide an urgent need, sickness or sleep.
-	if pet.sleeping or pet.needs[4]<60 or pet.needs[0]<15 or pet.needs[1]<15 or pet.needs[2]<30 or pet.diagnosis()!="healthy": return actual
+	if pet.sleeping or pet.needs[4]<60 or pet.needs[0]<18 or pet.needs[1]<15 or pet.needs[2]<30 or pet.diagnosis()!="healthy": return actual
 	if screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
 		var phase:String=art.world.balance.state
 		if phase!="idle": return "balance_angry" if phase=="angry" else phase
@@ -1839,12 +1861,17 @@ func update_mood() -> void:
 	if is_instance_valid(mood_label): mood_label.text=MOOD_LABELS.get(next,"Contente")
 	var changed:=next!=mood_current
 	mood_current=next
-	if is_instance_valid(art) and is_instance_valid(art.world) and (art.world.expression_active() or art.world.meal_active()): return
+	if changed and next in ["sick","tired","cry","angry"]: voice_next=minf(voice_next,elapsed+1.0)
+	sync_emotion_context(next)
+	if not is_instance_valid(art) or not is_instance_valid(art.world): return
+	var world=art.world
+	if world.expression_active() or world.care_kind!="" or world.refusal_left>0 or world.balance.holds_body() or world.stubborn_hold>0: return
 	if elapsed<voice_next: return
 	if next in ["tired","angry","cry","attention","sick"]:
-		vocalize(next)
+		if not world.begin_request(): return
+		if next=="attention" and emotion_override=="attention": emotion_until=maxf(emotion_until,elapsed+world.expression_duration+.1)
 		var message:=mood_phrase(next)
-		if not message.is_empty() and is_instance_valid(status_label) and (not is_instance_valid(art.world) or (art.world.refusal_left<=0 and not art.world.meal_active())): status_label.text=message
+		if not message.is_empty() and is_instance_valid(status_label): status_label.text=message
 		voice_next=elapsed+maxf(14.0,attention*(.58 if changed else .95))
 	elif next=="sleep" and is_instance_valid(art.world) and art.world.resting:
 		vocalize("sleep")
@@ -1882,12 +1909,15 @@ func toggle_sleep() -> void:
 	pet.sleeping=not pet.sleeping
 	attention_elapsed=0
 	emotion_until=0
-	vocalize("tired" if pet.sleeping else "wake")
 	voice_next=elapsed+5
 	status=Personality.text("sleep" if pet.sleeping else "wake",pet.species)
-	if not pet.sleeping and is_instance_valid(art): art.react("wake",status)
 	pet.save()
 	refresh_stats()
+	var played:bool=false
+	if not pet.sleeping and is_instance_valid(art):
+		if screen=="house" and is_instance_valid(art.world): played=art.world.begin_expression("wake_up")
+		art.react("wake",status,art.world.expression_duration if played else 0.0)
+	if not played: vocalize("tired" if pet.sleeping else "wake")
 	feedback(status,false)
 	ping()
 
@@ -2454,7 +2484,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.36")
+	footer("Encantics • Versão 0.37")
 
 func load_legacy_growth_preference()->void:
 	# Read the former choice only to preserve the phase of old v7-v9 saves.
@@ -2546,7 +2576,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.36")
+	footer("Encantics • Versão 0.37")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]

@@ -97,7 +97,9 @@ func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,a
 	if mood in ["cuddle","laugh","cry"]: squint=.44 if mood=="cuddle" else .52
 	if refusal>0: squint=maxf(squint,.65*refusal)
 	if not meal.is_empty(): squint=maxf(squint,.24*float(meal.get("chew",0)))
-	if not expression.is_empty(): squint=maxf(squint,float(expression.get("eyes",0.0)))
+	if not expression.is_empty():
+		squint=lerpf(squint,0.0,clampf(float(expression.get("focus",0.0)),0,1))
+		squint=maxf(squint,float(expression.get("eyes",0.0)))
 	if care=="soap" or care=="feather": squint=maxf(squint,.48+.15*sin(progress*TAU*2))
 	eyes=approach(eyes,1.0 if rest else maxf(blink,squint),dt,28 if blink>.1 else 17)
 	var wanted:=look.limit_length(1.0) if not rest else Vector2.ZERO

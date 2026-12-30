@@ -588,8 +588,8 @@ func advance_life(delta:float)->void:
 		resting=world.resting
 		care=world.care_kind
 		meal=world.meal_pose if world.meal_active() else {}
-		expression=world.expression_frame() if not world.meal_active() and world.refusal_left<=0 else {}
-		if world.refusal_left>0: refusal=sin(PI*world.refusal_pose())
+		expression=world.expression_frame() if not world.meal_active() else {}
+		if world.refusal_left>0: expression=world.refusal_frame()
 		progress=world.care_progress()
 		gesture=sin(PI*world.gesture_progress()) if world.gesture_kind!="" else 0.0
 		activity=clampf(absf(world.actor.velocity.x)/180.0,0,1)
@@ -609,9 +609,6 @@ func advance_life(delta:float)->void:
 			# A quiet curious glance, with long pauses instead of a metronome.
 			var glance:=pow(maxf(0.0,sin(t*.63+species)),5)
 			look=Vector2(sin(t*.89+species)*.38,-.13)*glance
-	if refusal>0:
-		var direction:float=signf(world.prop.position.x-world.mouth_pos().x)*world.visual_facing
-		look=Vector2(-direction*(.72+.27*sin(world.refusal_pose()*TAU*2.0)),-.25)*refusal
 	life.step(delta,species,stage,mood,resting,look,activity,care,progress,gesture,float(Personality.profile(species).breath),meal,refusal,expression)
 	var raw:=raw_body_pose()
 	# Balance is already choreographed by physical events; its safety and
@@ -660,10 +657,7 @@ func performance_pose()->Dictionary:
 	if sleeping and (not is_instance_valid(world) or world.resting):
 		return {"bob":0.0,"tilt":0.0,"scale":Vector2(1.0,1.0+breath*.65)}
 	if is_instance_valid(world) and world.refusal_left>0:
-		var u:float=world.refusal_pose()
-		var strength:=sin(PI*u)
-		var turn:float=sin(u*TAU*2.0)*strength
-		return {"bob":1.5*strength,"tilt":.075*turn,"scale":Vector2(1.0-.035*strength,1.0-.012*strength)}
+		return world.refusal_frame().body
 	if is_instance_valid(world) and world.meal_active():
 		var m:Dictionary=world.meal_pose
 		var chew:float=m.get("chew",0.0)
@@ -673,7 +667,7 @@ func performance_pose()->Dictionary:
 	if is_instance_valid(world) and world.care_kind=="soap":
 		var u2:float=world.care_progress()
 		return {"bob":sin(u2*TAU*5.0)*2.4,"tilt":sin(u2*TAU*2.6)*.045,"scale":Vector2(1.0,1.0+breath*.5)}
-	if is_instance_valid(world) and world.expression_active():
+	if is_instance_valid(world) and (world.expression_active() or world.stubborn_hold>0):
 		var face:Dictionary=world.expression_frame()
 		if not face.is_empty(): return face.body
 	if is_instance_valid(world) and world.movement_state()=="walk":
@@ -706,7 +700,7 @@ func sprite_selection()->Dictionary:
 	var source:="growth"
 	# True alternatives always belong to the same species and life stage.
 	var prone:bool=is_instance_valid(world) and world.balance.ground_frame()
-	var receiving_care:bool=is_instance_valid(world) and (world.care_kind!="" or world.refusal_left>0 or world.expression_active()) and not world.balance.holds_body()
+	var receiving_care:bool=is_instance_valid(world) and (world.care_kind!="" or world.refusal_left>0 or world.expression_active() or world.stubborn_hold>0) and not world.balance.holds_body()
 	# A hungry draco can still be grumpy between meals. During actual care,
 	# use the rigged original face (urgent mood tint/symptoms stay visible).
 	var irritated:bool=(mood in ["angry","balance_angry"] and not receiving_care) or (is_instance_valid(world) and world.balance.angry_frame())
@@ -747,7 +741,7 @@ func sprite_selection()->Dictionary:
 			tex=emotion_atlas
 			region=emotion_regions[species*3+1]
 			source="angry"
-		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"] and (not is_instance_valid(world) or (world.care_kind=="" and world.refusal_left<=0 and not world.expression_active())):
+		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"] and (not is_instance_valid(world) or (world.care_kind=="" and world.refusal_left<=0 and not world.expression_active() and world.stubborn_hold<=0)):
 			tex=emotion_atlas
 			region=emotion_regions[species*3+(0 if mood in ["laugh","attention"] else 2)]
 			source="emotion"
@@ -947,10 +941,18 @@ func sprite_pet() -> void:
 		for i in range(3):
 			draw_string(BOLD,Vector2(w*.40+i*10,38-h-i*19+sin(t*2+i)*5),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,16+i*4,Color("#fff8dd"))
 	elif mood in ["sad","cry"]:
-		for i in range(4):
-			var u:=fposmod(t*1.6+i*.25,1)
-			var p:=Vector2(w*.20*(1 if i%2==0 else -1),81-h*.64+u*49)
-			oval(p,Vector2(4,8),Color(.56,.89,1,1-u*.6),Color(1,1,1,.5),1)
+		# Follow the two illustrated lower eyelids instead of dropping tears
+		# from fixed, unrelated screen coordinates across different ages.
+		for i in range(2):
+			var u:=fposmod(t*1.35+i*.47,1)
+			var origin:=Vector2(w*.20*(1 if i==0 else -1),81-h*.64)
+			if selected.source=="growth" and life!=null and life.landmarks.size()==8:
+				var eye:Vector4=life.landmarks[i]
+				var uv:=Vector2(eye.x,eye.y+eye.w*.60)
+				origin=rect.position+life.deformed(uv,life.influences(uv))*rect.size
+			var p:=origin+Vector2((1 if i==0 else -1)*u*2,u*minf(h*.24,37))
+			var alpha:=smoothstep(0.0,.14,u)*(1.0-smoothstep(.66,1.0,u))
+			oval(p,Vector2(2.8,5.8),Color(.56,.89,1,alpha*.9),Color(1,1,1,alpha*.4),.8)
 	elif selected.source=="dizzy":
 		# Orbiting elemental stars communicate dizziness without injury.
 		for i in range(3):
@@ -961,7 +963,7 @@ func sprite_pet() -> void:
 		for i in range(4):
 			var a:=i*PI/2
 			line(p+Vector2.from_angle(a)*4,p+Vector2.from_angle(a)*12,Color("#e88c95"),3)
-	elif mood=="attention":
+	elif mood=="attention" and (not is_instance_valid(world) or not world.expression_active()):
 		draw_string(BOLD,Vector2(w*.4,75-h-sin(t*7)*4),"!",HORIZONTAL_ALIGNMENT_LEFT,-1,35,Color("#fbd88e"))
 	elif mood=="laugh" and (not is_instance_valid(world) or not world.expression_active()):
 		for i in range(3):

@@ -5,6 +5,11 @@ class_name DracoVoice
 const RATE := 22050
 const Personality=preload("res://scripts/draco_personality.gd")
 const PHRASES := {
+	"hungry":[[315,454,.19],[460,325,.23]],
+	"huff":[[295,175,.23],[240,185,.12]],
+	"full":[[335,225,.23]],
+	"taste_bad":[[440,265,.17],[245,180,.22]],
+	"call_soft":[[380,570,.19],[510,365,.24]],
 	"wobble":[[620,450,.12],[480,710,.16]],
 	"fall":[[810,270,.20]],
 	"dizzy":[[360,510,.17],[515,335,.22]],
@@ -77,11 +82,11 @@ static func voice(kind:String,species:int,stage:int=1,variant:int=0)->AudioStrea
 				continue
 			var second:float=float(character[2])
 			var third:float=float(character[3])
-			var rough:=.17 if kind=="angry" else .045 if species!=5 else .075
+			var rough:=.17 if kind in ["angry","huff","taste_bad"] else .045 if species!=5 else .075
 			var tremolo:=.80+.20*sin(TAU*(11.0+speed*.6)*tt) if kind in ["cry","sleep","laugh","purr"] else 1.0
 			var breathiness:=.035*sin(phase*4.27+sin(tt*37.0)) if species in [1,3] else .012*sin(phase*5.13)
 			var signal_value:=sin(phase)*.57+sin(phase*2)*second+sin(phase*3)*third+sin(phase*.49)*rough+breathiness
-			var emphasis:=.72 if kind in ["sleep","purr","curious"] else .91 if kind in ["tired","sick"] else 1.0
+			var emphasis:=.72 if kind in ["sleep","purr","curious","call_soft","full"] else .91 if kind in ["tired","sick"] else 1.0
 			if kind in ["yawn","satisfied"]:
 				# Filtered breath, an airy opening and a falling voiced exhale.
 				# Deterministic original non-musical Foley, with elemental timbre.

@@ -78,6 +78,7 @@ jobs:
           godot --headless --path . --script res://tests/test_life_motion.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_natural_care.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_expression.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_draco_emotion.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_pose_motion.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_child_mode.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_expanded_arcade.gd --fixed-fps 60 | tee -a build/test-results.txt
@@ -96,6 +97,7 @@ jobs:
           node --test online/*.test.mjs | tee -a build/test-results.txt
 
       - name: Capturas para inspeção visual
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         continue-on-error: true
         shell: bash
         run: |
@@ -105,6 +107,7 @@ jobs:
           fi
 
       - name: Gravar amostra da movimentação (sem APK)
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         continue-on-error: true
         shell: bash
         run: |
@@ -128,7 +131,7 @@ jobs:
           fi
 
       - name: Configurar Android SDK e templates
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         shell: bash
         run: |
           set -euo pipefail
@@ -154,7 +157,7 @@ jobs:
           rm -f templates.tpz
 
       - name: Criar chave de desenvolvimento temporária
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         shell: bash
         run: |
           set -euo pipefail
@@ -175,22 +178,22 @@ jobs:
           SETTINGS
 
       - name: Exportar e validar APK
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.36-debug.apk"
-          test -s build/Encantics-v0.36-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.36-debug.apk
-          (cd build && sha256sum Encantics-v0.36-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.37-debug.apk"
+          test -s build/Encantics-v0.37-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.37-debug.apk
+          (cd build && sha256sum Encantics-v0.37-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.36-ANDROID
+          name: ENCANTICS-v0.37-ANDROID
           path: |
-            build/Encantics-v0.36-debug.apk
+            build/Encantics-v0.37-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png
@@ -202,7 +205,7 @@ jobs:
 
 
       - name: Disponibilizar testes e capturas (sem APK)
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
           name: ENCANTICS-VALIDACAO
