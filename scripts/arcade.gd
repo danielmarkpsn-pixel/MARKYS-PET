@@ -1,4 +1,9 @@
 extends Control
+const Pointer=preload("res://scripts/touch_pointer.gd")
+const Games=preload("res://scripts/game_catalog.gd")
+var pointer:=Pointer.new()
+var difficulty:=1
+var arena_skin:=-1
 # Five original touch games with distinct rules, live scoring and difficulty.
 signal scored(points: int)
 signal cue(kind: String)
@@ -118,7 +123,8 @@ func _ready() -> void:
 		cards.shuffle()
 		card_flip.resize(12);card_flip.fill(0.0)
 	elif mode=="rhythm":
-		melody=[rng.randi_range(0,3),rng.randi_range(0,3)]
+		melody=[]
+		for i in range(difficulty+1): melody.append(rng.randi_range(0,3))
 		start_sequence()
 
 func start_sequence() -> void:
@@ -181,14 +187,14 @@ func simulate(delta:float) -> void:
 			hero_lean=lerpf(hero_lean,clampf(travel/maxf(.001,delta)*.00022,-.13,.13),1-exp(-delta*14))
 			spawn-=delta
 			if spawn<=0:
-				spawn=maxf(.43,.96-elapsed*.012)
+				spawn=maxf(.31,.96-elapsed*.012-(difficulty-1)*.11)
 				catch_spawned+=1
-				var bad:=catch_spawned>4 and not last_bad and rng.randf()<.23
+				var bad:=catch_spawned>4 and not last_bad and rng.randf()<(.23+(difficulty-1)*.06)
 				var x:=rng.randf_range(28,400)
 				# A hazardous drop cannot sit on top of the previous good path.
 				if bad and absf(x-last_drop_x)<65: x=clampf(last_drop_x+(-95 if last_drop_x>214 else 95),28,400)
 				last_bad=bad;last_drop_x=x
-				objects.append({"x":x,"y":-25.0,"speed":rng.randf_range(125,175)+elapsed*2.7,"bad":bad,"element":(species+rng.randi_range(0,5))%6})
+				objects.append({"x":x,"y":-25.0,"speed":rng.randf_range(125,175)+elapsed*2.7+(difficulty-1)*32,"bad":bad,"element":(species+rng.randi_range(0,5))%6})
 			for i in range(objects.size()-1,-1,-1):
 				if not active: break
 				var ob:=objects[i]
@@ -263,21 +269,23 @@ func simulate(delta:float) -> void:
 						selected_note=-1
 					else:
 						selected_note=melody[show_index]
-						note_time=.48
+						note_time=.48-(difficulty-1)*.085
 						cue.emit("note_"+str(selected_note))
 			elif not playing_sequence and note_time<=0: selected_note=-1
 
-func _gui_input(event: InputEvent) -> void:
-	if not active: return
-	var p:Vector2
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
-		p=event.position*Vector2(428,470)/size
-		press_at(p)
-		accept_event()
-	elif event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_LEFT and mode=="catch":
-		p=event.position*Vector2(428,470)/size
-		next_x=clampf(p.x,40,388)
-		accept_event()
+func clear_gesture()->void:
+	pointer.reset()
+
+func _gui_input(event:InputEvent)->void:
+	if not active or not is_processing(): return
+	var ev:=pointer.read(event,size,Vector2(428,470))
+	if ev.is_empty(): return
+	handle_pointer(ev.phase,ev.position)
+	accept_event()
+
+func handle_pointer(phase:String,p:Vector2)->void:
+	if phase=="down": press_at(p)
+	elif phase=="move" and mode=="catch": next_x=clampf(p.x,40,388)
 
 func press_at(p:Vector2) -> void:
 	if not active: return
@@ -310,7 +318,7 @@ func flip(i:int) -> void:
 			open_cards.clear()
 			award(5 if found.size()==12 else 3)
 		else:
-			resolve_time=.85
+			resolve_time=.85-(difficulty-1)*.18
 			miss()
 
 func tap_note(i:int) -> void:
@@ -433,7 +441,7 @@ func _draw() -> void:
 	if size.x<=0 or size.y<=0: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
 	var bg_index:int=1 if mode=="catch" else 2 if mode=="runner" else 3 if mode=="rhythm" else 0
-	ArenaArt.background(self,Rect2(0,0,428,470),bg_index)
+	ArenaArt.scenario(self,Rect2(0,0,428,470),arena_skin if arena_skin>=0 else Games.realm(mode,difficulty))
 	draw_rect(Rect2(1,1,426,468),Color("#10182a25"))
 	if mode in ["catch","runner"]:
 		box(Rect2(8,9,150,35),Color("#1c2b3ade"),Color("#d2b676"),12)

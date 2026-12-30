@@ -163,7 +163,9 @@ func run()->void:
 	app.open_network()
 	app.open_ranking("network")
 	check(app.screen=="ranking" and app.ranking.operation=="","arena entry does not contact server")
-	for game in Practice.GAMES:
+	app.train_rank("runes")
+	check(app.rank_practice.data.is_empty(),"retired rune mode not accessible on the client")
+	for game in ["stars","memory"]:
 		app.train_rank(game)
 		check(app.rank_practice.data.game==game and app.screen=="ranking","real UI opens "+game)
 		app.rank_practice.data.turn_at=Time.get_ticks_msec()-200

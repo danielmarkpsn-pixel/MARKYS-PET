@@ -10,7 +10,7 @@ const LANE_SPEED:=7.8
 const MIN_ENERGY:=30.0
 const MIN_FOOD:=18.0
 const HAZARDS:=["rock","fire","arch","thorns"]
-const BIOMES:=["Bosque das lanternas","Desfiladeiro ígneo","Cavernas de cristal"]
+const BIOMES:=["Margens das cascatas","Bosque âmbar","Cavernas de cristal"]
 const BIOME_LENGTH:=320.0
 var rng:=RandomNumberGenerator.new()
 var active:=true
@@ -18,6 +18,7 @@ var countdown:=2.65
 var elapsed:=0.0
 var distance:=0.0
 var speed:=START_SPEED
+var difficulty:=1
 var lane:=1
 var lane_pos:=1.0
 var lane_before:=1.0
@@ -52,7 +53,7 @@ func start(seed_value:int,energy:float=100.0,food:float=100.0)->void:
 	fill_ahead()
 
 func biome()->int:
-	return posmod(floori(distance/BIOME_LENGTH),BIOMES.size())
+	return posmod(floori(distance/BIOME_LENGTH)+difficulty-1,BIOMES.size())
 
 func lift()->float:
 	return sin(PI*clampf(jump_age/JUMP_DURATION,0,1)) if jump_age>=0 else 0.0
@@ -144,7 +145,7 @@ func step(dt:float)->void:
 		return
 	elapsed+=dt
 	var old_distance:=distance
-	speed=minf(MAX_SPEED,START_SPEED+elapsed*.37)
+	speed=minf(MAX_SPEED,START_SPEED+elapsed*.37+(difficulty-1)*3.0)
 	distance+=speed*dt
 	lane_before=lane_pos
 	lane_pos=move_toward(lane_pos,float(lane),dt*LANE_SPEED)

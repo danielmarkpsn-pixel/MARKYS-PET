@@ -26,11 +26,11 @@ func run()->void:
 		ui.pet.growth_seconds=ui.pet.thresholds()[spec%5]
 		healthy(ui)
 		ui.start_game("stars")
-		check(ui.game_cells.size()==9 and ui.star_board.target==ui.game_target and ui.star_board.species==spec,"element %d reflex board has its own emblem" % spec)
+		check(ui.star_board.target==ui.game_target and ui.star_board.species==spec,"element %d reflex board has its own emblem" % spec)
 		var prev:int=ui.game_target
-		ui.game_cells[(prev+1)%9].pressed.emit()
+		ui.star_board.press_at(ui.star_board.cell_rect((prev+1)%9).get_center())
 		check(ui.game_hits==0,"element %d wrong reflex target does not score" % spec)
-		for i in range(20): ui.game_cells[ui.game_target].pressed.emit()
+		for i in range(20): ui.star_board.press_at(ui.star_board.cell_rect(ui.game_target).get_center())
 		check(ui.screen=="result" and ui.game_hits==20 and ui.game_reward==40,"element %d reflex game completes at score cap" % spec)
 		healthy(ui)
 		ui.start_game("catch")
@@ -54,19 +54,15 @@ func run()->void:
 		ui.start_game("runner")
 		await process_frame
 		g=ui.arcade
-		check(ui.screen=="game" and g!=null and g.species==spec,"element %d runner starts despite stale completion signal" % spec)
+		check(ui.screen=="game" and ui.game_kind=="dash" and g.species==spec,"retired runner starts dash despite stale finish")
 		g.set_process(false)
-		g.spawn=99
-		g.objects.clear(); g.objects.append({"x":154.0,"height":55.0,"scored":false})
-		g.press_at(Vector2(90,260))
-		for i in range(42): g._process(1.0/60)
-		check(g.score==2 and g.lives==3,"element %d timed jump clears obstacle" % spec)
-		g.player_y=405;g.vy=0
-		g.objects.clear(); g.objects.append({"x":104.0,"height":40.0,"scored":false})
-		g._process(.04)
-		check(g.lives==2,"element %d runner collision costs life" % spec)
+		g.run.countdown=0
+		g.run.command("jump");g.run.advance(.1)
+		check(g.run.lift()>0,"element %d new runner jumps"%spec)
+		g.run.crystals=6
 		ui.finish_game()
 		healthy(ui)
+
 		ui.start_game("memory")
 		g=ui.arcade
 		g.set_process(false)

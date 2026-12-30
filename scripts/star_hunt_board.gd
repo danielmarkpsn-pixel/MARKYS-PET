@@ -1,8 +1,12 @@
 extends Control
+signal tapped(index:int)
+const Pointer=preload("res://scripts/touch_pointer.gd")
+var pointer:=Pointer.new()
 const Art=preload("res://scripts/arcade_art.gd")
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
 const Pet=preload("res://scripts/pet_state.gd")
 var species:=0
+var arena_skin:=0
 var target:=-1
 var remaining:=0.0
 var window:=1.1
@@ -13,10 +17,20 @@ var hit_left:=0.0
 var miss_left:=0.0
 var missed:=-1
 func _ready()->void:
-	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	mouse_filter=Control.MOUSE_FILTER_STOP
 	clip_contents=true
 func cell_rect(i:int)->Rect2:
 	return Rect2(25+(i%3)*128,52+(i/3)*128,122,122)
+func clear_gesture()->void:
+	pointer.reset()
+func press_at(p:Vector2)->void:
+	for i in range(9):
+		if cell_rect(i).has_point(p): tapped.emit(i);return
+func _gui_input(event:InputEvent)->void:
+	var ev:=pointer.read(event,size,Vector2(428,470))
+	if ev.is_empty(): return
+	if ev.phase=="down": press_at(ev.position)
+	accept_event()
 func set_target(i:int,seconds:float)->void:
 	target=i;remaining=seconds;window=seconds
 	queue_redraw()
@@ -33,7 +47,7 @@ func txt(message:String,r:Rect2,c:Color,fs:int)->void:
 func _draw()->void:
 	if size.x<1 or size.y<1: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
-	Art.background(self,Rect2(0,0,428,470),0)
+	Art.scenario(self,Rect2(0,0,428,470),arena_skin)
 	var accent:=Color(Pet.SPECIES[species].color)
 	draw_rect(Rect2(0,0,428,470),Color(0,.045,.07,.10))
 	txt("Sequência ×%d"%chain if chain>1 else "Encontre o cristal luminoso",Rect2(12,8,404,37),Color("#ffebb0"),17)

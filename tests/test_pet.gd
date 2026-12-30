@@ -72,6 +72,8 @@ func run() -> void:
 	verify(FileAccess.file_exists(ui.incubation_path()),"incubation progress persists")
 	ui.advance_incubation(90)
 	await process_frame
+	verify(ui.screen=="birth","incubation reaches the birth animation")
+	ui.advance_birth(3.0)
 	verify(ui.screen=="name","three minute incubation finishes")
 	ui.name_field.text="Nimbus"
 	ui.adopt()

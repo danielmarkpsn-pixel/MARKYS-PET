@@ -52,10 +52,10 @@ const STAT_NAMES := ["Comida","Higiene","Energia","Alegria","Saúde","Magia"]
 const RATES := [4.0, 2.8, 3.0, 3.0, 0.0, 1.5]
 const CRITICAL_GRACE_HOURS := 2.0
 const PROFILES := [
-	{"trait":"Faísca inquieta","food":"Pimenta solar","food_color":"#f28c49","relic":"Chama","glyph":"fire","food_rate":1.17,"dirt_rate":1.05,"play":1.08,"favorite":"runner"},
+	{"trait":"Faísca inquieta","food":"Pimenta solar","food_color":"#f28c49","relic":"Chama","glyph":"fire","food_rate":1.17,"dirt_rate":1.05,"play":1.08,"favorite":"dash"},
 	{"trait":"Maré carinhosa","food":"Baga das fontes","food_color":"#51cde5","relic":"Gota","glyph":"water","food_rate":.93,"dirt_rate":.78,"play":1.03,"favorite":"catch"},
 	{"trait":"Raiz curiosa","food":"Fruta da floresta","food_color":"#8fc766","relic":"Folha","glyph":"leaf","food_rate":.88,"dirt_rate":1.08,"play":.96,"favorite":"memory"},
-	{"trait":"Asa livre","food":"Pêssego das nuvens","food_color":"#9ac9ee","relic":"Pluma","glyph":"wind","food_rate":1.07,"dirt_rate":.86,"play":1.12,"favorite":"runner"},
+	{"trait":"Asa livre","food":"Pêssego das nuvens","food_color":"#9ac9ee","relic":"Pluma","glyph":"wind","food_rate":1.07,"dirt_rate":.86,"play":1.12,"favorite":"dash"},
 	{"trait":"Luz brincalhona","food":"Mel dourado","food_color":"#f4d36b","relic":"Estrela","glyph":"sun","food_rate":1.02,"dirt_rate":.95,"play":1.05,"favorite":"rhythm"},
 	{"trait":"Luar reservado","food":"Amora lunar","food_color":"#ac89d7","relic":"Lua","glyph":"shadow","food_rate":.94,"dirt_rate":.93,"play":.90,"favorite":"stars"}
 ]
@@ -730,7 +730,7 @@ func harvest_crop(slot:int,now:float)->String:
 	return item
 
 func favorite_game(game:String)->bool:
-	return game==str(profile().favorite) or game==["portals","alchemy","runes","mosaic","fusion","alchemy"][species]
+	return game==str(profile().favorite) or game==["portals","alchemy","match","mosaic","match","alchemy"][species]
 
 func element_record(which:int,game:String)->int:
 	var sheet:Dictionary=element_records.get(str(which),{})
@@ -745,7 +745,7 @@ func medal_count(which:int,tier:int)->int:
 func claim_mastery(which:int,tier:int)->bool:
 	if which<0 or which>=SPECIES.size() or tier<1 or tier>3: return false
 	var key:="%d:%d" % [which,tier]
-	var goal:int=[0,3,5,10][tier]
+	var goal:int=Games.mastery_goal(tier)
 	if key in medal_claimed or medal_count(which,tier)<goal: return false
 	medal_claimed.append(key)
 	coins+=int([0,30,60,120][tier])
@@ -877,7 +877,7 @@ func _load_from(path:String, now: float) -> bool:
 	records={}
 	var stored_records=data.get("records",{})
 	if stored_records is Dictionary:
-		for key in Games.ORDER:
+		for key in Games.HISTORICAL:
 			if stored_records.has(key): records[key]=clampi(int(stored_records.get(key,0)),0,20)
 	dash_records={}
 	var stored_dash:Variant=data.get("dash_records",{})
@@ -896,7 +896,7 @@ func _load_from(path:String, now: float) -> bool:
 			var sheet=er.get(str(i),{})
 			if not sheet is Dictionary: continue
 			var clean:Dictionary={}
-			for key in Games.ORDER:
+			for key in Games.HISTORICAL:
 				if sheet.has(key): clean[key]=clampi(int(sheet[key]),0,20)
 			if not clean.is_empty(): element_records[str(i)]=clean
 	medal_claimed=[]

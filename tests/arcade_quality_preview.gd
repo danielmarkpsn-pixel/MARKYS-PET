@@ -7,7 +7,7 @@ func run()->void:
 	ui.pet.save_path="user://encantics_arcade_quality_preview.json"
 	root.add_child(ui)
 	await process_frame
-	var keys:=["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash","match"]
+	var keys:=["stars","catch","memory","rhythm","alchemy","mosaic","portals","dash","match"]
 	for i in range(keys.size()):
 		ui.pet.start(i%6,"Draco",ui.now())
 		ui.pet.needs=[95.,95.,95.,75.,100.,50.]

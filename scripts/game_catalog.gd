@@ -1,8 +1,11 @@
 extends RefCounted
 # All the arcade stations, including the daily rotation and medal album.
-const ORDER := ["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash","match"]
-const CLASSICS := ["stars","catch","runner","memory","rhythm"]
-const NEW_GAMES := ["runes","alchemy","mosaic","fusion","portals"]
+const HISTORICAL := ["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash","match"]
+const ORDER := ["stars","catch","memory","rhythm","alchemy","mosaic","portals","dash","match"]
+const RETIRED := {"runner":"dash","runes":"match","fusion":"match"}
+const LEVEL_NAMES := ["Explorador","Aventureiro","Guardião"]
+const CLASSICS := ["stars","catch","memory","rhythm"]
+const NEW_GAMES := ["alchemy","mosaic","portals"]
 # Name, category & duration, actionable instruction, original icon, time, color.
 const INFO := {
 	"stars":["Caça às Estrelas","Reflexo · 20 s","Toque na essência antes que mude!","★",20,"#efbd65"],
@@ -11,11 +14,11 @@ const INFO := {
 	"memory":["Pares Encantados","Memória · 60 s","Revele cartas e encontre seis pares.","◆",60,"#b3cbe2"],
 	"rhythm":["Melodia dos Dracos","Memória musical · 45 s","Observe as luzes e repita a sequência.","♫",45,"#ab91ca"],
 	"runes":["Jardim de Runas","Combinação · 45 s","Toque em grupos de 3 ou mais runas.","✿",45,"#83bd65"],
-	"alchemy":["Oficina Alquímica","Lógica · sem pressa","Toque em dois frascos para separar as essências.","◉",0,"#5bbdcb"],
-	"mosaic":["Mosaico Celeste","Estratégia · sem pressa","Escolha uma peça e complete santuários 2×2.","▦",0,"#efbd65"],
+	"alchemy":["Oficina Alquímica","Lógica · sem pressa","Arraste de um frasco a outro para separar essências.","◉",0,"#5bbdcb"],
+	"mosaic":["Mosaico Celeste","Estratégia · sem pressa","Arraste as peças e complete santuários 2×2.","▦",0,"#efbd65"],
 	"fusion":["Fusão de Cristais","Combinação · 60 s","Una dois cristais iguais que se tocam.","◇",60,"#ab91ca"],
 	"portals":["Dança dos Portais","Precisão · 40 s","Toque quando os anéis se encontrarem.","◎",40,"#f2964e"],
-	"match":["Cristais do Reino","Combinação · 18 jogadas","Troque peças vizinhas. Combine 3 ou mais cristais!","✧",0,"#ddba72"],
+	"match":["Cristais do Reino","Combinação · por jogadas","Troque peças vizinhas. Combine 3 ou mais cristais!","✧",0,"#ddba72"],
 	"dash":["Disparada dos Cristais","Corrida infinita","Deslize, pule e recolha cristais!","◇",0,"#8fe3c0"],
 }
 static func medal(points:int)->int:
@@ -29,3 +32,15 @@ static func medal_color(points:int)->Color:
 # with the original 20-point economy and the book of quests.
 static func dash_points(crystals:int)->int:
 	return clampi(floori(float(crystals)/3.0),0,20)
+
+# Access is based on existing elemental records, so old saves remain valid.
+static func max_level(best:int)->int: return 3 if best>=12 else 2 if best>=5 else 1
+static func level_name(level:int)->String: return LEVEL_NAMES[clampi(level,1,3)-1]
+static func duration(game:String,level:int)->float:
+	var base:float=float(INFO[game][4])
+	if base<=0: return 0.0
+	return maxf(15.0,base*[1.0,.91,.82][clampi(level,1,3)-1])
+static func mastery_goal(tier:int)->int: return [0,3,5,ORDER.size()][clampi(tier,0,3)]
+static func realm(game:String,level:int)->int:
+	var routes:Dictionary={"stars":[0,3,5],"catch":[1,4,5],"memory":[3,0,2],"rhythm":[0,5,3],"alchemy":[2,1,5],"mosaic":[3,2,5],"portals":[5,3,0],"match":[5,1,3],"dash":[1,4,5]}
+	return int(routes.get(game,[0,1,2])[clampi(level,1,3)-1])

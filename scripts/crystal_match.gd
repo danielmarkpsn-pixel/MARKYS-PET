@@ -1,4 +1,9 @@
 extends Control
+const Pointer=preload("res://scripts/touch_pointer.gd")
+const Games=preload("res://scripts/game_catalog.gd")
+var pointer:=Pointer.new()
+var difficulty:=1
+var arena_skin:=-1
 const State=preload("res://scripts/crystal_match_state.gd")
 const Art=preload("res://scripts/arcade_art.gd")
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
@@ -32,7 +37,7 @@ var active:bool:
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	clip_contents=true
-	state.start(fixed_seed if fixed_seed>=0 else int(Time.get_ticks_usec())+randi())
+	state.start(fixed_seed if fixed_seed>=0 else int(Time.get_ticks_usec())+randi(),difficulty)
 func center(i:int)->Vector2: return Vector2(LEFT+(i%State.N+.5)*STEP,TOP+(i/State.N+.5)*STEP)
 func cell(p:Vector2)->int:
 	var q:=(p-Vector2(LEFT,TOP))/STEP
@@ -47,7 +52,7 @@ func press_at(p:Vector2)->void:
 	else: chosen=i
 	queue_redraw()
 func clear_gesture()->void:
-	pressed=-1;chosen=-1;drag_consumed=false
+	pressed=-1;chosen=-1;drag_consumed=false;pointer.reset()
 func begin_drag(p:Vector2)->void:
 	pressed=cell(p) if state.phase=="idle" and active else -1
 	drag_origin=p;drag_consumed=false
@@ -68,14 +73,14 @@ func end_drag(p:Vector2)->void:
 	pressed=-1;drag_consumed=false
 func _gui_input(event:InputEvent)->void:
 	if not active or not is_processing(): return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-		var p:Vector2=event.position*Vector2(W,H)/size
-		if event.pressed: begin_drag(p)
-		else: end_drag(p)
-		accept_event()
-	elif event is InputEventMouseMotion and pressed>=0 and not drag_consumed:
-		move_drag(event.position*Vector2(W,H)/size)
-		accept_event()
+	var ev:=pointer.read(event,size,Vector2(W,H))
+	if ev.is_empty(): return
+	match ev.phase:
+		"down": begin_drag(ev.position)
+		"move": move_drag(ev.position)
+		"up": end_drag(ev.position)
+		"cancel": clear_gesture()
+	accept_event()
 func _process(delta:float)->void:
 	if finish_emitted: return
 	elapsed+=delta
@@ -96,10 +101,10 @@ func box(r:Rect2,bg:Color,border:Color,radius:int)->void:
 func _draw()->void:
 	if size.x<1 or size.y<1 or state.board.size()!=State.N*State.N: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
-	Art.background(self,Rect2(0,0,W,H),3)
+	Art.scenario(self,Rect2(0,0,W,H),arena_skin if arena_skin>=0 else Games.realm(mode,difficulty))
 	box(Rect2(9,6,410,51),Color("#1b2443ed"),Color("#bd995e"),12)
 	txt("Cascata ×%d"%state.combo if state.combo>1 else "Meta",Rect2(13,10,162,43),17,GOLD)
-	txt("%d / %d cristais"%[mini(state.cleared,State.GOAL),State.GOAL],Rect2(176,10,238,43),17,PAPER)
+	txt("%d / %d cristais"%[mini(state.cleared,state.goal),state.goal],Rect2(176,10,238,43),17,PAPER)
 	box(Rect2(LEFT-4,TOP-4,STEP*State.N+8,STEP*State.N+8),Color("#142332e8"),Color("#d7b674"),10)
 	for i in range(state.board.size()):
 		var c:=center(i)

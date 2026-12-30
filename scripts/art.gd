@@ -6,6 +6,10 @@ var species := 0
 var room := 0
 var mode := "pet"
 var cracks := 0
+var birth_elapsed:=0.0
+const Birth=preload("res://scripts/draco_birth_motion.gd")
+const Pointer=preload("res://scripts/touch_pointer.gd")
+var touch_pointer:=Pointer.new()
 var sleeping := false
 var sad := false
 var stage := 0
@@ -253,16 +257,22 @@ func enable_world() -> void:
 	sync_movement_metrics()
 	mouse_filter=Control.MOUSE_FILTER_STOP
 
-func _gui_input(event: InputEvent) -> void:
+func reset_touch()->void:
+	touch_pointer.reset()
+
+func _gui_input(event:InputEvent)->void:
 	if not is_instance_valid(world): return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-		var p:Vector2=event.position/(size/Vector2(440,400))
-		if event.pressed: world.pointer_down(p)
-		else: world.pointer_up(p)
-		accept_event()
-	elif event is InputEventMouseMotion and world.pressed:
-		world.pointer_move(event.position/(size/Vector2(440,400)))
-		accept_event()
+	var ev:=touch_pointer.read(event,size,Vector2(440,400))
+	if ev.is_empty(): return
+	match ev.phase:
+		"down": world.pointer_down(ev.position)
+		"move": world.pointer_move(ev.position)
+		"up": world.pointer_up(ev.position)
+		"cancel":
+			world.suspend_interaction()
+			world.resume_interaction()
+			reset_touch()
+	accept_event()
 
 func _process(delta: float) -> void:
 	t += delta
@@ -461,7 +471,7 @@ func _draw() -> void:
 	if mode=="farewell" and realm_atlas!=null:
 		draw_texture_rect(realm_atlas,Rect2(0,0,440,400),false)
 	elif atlas!=null:
-		var cell:=5 if mode=="egg" else clampi(room,0,4)
+		var cell:=5 if mode in ["egg","birth","newborn"] else clampi(room,0,4)
 		var tile:=Vector2(atlas.get_size())/Vector2(3,2)
 		var region:=Rect2(Vector2(cell%3, floori(float(cell)/3))*tile+Vector2.ONE*2,tile-Vector2.ONE*4)
 		draw_texture_rect_region(atlas,Rect2(0,0,440,400),region)
@@ -474,17 +484,9 @@ func _draw() -> void:
 	if mode=="pet":
 		room_ambience()
 	ambient()
-	if mode == "egg":
-		draw_set_transform(Vector2(220,180)*sc,0,sc)
-		for i in range(5):
-			oval(Vector2(0,87),Vector2(68-i*8,14-i*1.6),Color(.26,.16,.17,.08))
-		egg(Vector2(0,-9),1.48,true)
-		if warm_until>t:
-			for i in range(12):
-				var a:=TAU*i/12+t*2.7
-				var p:=Vector2(cos(a)*97,sin(a)*105)
-				star(p,maxf(3,8*(warm_until-t)/1.2),Color("#fff0bc"),5)
-		draw_set_transform(Vector2.ZERO,0,sc)
+	if mode in ["egg","birth","newborn"]:
+		draw_nest(sc)
+
 	else:
 		var pose:=visual_body_pose()
 		var bob:float=pose.bob
@@ -1366,6 +1368,70 @@ func playroom() -> void:
 	oval(Vector2(355,262),Vector2(8,8),Color("#d58d97"))
 	oval(Vector2(388,262),Vector2(8,8),Color("#a3d0be"))
 	plant(409,283)
+
+func shell_piece(region:Rect2,uv_points:Array,center:Vector2,wh:Vector2,angle:float,alpha:float,sc:Vector2)->void:
+	if alpha<=.001: return
+	var vertices:=PackedVector2Array()
+	var uv:=PackedVector2Array()
+	var tex_size:=Vector2(egg_atlas.get_size())
+	for p in uv_points:
+		vertices.append((Vector2(p)-Vector2(.5,.5))*wh)
+		uv.append((region.position+Vector2(p)*region.size)/tex_size)
+	draw_set_transform(center*sc,angle,sc)
+	draw_polygon(vertices,PackedColorArray([Color(1,1,1,alpha)]),uv,egg_atlas)
+
+func draw_nest(sc:Vector2)->void:
+	# Place the sprite's *bottom* on the straw cushion, never its center.
+	var nest:=Birth.NEST
+	var region:Rect2=egg_regions[species] if egg_regions.size()==6 else Rect2()
+	var h:=152.0
+	var wh:=Vector2(h*region.size.x/maxf(1,region.size.y),h)
+	var clock:float=Birth.DURATION if mode=="newborn" else birth_elapsed
+	var pose:=Birth.sample(clock,species)
+	var alpha:float=pose.shell_alpha
+	var center:=nest-Vector2(0,h*.5)
+	draw_set_transform(Vector2.ZERO,0,sc)
+	oval(nest+Vector2(0,1),Vector2(wh.x*.43,9),Color(.21,.12,.05,.20))
+	if mode=="egg" or clock<Birth.SPLIT_AT:
+		var strength:float=clock if mode=="birth" else maxf(0,warm_until-t)
+		var tilt:float=pose.tilt if mode=="birth" else sin(t*9.0)*.025*(float(cracks)/3.0+minf(strength,.8))
+		draw_set_transform(nest*sc,tilt,sc)
+		var before:=cracks
+		if mode=="birth": cracks=pose.cracks
+		# egg() takes a center, so rotation happens around the contact point.
+		egg(Vector2(0,-h*.5),h/128.0,true)
+		cracks=before
+		if mode=="egg" and warm_until>t:
+			for i in range(6):
+				var u:=1.0-clampf((warm_until-t)/1.2,0,1)
+				var p:=Vector2(cos(i*TAU/6)*(wh.x*.48+8*u),-h*.55+sin(i*TAU/6)*h*.47-12*u)
+				star(p,3.3*(1-u)+1.3,Color(1,.88,.55,1-u),4)
+	else:
+		var split:float=pose.split
+		var baby_region:Rect2=growth_regions[species] if growth_regions.size()>=6 else pet_regions[species]
+		var baby_tex:Texture2D=growth_atlas if growth_regions.size()>=6 else pet_atlas
+		var baby_h:=116.0
+		var baby_size:=Vector2(baby_h*baby_region.size.x/maxf(1,baby_region.size.y),baby_h)
+		var feet:Vector2=pose.baby_feet
+		var breath_shape:=Vector2(1.0,1.0+sin(t*3.5)*.018) if mode=="newborn" or clock>2.24 else Vector2.ONE
+		var shape:Vector2=pose.baby_scale*breath_shape
+		draw_set_transform(Vector2.ZERO,0,sc)
+		oval(nest+Vector2(12,2),Vector2(35,7),Color(.15,.10,.07,.18*float(pose.baby_alpha)))
+		draw_set_transform(feet*sc,float(pose.baby_tilt),sc*shape)
+		draw_texture_rect_region(baby_tex,Rect2(-baby_size.x*.5,-baby_size.y,baby_size.x,baby_size.y),baby_region,Color(1,1,1,pose.baby_alpha))
+		if egg_atlas!=null and region.has_area() and alpha>.001:
+			var top:Array=[Vector2(0,0),Vector2(1,0),Vector2(1,.53),Vector2(.84,.45),Vector2(.65,.56),Vector2(.47,.45),Vector2(.30,.55),Vector2(.16,.46),Vector2(0,.53)]
+			var bottom:Array=[Vector2(0,.53),Vector2(.16,.46),Vector2(.30,.55),Vector2(.47,.45),Vector2(.65,.56),Vector2(.84,.45),Vector2(1,.53),Vector2(1,1),Vector2(0,1)]
+			shell_piece(region,top,center+Vector2(-67*split,-sin(PI*split)*55+66*split),wh,-split*1.05,alpha,sc)
+			shell_piece(region,bottom,center+Vector2(43*split,7*split),wh*.94,split*.35,alpha,sc)
+			draw_set_transform(Vector2.ZERO,0,sc)
+			for i in range(7):
+				var u:=clampf((clock-Birth.SPLIT_AT)/.80,0,1)
+				var direction:=Vector2(cos(i*1.7),-absf(sin(i*1.7))-.3)
+				var p:=center+direction*(30+62*u)+Vector2(0,65*u*u)
+				var c:=Color(DATA.SPECIES[species].light);c.a=alpha*(1-u)
+				draw_colored_polygon(PackedVector2Array([p,p+Vector2(4,-6),p+Vector2(8,1)]),c)
+	draw_set_transform(Vector2.ZERO,0,sc)
 
 func egg(center: Vector2, scale_factor: float, crack_detail: bool) -> void:
 	var base := Color(DATA.SPECIES[species].color)

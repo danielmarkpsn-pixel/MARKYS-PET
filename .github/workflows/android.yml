@@ -98,7 +98,29 @@ jobs:
           godot --headless --path . --script res://tests/test_crystal_match.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_mic_permission.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_tactile_care.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_arcade_touch_birth.gd --fixed-fps 60 | tee -a build/test-results.txt
           node --test online/*.test.mjs | tee -a build/test-results.txt
+
+      - name: Validar novo arcade, níveis e nascimento
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --script res://tests/arcade_touch_birth_preview.gd 2>&1 | tee build/preview41.log
+          test -s build/screenshots/v41-04-salto.png
+          test -s build/screenshots/v41-14-match-nivel3.png
+          ! grep -E 'SCRIPT ERROR|Invalid polygon' build/preview41.log
+      - name: Disponibilizar prévia focada
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: ENCANTICS-v0.41-PREVIA
+          path: |
+            build/screenshots/v41-*.png
+            build/preview41.log
+            build/test-results.txt
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Capturas para inspeção visual
         if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
@@ -196,18 +218,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.40-debug.apk"
-          test -s build/Encantics-v0.40-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.40-debug.apk
-          (cd build && sha256sum Encantics-v0.40-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.41-debug.apk"
+          test -s build/Encantics-v0.41-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.41-debug.apk
+          (cd build && sha256sum Encantics-v0.41-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.40-ANDROID
+          name: ENCANTICS-v0.41-ANDROID
           path: |
-            build/Encantics-v0.40-debug.apk
+            build/Encantics-v0.41-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png

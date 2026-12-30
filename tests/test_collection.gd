@@ -41,6 +41,8 @@ func run()->void:
 	ui.select_collection(1)
 	ui.advance_incubation(150)
 	await process_frame
+	check(ui.screen=="birth","incubation reaches the birth animation")
+	ui.advance_birth(3.0)
 	check(ui.screen=="name","second egg hatches on elapsed foreground time")
 	ui.name_field.text="Maré"
 	ui.adopt()

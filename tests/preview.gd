@@ -60,7 +60,7 @@ func run() -> void:
 	ui.pet.needs=[80.0,85.0,90.0,75.0,100.0,40.0]
 	ui.open_arcade()
 	await capture("09-minijogos")
-	for key in ["stars","catch","runner","memory","rhythm"]:
+	for key in ["stars","catch","memory","rhythm","match"]:
 		ui.start_game(key)
 		if key=="catch":
 			ui.arcade.objects.append({"x":95.0,"y":145.0,"speed":130.0,"bad":false})
@@ -105,6 +105,7 @@ func run() -> void:
 	ui.begin_legacy_egg()
 	await capture("18-ovo-legado")
 	ui.advance_incubation(180)
+	ui.advance_birth(3.0)
 	ui.name_field.text="Estrela"
 	ui.adopt()
 	await capture("19-geracao")
@@ -122,7 +123,7 @@ func run() -> void:
 	ui.open_memorial()
 	await capture("23-album-perda")
 	# Visual inspection for all elements and all minigames with actual game art.
-	var keys=["stars","catch","memory","runner","rhythm","catch"]
+	var keys=["stars","catch","memory","memory","rhythm","catch"]
 	for spec in range(6):
 		ui.pet.start(spec,ui.pet.SPECIES[spec].name,ui.now())
 		ui.pet.growth_seconds=ui.pet.thresholds()[spec%5]
@@ -171,19 +172,18 @@ func run() -> void:
 	await capture("33-classicos")
 	ui.choose_arcade_page(1)
 	await capture("34-novos-jogos")
-	for key in ["runes","alchemy","mosaic","fusion","portals"]:
+	for key in ["alchemy","mosaic","portals"]:
 		ui.pet.needs=[95.0,95.0,95.0,80.0,100.0,50.0]
 		ui.start_game(key)
 		if key=="portals": ui.arcade.portal_phase=.64
-		elif key=="fusion": ui.arcade.cell_selected=0
 		elif key=="mosaic":
 			ui.arcade.mosaic[0]=4
 			ui.arcade.mosaic[1]=3
 		await capture("35-"+key)
-		ui.arcade.award(20 if key=="runes" else 12 if key=="mosaic" else 5)
+		ui.arcade.award(12 if key=="mosaic" else 5)
 		ui.finish_game()
 		await capture("36-resultado-"+key)
-	ui.pet.reward_game(20,"fusion")
+	ui.pet.reward_game(20,"match")
 	ui.pet.reward_game(12,"mosaic")
 	ui.pet.reward_game(5,"alchemy")
 	ui.open_medals()

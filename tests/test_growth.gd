@@ -121,6 +121,8 @@ func run()->void:
 	check(ui.screen=="hatch","legacy incubation pauses in background")
 	ui.app_active=true
 	ui.advance_incubation(180)
+	check(ui.screen=="birth","incubation reaches the birth animation")
+	ui.advance_birth(3.0)
 	check(ui.screen=="name","legacy egg hatches after three minutes")
 	ui.name_field.text="Estrela"
 	ui.adopt()

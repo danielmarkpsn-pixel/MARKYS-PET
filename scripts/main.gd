@@ -61,6 +61,8 @@ const TrailBoard=preload("res://scripts/trail_board.gd")
 const TRAIL_ART=preload("res://assets/realm.webp")
 const GAME_INFO=Games.INFO
 const GAME_ORDER=Games.ORDER
+const ArcadeArt=preload("res://scripts/arcade_art.gd")
+const Birth=preload("res://scripts/draco_birth_motion.gd")
 const MOOD_LABELS := {"sick":"Doente","happy":"Contente","sleep":"Dormindo","tired":"Com sono","angry":"Emburrado","cry":"Tristinho","attention":"Quer atenção","laugh":"Dando risada","cuddle":"Carinhoso","sway":"Desequilibrado","fall":"Tropeçando","dizzy":"Tontinho","rise":"Levantando","balance_angry":"Emburrado"}
 const REG = preload("res://fonts/Nunito_400Regular.ttf")
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
@@ -123,7 +125,13 @@ var trail_boost_button:Button
 var trail_result:Dictionary={}
 var trail_confirm:=false
 var score_copy_button:Button
-var arcade_page:=2
+var arcade_page:=0
+var arcade_selected:="stars"
+var arcade_level:=1
+var game_difficulty:=1
+var birth_elapsed:=0.0
+var birth_crack_played:=false
+var birth_split_played:=false
 var medal_species:=0
 var medal_notice:=""
 var garden_crop:="valley"
@@ -204,7 +212,6 @@ var echo_reward_at:=-100.0
 var echo_reward_pet:=""
 var game_hits := 0
 var game_target := -1
-var game_cells: Array[Button] = []
 var star_board:Control
 var warning_button: Button
 var fruit_button: Button
@@ -237,6 +244,14 @@ var game_score_label: Label
 var last_game_target := -1
 var game_next := 0.0
 var sound_player: AudioStreamPlayer
+var foley_players:Array[AudioStreamPlayer]=[]
+var foley_cursor:=0
+var foley_clock:Dictionary={}
+const GAME_FOLEY={
+	"crystal":preload("res://assets/foley/crystal.wav"),"bump":preload("res://assets/foley/bump.wav"),
+	"crack":preload("res://assets/foley/crack.wav"),"hatch":preload("res://assets/foley/hatch.wav"),
+	"flutter":preload("res://assets/foley/flutter.wav"),"pour":preload("res://assets/foley/pour.wav"),"tile":preload("res://assets/foley/tile.wav")
+}
 var tune := AudioStreamWAV.new()
 var rng := RandomNumberGenerator.new()
 var status := ""
@@ -273,6 +288,9 @@ func _ready() -> void:
 	rng.randomize()
 	sound_player = AudioStreamPlayer.new()
 	add_child(sound_player)
+	for i in range(4):
+		var fx:=AudioStreamPlayer.new()
+		add_child(fx);foley_players.append(fx)
 	voice_player=AudioStreamPlayer.new()
 	voice_player.volume_db=-5
 	add_child(voice_player)
@@ -377,8 +395,10 @@ func _notification(what: int) -> void:
 		if is_instance_valid(voice_player): voice_player.stop()
 		if is_instance_valid(meal_player): meal_player.stop()
 		if is_instance_valid(sound_player): sound_player.stop()
+		for fx in foley_players: fx.stop()
 		if is_instance_valid(art):
 			art.set_process(false)
+			art.reset_touch()
 			if is_instance_valid(art.world): art.world.suspend_interaction()
 		if incubation_species>=0: save_incubation()
 		if pet.born or not pet.pending_legacy.is_empty() or not pet.pending_loss.is_empty() or not pet.collection.is_empty():
@@ -408,8 +428,6 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	elapsed += delta
 	if app_active: settle_dash_exertion()
-	if is_instance_valid(portal_overlay):
-		portal_overlay.queue_redraw()
 	if app_active and show_loss(): return
 	tick_growth(delta)
 	tick_habit_room(delta)
@@ -435,6 +453,7 @@ func _process(delta: float) -> void:
 			garden_refresh=0
 			refresh_garden()
 	if app_active and screen=="hatch": advance_incubation(delta)
+	if app_active and screen=="birth": advance_birth(delta)
 	if app_active and pet.born and screen in ["house","routine"] and is_instance_valid(art):
 		if not pet.sleeping: attention_elapsed+=delta
 		mood_elapsed+=delta
@@ -464,7 +483,7 @@ func _process(delta: float) -> void:
 			else: refresh_stats()
 	if screen == "game" and app_active and not game_paused:
 		game_play_seconds+=minf(maxf(delta,0),1.0)
-		var duration:float=float(GAME_INFO[game_kind][4])
+		var duration:float=Games.duration(game_kind,game_difficulty)
 		if duration>0:
 			game_left=maxf(0.0,game_left-delta)
 			if game_left<=0.0:
@@ -807,7 +826,6 @@ func redraw() -> void:
 	routine_mood=null
 	routine_wallet=null
 	routine_stage=null
-	game_cells.clear()
 	star_board=null
 	stock_selected=""
 	warning_button=null
@@ -848,7 +866,7 @@ func redraw() -> void:
 	incubation_fill=null
 	incubation_hint=null
 	if DisplayServer.get_name()!="headless":
-		DisplayServer.screen_set_keep_on(screen=="hatch")
+		DisplayServer.screen_set_keep_on(screen in ["hatch","birth"])
 	var backdrop=EnchantedTheme.new()
 	backdrop.mode="backdrop"
 	backdrop.position=Vector2.ZERO
@@ -857,10 +875,12 @@ func redraw() -> void:
 	match screen:
 		"select": draw_select()
 		"hatch": draw_hatch()
+		"birth": draw_birth()
 		"name": draw_name()
 		"house": draw_house()
 		"game": draw_game()
 		"arcade_menu": draw_arcade_menu()
+		"arcade_detail": draw_arcade_detail()
 		"echo": draw_echo()
 		"medals": draw_medals()
 		"garden": draw_garden()
@@ -997,7 +1017,8 @@ func load_incubation() -> void:
 	incubation_elapsed=clampf(float(d.get("elapsed",0))/old_duration*incubation_seconds(),0,incubation_seconds())
 	save_incubation()
 	cracks=clampi(floori(incubation_elapsed/incubation_seconds()*3),0,3)
-	screen="name" if incubation_elapsed>=incubation_seconds() else "hatch"
+	screen="birth" if incubation_elapsed>=incubation_seconds() else "hatch"
+	birth_elapsed=0.0;birth_crack_played=false;birth_split_played=false
 
 func start_incubation() -> void:
 	if show_loss(): return
@@ -1012,7 +1033,8 @@ func start_incubation() -> void:
 		incubation_elapsed=0
 	incubation_save_tick=0
 	cracks=clampi(floori(incubation_elapsed/incubation_seconds()*3),0,3)
-	screen="name" if incubation_elapsed>=incubation_seconds() else "hatch"
+	screen="birth" if incubation_elapsed>=incubation_seconds() else "hatch"
+	birth_elapsed=0.0;birth_crack_played=false;birth_split_played=false
 	save_incubation()
 	ping()
 	redraw()
@@ -1032,8 +1054,8 @@ func advance_incubation(seconds: float) -> void:
 		save_incubation()
 	if incubation_elapsed>=incubation_seconds():
 		save_incubation()
-		screen="name"
-		ping()
+		screen="birth"
+		birth_elapsed=0.0;birth_crack_played=false;birth_split_played=false
 		redraw()
 
 func draw_hatch() -> void:
@@ -1051,8 +1073,8 @@ func draw_hatch() -> void:
 	footer("O tempo pausa fora do aplicativo.")
 	button(Rect2(24,31,77,32),"Voltar",func(): save_incubation(); screen="farewell" if not pet.pending_legacy.is_empty() else "collection" if pet.born else "select"; redraw(),PANEL,CREAM,13,10)
 	var tap:=Button.new()
-	tap.position=Vector2(20,214)
-	tap.size=Vector2(440,400)
+	tap.position=Vector2(145,264)
+	tap.size=Vector2(190,192)
 	tap.flat=true
 	tap.focus_mode=Control.FOCUS_NONE
 	for s in ["normal","hover","pressed","focus"]: tap.add_theme_stylebox_override(s,StyleBoxEmpty.new())
@@ -1061,15 +1083,40 @@ func draw_hatch() -> void:
 
 func hatch() -> void:
 	if screen!="hatch": return
-	ping()
+	play_game_foley("flutter",-17)
 	if is_instance_valid(art): art.warm_until=art.t+1.2
 	if is_instance_valid(incubation_hint): incubation_hint.text="O ovo sentiu o calor do seu carinho!"
+
+func advance_birth(delta:float)->void:
+	if not app_active or screen!="birth" or delta<=0: return
+	birth_elapsed=minf(Birth.DURATION,birth_elapsed+delta)
+	if is_instance_valid(art):
+		art.birth_elapsed=birth_elapsed
+		art.queue_redraw()
+	if not birth_crack_played and birth_elapsed>=Birth.CRACK_AT:
+		birth_crack_played=true
+		play_game_foley("crack")
+	if not birth_split_played and birth_elapsed>=Birth.SPLIT_AT:
+		birth_split_played=true
+		play_game_foley("hatch")
+	if birth_elapsed>=Birth.DURATION:
+		screen="name"
+		redraw()
+		vocalize("happy")
+
+func draw_birth()->void:
+	brand("O DESPERTAR DOS DRACOS")
+	label(Rect2(20,151,440,41),"O ovo está se abrindo!",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	art=make_art(Rect2(20,214,440,400),selected,"birth")
+	art.birth_elapsed=birth_elapsed
+	label(Rect2(30,648,420,48),"Está chegando...",29,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	footer("Dê um instante para o pequeno Draco.")
 
 func draw_name() -> void:
 	brand("UMA NOVA GERAÇÃO" if not pet.pending_legacy.is_empty() else "UMA NOVA AMIZADE")
 	label(Rect2(25,150,430,44),"Seu Draco nasceu!",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	art=make_art(Rect2(20,211,440,400),selected,"pet",3)
-	art.reveal_until=art.t+1.4
+	art=make_art(Rect2(20,214,440,400),selected,"newborn")
+	art.birth_elapsed=Birth.DURATION
 	label(Rect2(28,626,424,34),Pet.SPECIES[selected].kind,21,palette(),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(32,663,416,31),"Como seu Draco vai se chamar?",17,MUTED,BOLD)
 	name_field=LineEdit.new()
@@ -1227,7 +1274,7 @@ func draw_house() -> void:
 		4:
 			icon_button(Rect2(26,720,139,66),"Cristal mágico","echo",func(): choose_object("magic"),STAT_COLORS[3],BG,14)
 			icon_button(Rect2(171,720,139,66),"Eco da voz","echo",open_echo,TEAL,BG,16)
-			icon_button(Rect2(316,720,138,66),"Minijogos (12)","game",open_arcade,GOLD,BG,15)
+			icon_button(Rect2(316,720,138,66),"Minijogos (%d)"%GAME_ORDER.size(),"game",open_arcade,GOLD,BG,15)
 	# Feed the visual simulation with the saved creature's actual needs.
 	refresh_stats()
 	for i in range(5):
@@ -1241,44 +1288,42 @@ func draw_house() -> void:
 var portal_overlay: Control = null
 var portal_busy := false
 
-func change_room(next_room: int) -> void:
-	if next_room == room or portal_busy:
-		return
-	status = ""
+func change_room(next_room:int)->void:
+	if next_room==room or portal_busy or next_room<0 or next_room>4 or screen!="house": return
+	var previous_room:=room
+	status=""
 	if is_instance_valid(art) and is_instance_valid(art.world): art.world.suspend_interaction()
 	if is_instance_valid(meal_player): meal_player.stop()
 	stop_timed_voice()
-	ping()
-	if DisplayServer.get_name() == "headless":
-		room = next_room
-		redraw()
-		return
-	portal_busy = true
-	if is_instance_valid(portal_overlay):
-		portal_overlay.queue_free()
-	var overlay = EnchantedTheme.new()
-	overlay.mode = "portal"
-	overlay.portal_icon = ROOM_GLYPHS[next_room]
-	overlay.portal_name = ROOM_NAMES[next_room]
-	overlay.position = Vector2.ZERO
-	overlay.size = Vector2(480, 900)
-	overlay.z_index = 90
-	add_child(overlay)
-	portal_overlay = overlay
-	var tw := create_tween()
-	tw.tween_property(overlay, "portal_progress", 1.0, 0.31).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	if DisplayServer.get_name()=="headless" or not is_instance_valid(art):
+		room=next_room;redraw();return
+	portal_busy=true
+	var old_art:=art
+	# Keep the real previous environment visible, with the pet and props
+	# frozen, while the actual next room fades into view underneath.
+	old_art.reparent(self,true)
+	old_art.process_mode=Node.PROCESS_MODE_DISABLED
+	old_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	old_art.z_index=70
+	room=next_room
+	redraw()
+	if not pet.sleeping and is_instance_valid(art.world):
+		var w=art.world
+		var entry_x:=82.0 if next_room>previous_room else 358.0
+		w.actor.position.x=entry_x
+		w.walk_to(220.0,false)
+	var shield:=Control.new()
+	shield.size=Vector2(480,900);shield.z_index=95
+	shield.mouse_filter=Control.MOUSE_FILTER_STOP
+	add_child(shield);portal_overlay=shield
+	play_game_foley("flutter")
+	var tw:=create_tween()
+	tw.tween_property(old_art,"modulate:a",0.0,.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(func():
-		room = next_room
-		redraw()
-		if is_instance_valid(overlay):
-			move_child(overlay, get_child_count() - 1)
-			overlay.queue_redraw())
-	tw.tween_interval(0.16)
-	tw.tween_property(overlay, "portal_progress", 0.0, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(func():
-		portal_busy = false
-		if is_instance_valid(overlay):
-			overlay.queue_free())
+		portal_busy=false
+		if is_instance_valid(old_art): old_art.queue_free()
+		if is_instance_valid(shield): shield.queue_free()
+		portal_overlay=null)
 
 func local_day_phase() -> String:
 	var h:int=Time.get_time_dict_from_system().hour
@@ -2224,45 +2269,94 @@ func choose_arcade_page(which:int)->void:
 	arcade_page=clampi(which,0,3)
 	redraw()
 
-func draw_arcade_menu() -> void:
+func scene_thumbnail(rect:Rect2,skin:int)->TextureRect:
+	var image:=TextureRect.new()
+	image.position=rect.position;image.size=rect.size
+	image.texture=ArcadeArt.preview(skin)
+	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	content.add_child(image)
+	return image
+
+func open_station(key:String)->void:
+	if not key in GAME_ORDER: return
+	arcade_selected=key
+	arcade_level=1
+	screen="arcade_detail"
+	redraw()
+
+func choose_level(level:int)->void:
+	if not arcade_selected in GAME_ORDER: return
+	if level>Games.max_level(pet.element_record(pet.species,arcade_selected)): return
+	arcade_level=clampi(level,1,3)
+	redraw()
+
+func draw_arcade_menu()->void:
 	brand("SALÃO DE JOGOS")
 	icon_button(Rect2(25,29,112,34),"Troféus","trophy",open_medals,PANEL,CREAM,13,10)
 	button(Rect2(355,31,99,30),"Eco da voz",open_echo,PANEL,CREAM,13,9)
-	var mini=make_art(Rect2(28,149,80,85),pet.species,"pet_icon")
+	var mini=make_art(Rect2(28,147,76,75),pet.species,"pet_icon")
 	mini.stage=pet.growth_stage()
-	label(Rect2(114,148,335,39),"Jogos de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
-	label(Rect2(114,190,334,26),"%s  ·  Energia %d%%" % [Pet.SPECIES[pet.species].element,roundi(pet.needs[2])],15,Color(Pet.SPECIES[pet.species].color),BOLD)
+	label(Rect2(112,145,338,40),"Aventuras de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
+	label(Rect2(112,187,338,27),"%d jogos  •  Energia %d%%"%[GAME_ORDER.size(),roundi(pet.needs[2])],15,TEAL,BOLD)
 	for page in range(4):
-		button(Rect2(28+page*107,230,101,42),["Clássicos","Desafios","Corrida","Cristais"][page],func():choose_arcade_page(page),TEAL if arcade_page==page else PANEL,BG if arcade_page==page else CREAM,13,10)
-	var keys:Array=Games.CLASSICS if arcade_page==0 else Games.NEW_GAMES if arcade_page==1 else []
-	if arcade_page==2: draw_dash_feature()
-	if arcade_page==3: draw_match_feature()
+		button(Rect2(28+page*107,229,101,44),["Arcade","Desafios","Corrida","Cristais"][page],func():choose_arcade_page(page),TEAL if arcade_page==page else PANEL,BG if arcade_page==page else CREAM,14,10)
+	var keys:Array=Games.CLASSICS if arcade_page==0 else Games.NEW_GAMES if arcade_page==1 else ["dash"] if arcade_page==2 else ["match"]
 	for i in range(keys.size()):
 		var key:String=keys[i]
 		var info:Array=GAME_INFO[key]
-		var y:=281+i*89
-		var col:=Color(info[5])
 		var best:int=pet.element_record(pet.species,key)
-		button(Rect2(28,y,424,82),"",func(): start_game(key),PANEL,CREAM,16,15)
-		var glyph_icon=GameIcon.new()
-		glyph_icon.station=key
-		glyph_icon.species=pet.species
-		glyph_icon.position=Vector2(37,y+8)
-		glyph_icon.size=Vector2(64,64)
-		content.add_child(glyph_icon)
-		label(Rect2(111,y+4,236,28),info[0],19,CREAM,BOLD)
-		label(Rect2(111,y+32,235,23),info[1],13,MUTED,BOLD)
-		label(Rect2(111,y+55,239,21),"♥ Preferido de "+pet.pet_name if pet.learned_preference("game")==key else "★ Favorito de "+Pet.SPECIES[pet.species].element if pet.favorite_game(key) else "Recorde do elemento: %d" % best,12,col,BOLD)
-		panel(Rect2(353,y+17,89,51),PANEL_DARK,12,Games.medal_color(best).darkened(.45))
-		label(Rect2(354,y+19,87,22),"%d / 20" % best,15,Games.medal_color(best),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-		label(Rect2(354,y+42,87,19),Games.medal_name(best) if best>=5 else "JOGAR",10,Games.medal_color(best) if best>=5 else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var wide:=keys.size()==1
+		var x:=28 if wide else 28+(i%2)*215
+		var y:=285 if wide else 285+(i/2)*214
+		var w:=424 if wide else 209
+		var h:=430 if wide else 207
+		button(Rect2(x,y,w,h),"",func():open_station(key),PANEL_DARK,CREAM,15,15)
+		scene_thumbnail(Rect2(x+5,y+5,w-10,265 if wide else 105),Games.realm(key,1))
+		var shade:=ColorRect.new();shade.color=Color("#17132bbb")
+		shade.position=Vector2(x+5,y+(239 if wide else 88));shade.size=Vector2(w-10,30 if wide else 24)
+		shade.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(shade)
+		label(Rect2(x+8,y+(242 if wide else 89),w-16,24),info[1],15 if wide else 12,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var name_y:=y+(276 if wide else 114)
+		var name_text:=label(Rect2(x+9,name_y,w-18,43),info[0],26 if wide else 17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		name_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label(Rect2(x+9,name_y+46,w-18,27),"Nível %d/3  •  %s"%[Games.max_level(best),Games.medal_name(best)],14 if wide else 12,Games.medal_color(best),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x+9,name_y+(76 if wide else 68),w-18,24),"Escolher nível  ›",17 if wide else 13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var daily_key:String=pet.daily_game()
-	button(Rect2(28,731,245,60),"",func(): start_game(daily_key),Color("#4c534b"),CREAM,15,13)
+	button(Rect2(28,731,245,60),"",func():open_station(daily_key),Color("#4c534b"),CREAM,15,13)
 	glyph(Rect2(42,743,36,36),"magic",GOLD)
 	label(Rect2(87,735,181,22),"DESAFIO DO DIA",12,GOLD,BOLD)
 	label(Rect2(87,758,181,27),GAME_INFO[daily_key][0],13,CREAM,BOLD)
-	button(Rect2(285,731,167,60),"Arena  ›",func(): open_ranking("arcade_menu"),GOLD,BG,17,13)
-	button(Rect2(28,807,424,51),"Voltar à casa",func(): screen="house"; room=4; redraw(),TEAL,BG,17)
+	button(Rect2(285,731,167,60),"Arena  ›",func():open_ranking("arcade_menu"),GOLD,BG,17,13)
+	button(Rect2(28,807,424,51),"Voltar à casa",func(): screen="house";room=4;redraw(),TEAL,BG,17)
+
+func draw_arcade_detail()->void:
+	var key:=arcade_selected
+	var info:Array=GAME_INFO[key]
+	var best:int=pet.element_record(pet.species,key)
+	var max_level:=Games.max_level(best)
+	arcade_level=mini(arcade_level,max_level)
+	label(Rect2(27,21,326,46),info[0],26,CREAM,DISPLAY_FONT)
+	button(Rect2(363,25,90,39),"Voltar",open_arcade,PANEL,CREAM,14,10)
+	scene_thumbnail(Rect2(28,84,424,365),Games.realm(key,arcade_level))
+	panel(Rect2(28,405,424,69),PANEL_DARK,13,TEAL.darkened(.4))
+	label(Rect2(42,411,396,31),Games.level_name(arcade_level),23,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(42,441,396,25),"Recorde %d/20  •  %s"%[best,Games.medal_name(best)],14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var instruction:=world_wrap(Rect2(35,491,410,60),info[2],17,CREAM,BOLD)
+	instruction.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	for i in range(3):
+		var level:=i+1
+		var x:=28+i*143
+		var b:=button(Rect2(x,571,137,94),"",func():choose_level(level),GOLD if arcade_level==level else PANEL,CREAM,15,13)
+		b.disabled=level>max_level
+		label(Rect2(x+6,578,125,25),"NÍVEL %d"%level,15,BG if arcade_level==level else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x+5,605,127,23),Games.level_name(level),14,BG if arcade_level==level else CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x+7,630,123,22),"Disponível" if level<=max_level else "Bronze" if level==2 else "Prata",12,BG if arcade_level==level else GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var subtitle:="Meta: %d cristais · %d jogadas"%[60+(arcade_level-1)*12,18-(arcade_level-1)] if key=="match" else "Velocidade inicial +%d%% · deslize para desviar"%roundi((arcade_level-1)*3.0/19.0*100) if key=="dash" else "%d segundos · ritmo mais rápido"%ceili(Games.duration(key,arcade_level)) if Games.duration(key,arcade_level)>0 else "Sem relógio · desafios de lógica mais complexos"
+	label(Rect2(28,689,424,26),subtitle,14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,734,424,75),"Jogar com "+pet.pet_name,func():start_game(key,arcade_level),TEAL,BG,22)
+	footer("Comandos pelo toque na tela.")
 
 func open_medals()->void:
 	medal_species=pet.species
@@ -2315,7 +2409,7 @@ func draw_medals()->void:
 		label(Rect2(x+47,y+27,155,23),"%d pts · %s" % [pts,Games.medal_name(pts)] if pts>0 else "Ainda sem medalha",12,color,BOLD)
 	for i in range(3):
 		var tier:=i+1
-		var goal:int=[3,5,10][i]
+		var goal:int=Games.mastery_goal(tier)
 		var points:int=[5,12,20][i]
 		var color:=Games.medal_color(points)
 		var count:int=pet.medal_count(medal_species,tier)
@@ -2329,7 +2423,8 @@ func draw_medals()->void:
 	label(Rect2(28,803,424,24),medal_notice if not medal_notice.is_empty() else "Medalhas ficam na coleção elemental.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,832,424,40),"Voltar aos jogos",open_arcade,TEAL,BG,16)
 
-func start_game(kind: String="stars") -> void:
+func start_game(kind:String="stars",requested_level:int=1)->void:
+	kind=str(Games.RETIRED.get(kind,kind))
 	growth_announcement=""
 	pet.advance(now())
 	if show_loss(): return
@@ -2346,8 +2441,9 @@ func start_game(kind: String="stars") -> void:
 		return
 	game_session+=1
 	game_paused=false
-	game_kind=kind if GAME_INFO.has(kind) else "stars"
-	game_left=float(GAME_INFO[game_kind][4])
+	game_kind=kind if kind in GAME_ORDER else "stars"
+	game_difficulty=clampi(requested_level,1,Games.max_level(pet.element_record(pet.species,game_kind)))
+	game_left=Games.duration(game_kind,game_difficulty)
 	game_record_before=pet.element_record(pet.species,game_kind)
 	game_record_new=false
 	game_play_seconds=0
@@ -2378,7 +2474,7 @@ func draw_game() -> void:
 	var avatar=make_art(Rect2(28,126,66,62),pet.species,"pet_icon")
 	avatar.stage=pet.growth_stage()
 	label(Rect2(100,126,160,29),pet.pet_name,17,CREAM,BOLD)
-	label(Rect2(100,157,160,25),Pet.SPECIES[pet.species].element,13,accent,BOLD)
+	label(Rect2(100,157,160,25),"Nível %d · %s"%[game_difficulty,Games.level_name(game_difficulty)],12,accent,BOLD)
 	game_timer_label=label(Rect2(258,126,85,52),"%02d s" % ceili(game_left) if game_left>0 else "Livre",21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	game_score_label=label(Rect2(345,126,106,52),"%d pts" % game_hits,21,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	if game_left>0:
@@ -2392,23 +2488,21 @@ func draw_game() -> void:
 		arcade.mode=game_kind
 		arcade.species=pet.species
 		arcade.growth_stage=pet.growth_stage()
+		arcade.difficulty=game_difficulty
+		arcade.arena_skin=Games.realm(game_kind,game_difficulty)
 		arcade.scored.connect(on_arcade_score)
-		arcade.cue.connect(vocalize)
+		arcade.cue.connect(on_game_cue)
 		var session:=game_session
 		arcade.completed.connect(func(): call_deferred("finish_session",session))
 		content.add_child(arcade)
 	else:
 		star_board=StarBoard.new()
 		star_board.species=pet.species
+		star_board.arena_skin=Games.realm("stars",game_difficulty)
 		star_board.position=board_rect.position
 		star_board.size=board_rect.size
 		content.add_child(star_board)
-		var ratio:=board_rect.size/Vector2(428,470)
-		for i in range(9):
-			var r:Rect2=star_board.cell_rect(i)
-			var tap:=button(Rect2(board_rect.position+r.position*ratio,r.size*ratio),"",func():hit_target(i),Color.TRANSPARENT,Color.TRANSPARENT,16,0)
-			tap.self_modulate.a=0
-			game_cells.append(tap)
+		star_board.tapped.connect(hit_target)
 	game_goal_label=label(Rect2(25,715,178,30),"",13,GOLD,BOLD)
 	panel(Rect2(203,728,245,9),PANEL_DARK,5)
 	game_goal_fill=panel(Rect2(203,728,1,9),GOLD,5)
@@ -2416,19 +2510,6 @@ func draw_game() -> void:
 	update_game_goal()
 	label(Rect2(25,756,430,28),"2 moedas por ponto · Energia %d%%"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(25,800,430,55),"Encerrar e receber recompensa",finish_game,PANEL,CREAM,17,14)
-
-func draw_match_feature()->void:
-	var icon=GameIcon.new()
-	icon.station="match";icon.species=pet.species
-	icon.position=Vector2(180,302);icon.size=Vector2(120,120)
-	content.add_child(icon)
-	panel(Rect2(28,438,424,277),PANEL,16,GOLD.darkened(.38))
-	label(Rect2(38,449,404,43),"Cristais do Reino",30,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(39,496,402,29),"18 jogadas · Alvo: 60 cristais",17,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	var guide:=world_wrap(Rect2(45,535,390,74),"Troque vizinhos, faça combinações de 3 ou mais e forme runas de poder. Cascatas contam para seu tesouro.",16,CREAM,BOLD)
-	guide.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	label(Rect2(42,615,396,26),"Recorde do elemento: %d / 20"%pet.element_record(pet.species,"match"),15,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(42,651,396,48),"Combinar cristais",func():start_game("match"),GOLD,BG,20,12)
 
 func update_game_goal()->void:
 	if not is_instance_valid(game_goal_label) or not is_instance_valid(game_goal_fill): return
@@ -2444,17 +2525,18 @@ func choose_target() -> void:
 	last_game_target=game_target
 	game_target=rng.randi_range(0,8)
 	while game_target==last_game_target: game_target=rng.randi_range(0,8)
-	game_next=maxf(.61,1.32-float(game_hits)*.033)
+	game_next=maxf(.40,1.32-float(game_hits)*.033-(game_difficulty-1)*.18)
 	if is_instance_valid(star_board): star_board.set_target(game_target,game_next)
 
 func hit_target(i: int) -> void:
 	if screen!="game" or game_paused or not app_active or game_kind!="stars" or game_hits>=20: return
 	if i!=game_target:
 		if is_instance_valid(star_board): star_board.hit(i,false)
+		play_game_foley("bump")
 		return
 	if is_instance_valid(star_board): star_board.hit(i,true)
 	game_hits+=1
-	ping()
+	play_game_foley("crystal")
 	game_score_label.text="%d pts" % game_hits
 	update_game_goal()
 	if game_hits>=20: finish_game(); return
@@ -2506,7 +2588,7 @@ func draw_result() -> void:
 	var earned:int=Games.medal(game_hits)
 	var color:=Games.medal_color(game_hits)
 	label(Rect2(25,153,430,48),"Nova marca!" if game_record_new else "Bela aventura!" if game_hits>0 else "Vamos tentar outra vez?",33,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(25,205,430,28),GAME_INFO[game_kind][0]+" · "+Games.medal_name(game_hits),17,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,205,430,28),GAME_INFO[game_kind][0]+" · Nível %d · "%game_difficulty+Games.medal_name(game_hits),17,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(20,244,440,338),pet.species,"pet",4)
 	art.stage=pet.growth_stage()
 	art.cosmetic_style=pet.worn
@@ -2522,7 +2604,7 @@ func draw_result() -> void:
 	panel(Rect2(30,655,420,93),PANEL,17,color.darkened(.42))
 	label(Rect2(35,663,410,34),"%d/20 pontos · +%d moedas" % [game_hits,game_reward],22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(35,702,410,29),"+%d XP  ·  Energia %d%%  ·  Recorde %d" % [game_hits*3,roundi(pet.needs[2]),pet.element_record(pet.species,game_kind)],15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(28,763,205,49),"Jogar de novo",func(): start_game(game_kind),GOLD,BG,17)
+	button(Rect2(28,763,205,49),"Jogar de novo",func(): start_game(game_kind,game_difficulty),GOLD,BG,17)
 	button(Rect2(246,763,206,49),"Mais jogos",open_arcade,TEAL,BG,17)
 	score_copy_button=button(Rect2(28,823,205,43),"Copiar placar",copy_score,PANEL,CREAM,15)
 	button(Rect2(246,823,206,43),"Voltar para casa",func(): screen="house"; room=4; status=growth_announcement if not growth_announcement.is_empty() else "Que aventura!"; growth_announcement=""; redraw(),PANEL,CREAM,15)
@@ -3419,9 +3501,30 @@ func draw_photo() -> void:
 	status_label=label(Rect2(25,816,430,23),photo_notice if not photo_notice.is_empty() else "Capture a tela para compartilhar o cartão.",12,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,846,424,34),"Voltar",home,PANEL,CREAM,14,10)
 
-func ping() -> void:
-	if pet.sound and DisplayServer.get_name()!="headless" and is_instance_valid(sound_player):
-		sound_player.play()
+func play_game_foley(kind:String,volume:float=-9.0)->void:
+	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or foley_players.is_empty() or not GAME_FOLEY.has(kind): return
+	if elapsed-float(foley_clock.get(kind,-100.0))<.095: return
+	foley_clock[kind]=elapsed
+	var fx:AudioStreamPlayer=foley_players[foley_cursor%foley_players.size()]
+	foley_cursor+=1
+	fx.stream=GAME_FOLEY[kind]
+	fx.volume_db=volume
+	fx.pitch_scale=[1.0,.97,1.03,1.06,.98,.93][pet.species] if pet.born else 1.0
+	fx.play()
+
+func on_game_cue(kind:String)->void:
+	if kind.begins_with("note_"):
+		# The sequence instrument stays stable so the player can memorize it.
+		vocalize(kind);return
+	match kind:
+		"win": play_game_foley("crystal" if game_kind in ["catch","match","portals"] else "tile")
+		"miss": play_game_foley("bump")
+		"pour": play_game_foley("pour")
+		"jump": play_game_foley("flutter" if game_kind=="catch" else "tile",-12)
+		_: play_game_foley("tile",-12)
+
+func ping()->void:
+	play_game_foley("tile",-18)
 
 func open_ranking(back:String="network")->void:
 	rank_return=back
@@ -3436,7 +3539,7 @@ func leave_ranking()->void:
 	else: open_network(network_return)
 
 func train_rank(game:String)->void:
-	if screen!="ranking": return
+	if screen!="ranking" or not game in ["stars","memory"]: return
 	if not pet.can_play():
 		rank_notice=refusal_phrase(pet.play_refusal())
 		redraw()
@@ -3470,8 +3573,8 @@ func draw_ranking()->void:
 		label(Rect2(40,211,400,34),"Competição online em preparação",18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		label(Rect2(38,246,404,27),"Treino offline • sem publicar pontuação",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 		var descriptions:=["10 alvos • toque antes de 5 s","6 pares • até 24 escolhas","10 escolhas • grupos de 3 ou mais"]
-		for i in range(RankPractice.GAMES.size()):
-			var game:String=RankPractice.GAMES[i]
+		for i in range(2):
+			var game:String=["stars","memory"][i]
 			var y:=310+i*122
 			var tint:=Color(GAME_INFO[game][5])
 			panel(Rect2(28,y,424,111),PANEL,17,tint.darkened(.5))
@@ -3484,7 +3587,7 @@ func draw_ranking()->void:
 			label(Rect2(111,y+9,330,35),GAME_INFO[game][0],21,CREAM,BOLD)
 			label(Rect2(111,y+44,332,22),descriptions[i],14,MUTED)
 			button(Rect2(111,y+72,322,31),"Treinar",func(): train_rank(game),tint,BG,15,9)
-		label(Rect2(32,682,416,30),"Os 10 minijogos originais continuam no salão.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(32,682,416,30),"As nove aventuras estão no salão.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 		label(Rect2(32,717,416,28),rank_notice,13,GOLD,REG,HORIZONTAL_ALIGNMENT_CENTER)
 		button(Rect2(28,772,424,58),"Voltar",leave_ranking,TEAL,BG,19)
 		footer("Sem moedas, experiência ou recordes no treino")
@@ -4095,6 +4198,7 @@ func draw_trail_result()->void:
 func pause_game()->void:
 	if screen!="game" or game_paused: return
 	game_paused=true
+	if is_instance_valid(star_board): star_board.clear_gesture()
 	if is_instance_valid(arcade):
 		if arcade.has_method("clear_gesture"): arcade.clear_gesture()
 		arcade.set_process(false)
@@ -4128,44 +4232,25 @@ func resume_game()->void:
 		if arcade.has_method("clear_gesture"): arcade.clear_gesture()
 		arcade.set_process(true)
 
-func draw_dash_feature()->void:
-	var best:Dictionary=pet.dash_best(pet.species)
-	var hero=make_art(Rect2(28,281,424,244),pet.species,"farewell",3)
-	hero.stage=pet.growth_stage()
-	panel(Rect2(28,477,424,238),PANEL,16,TEAL.darkened(.4))
-	label(Rect2(40,484,400,40),"Disparada dos Cristais",26,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(40,527,400,27),"Corrida infinita · Três pistas",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(40,557,400,27),"Desvie, salte e abaixe para vencer os obstáculos.",14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	panel(Rect2(41,590,398,47),PANEL_DARK,12,Color("#655071"))
-	label(Rect2(48,594,384,39),"Recorde: %d cristais  ·  %dm"%[best.crystals,best.meters],16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(40,648,400,54),"Correr com "+pet.pet_name,func(): start_game("dash"),TEAL,BG,20,12)
-
 func draw_dash_game()->void:
-	# Give the actual track most of the phone display; both gestures and
-	# large explicit controls work on touch-only and keyboard devices.
+	# The whole race surface responds to native touch; keyboard is optional.
 	label(Rect2(24,16,337,39),"Disparada dos Cristais",25,GOLD,DISPLAY_FONT)
 	button(Rect2(364,19,92,37),"Pausa",pause_game,PANEL,CREAM,14,10)
-	label(Rect2(24,56,432,25),pet.pet_name+"  ·  "+Pet.SPECIES[pet.species].element+"  ·  1 cristal = 1 moeda",13,TEAL,BOLD)
+	label(Rect2(24,56,432,25),pet.pet_name+"  ·  Nível %d · "%game_difficulty+Games.level_name(game_difficulty),13,TEAL,BOLD)
 	arcade=CrystalDash.new()
 	arcade.mode="dash"
 	arcade.position=Vector2(22,91)
-	arcade.size=Vector2(436,650)
+	arcade.size=Vector2(436,725)
 	arcade.species=pet.species
 	arcade.growth_stage=pet.growth_stage()
 	arcade.energy_start=float(pet.needs[2])
 	arcade.food_start=float(pet.needs[0])
+	arcade.difficulty=game_difficulty
 	arcade.scored.connect(on_arcade_score)
 	arcade.cue.connect(on_dash_cue)
 	var session:=game_session
 	arcade.completed.connect(func(): call_deferred("finish_session",session))
 	content.add_child(arcade)
-	var actions:=[["←","left"],["↑ Pular","jump"],["↓ Abaixar","slide"],["→","right"]]
-	var widths:=[78,126,132,78]
-	var x:=22
-	for i in range(actions.size()):
-		var action:String=actions[i][1]
-		var b:=button(Rect2(x,751,widths[i],61),actions[i][0],func(): dash_command(action),GOLD if action=="jump" else TEAL if action=="slide" else PANEL,BG if action in ["jump","slide"] else CREAM,17,12)
-		x+=int(widths[i])+7
 	button(Rect2(22,825,436,45),"Encerrar corrida",finish_game,PANEL,CREAM,16,12)
 
 func dash_command(action:String)->void:
@@ -4173,12 +4258,13 @@ func dash_command(action:String)->void:
 		arcade.command(action)
 
 func on_dash_cue(kind:String)->void:
-	if kind=="crystal":
-		if elapsed-dash_sound_at>=.13:
-			dash_sound_at=elapsed
-			ping()
-	elif kind=="slide": ping()
-	else: vocalize(kind)
+	match kind:
+		"crystal": play_game_foley("crystal",-9)
+		"jump","slide": play_game_foley("flutter",-11)
+		"miss":
+			play_game_foley("bump",-7);vocalize("huff")
+		"magic": play_game_foley("crystal",-5)
+		_: vocalize(kind)
 
 func settle_dash_exertion()->void:
 	if screen!="game" or game_kind!="dash" or not pet.born or not is_instance_valid(arcade): return

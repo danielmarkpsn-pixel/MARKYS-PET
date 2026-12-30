@@ -13,6 +13,7 @@ const POT_TEMPLATES: Array = [
 	[[0,1,2,3],[1,2,3,0],[2,3,0,1],[3,0,1,2],[],[]],
 	[[0,1,0,2],[2,3,3,1],[1,0,2,3],[3,2,1,0],[],[]],
 	[[0,0,1,2],[1,2,3,0],[3,1,2,1],[2,3,0,3],[],[]],
+	[[0,0,1,1],[1,1,0,0],[2,2,3,3],[3,3,2,2],[],[]],
 ]
 const PIECES: Array = [
 	[Vector2i(0,0)], [Vector2i(0,0),Vector2i(1,0)],
@@ -35,6 +36,9 @@ var mosaic_drag_origin:=Vector2.ZERO
 var mosaic_drag_pos:=Vector2.ZERO
 var mosaic_drag_anchor:=-1
 var vessel_selected:=-1
+var alchemy_origin:=Vector2.ZERO
+var alchemy_from:=-1
+var alchemy_drag:=false
 var portal_target:=0
 var portal_phase:=0.0
 var portal_speed:=.67
@@ -191,7 +195,7 @@ func rune_color(i:int)->Color:
 # OFICINA ALQUÍMICA — all templates have four units of each of four colors.
 # Finished vessels seal themselves and cannot be emptied for repeat scoring.
 func init_alchemy()->void:
-	vessels=POT_TEMPLATES[rng.randi_range(0,POT_TEMPLATES.size()-1)].duplicate(true)
+	vessels=POT_TEMPLATES[3 if difficulty==1 else 0 if difficulty==3 else rng.randi_range(1,2)].duplicate(true)
 	recipe_map=[species,(species+1)%6,(species+2)%6,(species+3)%6]
 	for i in range(vessels.size()-1,0,-1):
 		var j:=rng.randi_range(0,i)
@@ -244,7 +248,7 @@ func tap_vessel(i:int)->void:
 	moves+=1
 	vessel_selected=-1
 	pulse=.45
-	cue.emit("jump")
+	cue.emit("pour")
 	if is_pure(vessels[i]):
 		sealed.append(i)
 		win_at(5,vessel_rect(i).get_center(),"Essência purificada!")
@@ -280,6 +284,7 @@ func can_fit(shape:Array)->bool:
 func new_piece()->Dictionary:
 	var candidates:Array=[]
 	for shape in PIECES:
+		if mosaic.count(-1)>12 and shape.size()<difficulty: continue
 		if can_fit(shape): candidates.append(shape)
 	var choice:Array=candidates[rng.randi_range(0,candidates.size()-1)] if not candidates.is_empty() else PIECES[0]
 	return {"shape":choice.duplicate(),"color":rng.randi_range(0,5)}
@@ -374,7 +379,7 @@ func next_portal()->void:
 	portal_target=rng.randi_range(0,2)
 	if portal_target==previous: portal_target=(portal_target+1)%3
 	portal_phase=0
-	portal_speed=minf(1.04,.66+float(score)*.018)
+	portal_speed=minf(1.30,.66+float(score)*.018+(difficulty-1)*.10)
 
 func portal_pos(i:int)->Vector2:
 	return Vector2(80+i*134,215)
@@ -386,11 +391,11 @@ func tap_portal(p:Vector2)->void:
 		if p.distance_to(portal_pos(i))<=65: hit=i; break
 	if hit<0: return
 	var diff:=absf(portal_phase-.65)
-	if hit==portal_target and diff<=.18:
+	if hit==portal_target and diff<=.18-(difficulty-1)*.025:
 		portal_streak+=1
 		chain=portal_streak
 		moves+=1
-		var perfect:=diff<=.085
+		var perfect:=diff<=.085-(difficulty-1)*.012
 		win_at(2 if perfect else 1,portal_pos(hit),"Perfeito! ×%d" % chain if perfect else "Boa sincronia!")
 	else:
 		portal_streak=0
@@ -401,6 +406,8 @@ func tap_portal(p:Vector2)->void:
 
 func clear_gesture()->void:
 	mosaic_drag=false;mosaic_drag_anchor=-1
+	alchemy_from=-1;alchemy_drag=false
+	pointer.reset()
 	queue_redraw()
 
 func mosaic_drag_begin(p:Vector2)->bool:
@@ -425,21 +432,37 @@ func mosaic_drag_end(p:Vector2)->void:
 	if i>=0: tap_mosaic(i)
 	queue_redraw()
 
-func _gui_input(event:InputEvent)->void:
-	if not active or not is_processing(): return
+func vessel_at(p:Vector2)->int:
+	for i in range(vessels.size()):
+		if vessel_rect(i).grow(6).has_point(p): return i
+	return -1
+
+func handle_pointer(phase:String,p:Vector2)->void:
+	if phase=="cancel":
+		clear_gesture();return
 	if mode=="mosaic":
-		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-			var p:Vector2=event.position*Vector2(428,470)/size
-			if event.pressed:
-				if mosaic_drag_begin(p): accept_event();return
-			elif mosaic_drag: mosaic_drag_end(p);accept_event();return
-		elif event is InputEventMouseMotion and mosaic_drag:
-			mosaic_drag_move(event.position*Vector2(428,470)/size);accept_event();return
-	# Let the physical transfer / fall finish before accepting another touch.
-	if transition>0 and mode in ["runes","alchemy","fusion"]:
-		accept_event()
+		if phase=="down":
+			if not mosaic_drag_begin(p): press_at(p)
+		elif phase=="move" and mosaic_drag: mosaic_drag_move(p)
+		elif phase=="up" and mosaic_drag: mosaic_drag_end(p)
 		return
-	super._gui_input(event)
+	if transition>0 and mode in ["runes","alchemy","fusion"]: return
+	if mode=="alchemy":
+		if phase=="down":
+			alchemy_origin=p;alchemy_from=vessel_at(p);alchemy_drag=false
+		elif phase=="move" and alchemy_from>=0 and p.distance_to(alchemy_origin)>20:
+			alchemy_drag=true
+			if not vessels[alchemy_from].is_empty() and not alchemy_from in sealed: vessel_selected=alchemy_from
+			queue_redraw()
+		elif phase=="up":
+			var dest:=vessel_at(p)
+			if alchemy_from>=0 and dest>=0 and dest!=alchemy_from and (alchemy_drag or p.distance_to(alchemy_origin)>20):
+				vessel_selected=alchemy_from if not vessels[alchemy_from].is_empty() and not alchemy_from in sealed else -1
+				if vessel_selected>=0: tap_vessel(dest)
+			elif not alchemy_drag: press_at(p)
+			alchemy_from=-1;alchemy_drag=false
+		return
+	super.handle_pointer(phase,p)
 
 func press_at(p:Vector2)->void:
 	if not active: return
@@ -473,7 +496,7 @@ func _draw()->void:
 	box(Rect2(0,0,428,470),NEW_BG.lerp(accent.darkened(.86),.35),accent.darkened(.26),20)
 	# Original illustrated arenas, subdued beneath their game pieces.
 	var bg_room:int={"runes":0,"alchemy":3,"mosaic":1,"fusion":0,"portals":3}[mode]
-	ArenaArt.background(self,Rect2(4,4,420,462),bg_room,.56 if mode=="portals" else .37)
+	ArenaArt.scenario(self,Rect2(4,4,420,462),arena_skin if arena_skin>=0 else Games.realm(mode,difficulty),.83 if mode=="portals" else .76)
 	draw_rect(Rect2(4,4,420,462),Color(NEW_BG.r,NEW_BG.g,NEW_BG.b,.23))
 	for i in range(18):
 		var p:=Vector2(13+fposmod(i*97.3,402),12+fposmod(i*61.2,445))

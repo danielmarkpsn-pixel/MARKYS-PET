@@ -1,3 +1,12 @@
+# v0.41 — O mundo em movimento
+
+- Nove estações distintas: Bosque Saltitante, Jardim de Runas e Fusão de Cristais deixam o salão; atalhos antigos abrem Disparada ou Cristais do Reino. Recordes e saves históricos são mantidos; rotação diária e medalhas usam o catálogo ativo. Treino de arena exibe somente modalidades vigentes.
+- Três níveis por modalidade, desbloqueados com marcas de bronze e prata por elemento. Mudam tempos, velocidade, janela de precisão, problemas alquímicos, peças de mosaico, sequências e meta/orçamento do puzzle. Cartões e seletor de nível ilustrados.
+- Seis novos ambientes originais e mudança de bioma por dissolução. Gestos nativos de um dedo em todos os nove jogos, com proteção contra duplo evento, toque para pular, deslize para abaixar/desviar e arraste físico de frascos e peças. Teclado somente opcional.
+- Sete efeitos Foley originais editados e normalizados para cristal, impacto, transferência, encaixe, rachadura, eclosão e asas. Sons de interface mais discretos; voz elemental e notas do jogo musical preservadas.
+- Ovo apoiado no ninho, casca rachada com pedaços em textura original, salto e aterrissagem do bebê, nomeação no mesmo ambiente. Incubação e animação pausam fora do aplicativo, sem duplicar adoção.
+- Transição entre cômodos preserva a cena anterior e dissolve para a próxima, com caminhada de chegada do Draco. Sem mudança da economia, ritmo de crescimento, formato de save ou compilação automática.
+
 # v0.40 — Cuidados com contato e vida própria
 
 - Banho manual calcula o deslocamento do sabonete sobre torso e patas, constrói espuma localizada, revela a limpeza visual por região e finaliza com breve enxágue antes de aplicar o cuidado. O automático segue uma sequência de passadas em regiões do corpo, sem órbita artificial. Sons de esfregar, enxaguar e pluma são Foley original, emitido durante o contato.

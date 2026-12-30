@@ -55,7 +55,7 @@ func run()->void:
 		ui.pet.start(species,"Cristal",ui.now())
 		ui.pet.needs=[95.,95.,95.,75.,100.,50.]
 		ui.open_arcade();ui.choose_arcade_page(3)
-		check(ui.arcade_page==3 and Games.ORDER.size()==12,"element %d can find Cristais do Reino"%species)
+		check(ui.arcade_page==3 and Games.ORDER.size()==9,"element %d can find Cristais do Reino"%species)
 		ui.start_game("match")
 		var g=ui.arcade
 		g.set_process(false)

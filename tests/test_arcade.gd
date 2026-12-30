@@ -75,14 +75,15 @@ func run()->void:
 	await process_frame
 	g=ui.arcade
 	g.set_process(false)
-	g.press_at(Vector2(100,200))
-	g._process(.10)
-	check(g.player_y<405,"runner jump moves Draco")
-	g.objects.clear(); g.objects.append({"x":30.0,"height":40.0,"scored":false})
-	g._process(.01)
-	check(ui.game_hits==2,"runner earns points from passed obstacle")
+	check(ui.game_kind=="dash","retired runner routes to the three-lane adventure")
+	g.run.countdown=0
+	g.run.command("jump")
+	g.run.advance(.15)
+	check(g.run.lift()>0,"dash jump animates the Draco")
+	g.run.crystals=6
 	ui.finish_game()
 	await process_frame
+
 	ui.start_game("memory")
 	await process_frame
 	g=ui.arcade
@@ -109,7 +110,7 @@ func run()->void:
 	ui.pet.save()
 	var saved=preload("res://scripts/pet_state.gd").new()
 	saved.save_path=ui.pet.save_path
-	check(saved.load_save(ui.now()) and saved.games_played==4 and saved.records.get("runner",0)==2,"records and games count survive restart")
+	check(saved.load_save(ui.now()) and saved.games_played==4 and saved.dash_best(0).crystals==6,"records and games count survive restart")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+".bak"))
 	root.remove_child(ui)

@@ -8,6 +8,8 @@ var board:Array[int]=[]
 var powers:Array[int]=[] # 0 normal, 1 row, 2 column, 3 nova
 var drops:Array[int]=[]
 var rng:=RandomNumberGenerator.new()
+var goal:=GOAL
+var move_limit:=MAX_MOVES
 var moves:=MAX_MOVES
 var cleared:=0
 var points:=0
@@ -27,9 +29,11 @@ var reshuffles:=0
 var effects:Array[int]=[]
 var invalid_swaps:=0
 
-func start(seed_value:int)->void:
+func start(seed_value:int,level:int=1)->void:
 	rng.seed=seed_value
-	moves=MAX_MOVES;cleared=0;points=0;combo=0;best_combo=0
+	goal=GOAL+(clampi(level,1,3)-1)*12
+	move_limit=MAX_MOVES-(clampi(level,1,3)-1)
+	moves=move_limit;cleared=0;points=0;combo=0;best_combo=0
 	active=true;phase="idle";timer=0;notice="Troque dois cristais vizinhos."
 	reshuffles=0;invalid_swaps=0
 	make_playable()
@@ -145,7 +149,7 @@ func collapse()->void:
 	for i in pending:
 		board[i]=-1;powers[i]=0
 	if special_at>=0: powers[special_at]=special_kind
-	cleared+=pending.size();points=mini(20,cleared/3)
+	cleared+=pending.size();points=mini(20,floori(float(cleared)*20.0/goal))
 	drops.fill(0)
 	for x in range(N):
 		var target:=N-1

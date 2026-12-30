@@ -1,4 +1,8 @@
 extends Control
+const Pointer=preload("res://scripts/touch_pointer.gd")
+const ArenaArt=preload("res://scripts/arcade_art.gd")
+var pointer:=Pointer.new()
+var difficulty:=1
 # Portrait three-lane runner. Art, pose fields and creature stages come from
 # Encantics itself; the road and obstacles are original 2.5D vector scenery.
 signal scored(points:int)
@@ -68,12 +72,14 @@ func _ready()->void:
 	walk_regions=Frames.for_path(walk_path)
 	jump_regions=Frames.for_path(jump_path)
 	var seed_value:int=fixed_seed if fixed_seed>=0 else int(Time.get_ticks_usec())+randi()
+	run.difficulty=difficulty
 	run.start(seed_value,energy_start,food_start)
 	queue_redraw()
 
 func clear_gesture()->void:
 	gesture_down=false
 	gesture_consumed=false
+	pointer.reset()
 
 func command(action:String)->void:
 	if not is_processing() or not active: return
@@ -82,23 +88,20 @@ func command(action:String)->void:
 
 func _gui_input(event:InputEvent)->void:
 	if not active or not is_processing(): return
-	# Android/iOS emit the project's mouse-from-touch events. Consume one
-	# dominant swipe on crossing the threshold rather than waiting to lift.
-	var p:Vector2
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-		p=event.position*Vector2(W,H)/size
-		if event.pressed:
-			gesture_origin=p
-			gesture_down=true
-			gesture_consumed=false
-		else:
-			if gesture_down and not gesture_consumed: swipe(p-gesture_origin)
+	var ev:=pointer.read(event,size,Vector2(W,H))
+	if ev.is_empty(): return
+	match ev.phase:
+		"down":
+			gesture_origin=ev.position;gesture_down=true;gesture_consumed=false
+		"move":
+			if gesture_down and not gesture_consumed: swipe(ev.position-gesture_origin)
+		"up":
+			if gesture_down and not gesture_consumed:
+				swipe(ev.position-gesture_origin)
+				if not gesture_consumed: command("jump")
 			clear_gesture()
-		accept_event()
-	elif event is InputEventMouseMotion and gesture_down and not gesture_consumed:
-		p=event.position*Vector2(W,H)/size
-		swipe(p-gesture_origin)
-		accept_event()
+		"cancel": clear_gesture()
+	accept_event()
 
 func swipe(delta:Vector2)->void:
 	if maxf(absf(delta.x),absf(delta.y))<27.0: return
@@ -232,7 +235,11 @@ func heart(p:Vector2,col:Color)->void:
 
 func draw_track(palette:Array)->void:
 	# Existing illustrated portal scene remains visible in the sky/sides.
-	draw_texture_rect_region(REALM,Rect2(0,0,W,H),Rect2(205,60,590,880),Color(.82,.83,.89,1))
+	var index:int=run.biome()
+	var blend:=1.0 if run.distance<Run.BIOME_LENGTH else smoothstep(0.0,36.0,fposmod(run.distance,Run.BIOME_LENGTH))
+	if blend<1.0:
+		ArenaArt.scenario(self,Rect2(0,0,W,H),[1,4,5][posmod(index-1,3)])
+	ArenaArt.scenario(self,Rect2(0,0,W,H),[1,4,5][index],blend)
 	draw_rect(Rect2(0,0,W,H),Color(palette[0],.28))
 	# Project road and sides beyond the collision plane so the Draco stands
 	# on actual ground. Every stripe is attached to world distance.
@@ -425,12 +432,16 @@ func draw_hud()->void:
 		txt(note.text,Rect2(85,129 if effect_text=="" else 156,266,30),Color("#ffb5a9") if note.type=="hit" else Color("#b1f5d1"),14)
 	# One succinct instruction always available at the bottom.
 	box(Rect2(9,600,418,42),Color("#211931e9"),Color("#b99864"),10)
-	txt("Deslize: lados, ↑ pular, ↓ abaixar",Rect2(12,601,412,39),PAPER,15)
+	txt("Deslize para desviar · toque para pular · ↓ abaixar",Rect2(12,601,412,39),PAPER,15)
 
 func _draw()->void:
 	if size.x<1 or size.y<1: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
-	var palette:Array=PALETTES[run.biome()]
+	var palette:Array=PALETTES[run.biome()].duplicate()
+	if run.distance>=Run.BIOME_LENGTH:
+		var mix:=smoothstep(0.0,36.0,fposmod(run.distance,Run.BIOME_LENGTH))
+		var previous:Array=PALETTES[posmod(run.biome()-1,3)]
+		for i in range(palette.size()): palette[i]=previous[i].lerp(palette[i],mix)
 	draw_track(palette)
 	var visible:Array[Dictionary]=[]
 	for ob in run.objects:
