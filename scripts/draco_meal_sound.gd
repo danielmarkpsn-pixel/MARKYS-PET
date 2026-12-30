@@ -6,7 +6,7 @@ static func sound(kind:String,food:String,variation:int)->AudioStreamWAV:
 	var key:="%s:%s:%d"%[kind,food,variation%4]
 	if cache.has(key): return cache[key]
 	var rate:=22050
-	var duration:float={"bite":.19,"chew":.11,"sip":.24,"swallow":.19,"refuse":.14}.get(kind,.14)
+	var duration:float={"bite":.19,"chew":.11,"sip":.24,"swallow":.19,"refuse":.14,"scrub":.19,"rinse":.35,"rustle":.14}.get(kind,.14)
 	var data:=PackedByteArray()
 	data.resize(roundi(rate*duration)*2)
 	var rng:=RandomNumberGenerator.new()
@@ -35,6 +35,15 @@ static func sound(kind:String,food:String,variation:int)->AudioStreamWAV:
 			"sip":
 				envelope=sin(PI*clampf(t/duration,0,1))
 				value=(low*.55+slow*1.5)*envelope*(.65+.35*sin(TAU*t*23.0))
+			"scrub":
+				envelope=sin(PI*clampf(t/duration,0,1))
+				value=(low*.29+high*.12)*envelope*(.55+.45*sin(TAU*t*28.0))
+			"rinse":
+				envelope=sin(PI*clampf(t/duration,0,1))
+				value=(low*.30+slow*.75+high*.06)*envelope*(.7+.3*sin(TAU*t*17.0))
+			"rustle":
+				envelope=sin(PI*clampf(t/duration,0,1))*exp(-t*3)
+				value=(low*.22+high*.10)*envelope
 			"swallow":
 				envelope=sin(PI*clampf(t/duration,0,1))*exp(-t*7.0)
 				value=(slow*1.7+low*.28)*envelope

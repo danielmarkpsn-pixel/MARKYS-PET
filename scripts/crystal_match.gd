@@ -20,6 +20,8 @@ var fixed_seed:=-1
 var state:=State.new()
 var chosen:=-1
 var pressed:=-1
+var drag_origin:=Vector2.ZERO
+var drag_consumed:=false
 var finish_emitted:=false
 var elapsed:=0.0
 var score:int:
@@ -45,20 +47,34 @@ func press_at(p:Vector2)->void:
 	else: chosen=i
 	queue_redraw()
 func clear_gesture()->void:
-	pressed=-1;chosen=-1
+	pressed=-1;chosen=-1;drag_consumed=false
+func begin_drag(p:Vector2)->void:
+	pressed=cell(p) if state.phase=="idle" and active else -1
+	drag_origin=p;drag_consumed=false
+func move_drag(p:Vector2)->void:
+	if pressed<0 or drag_consumed or state.phase!="idle": return
+	var d:=p-drag_origin
+	if maxf(absf(d.x),absf(d.y))<23.0: return
+	# Even a long fast swipe is a single adjacent exchange. Direction
+	# locks once, not by where the finger happens to leave the board.
+	drag_consumed=true
+	var other:=pressed+(1 if d.x>0 else -1) if absf(d.x)>absf(d.y) else pressed+(State.N if d.y>0 else -State.N)
+	if state.neighbor(pressed,other) and state.request_swap(pressed,other): cue.emit("jump")
+	chosen=-1
+func end_drag(p:Vector2)->void:
+	if pressed>=0 and not drag_consumed:
+		move_drag(p)
+		if not drag_consumed and cell(p)==pressed: press_at(p)
+	pressed=-1;drag_consumed=false
 func _gui_input(event:InputEvent)->void:
 	if not active or not is_processing(): return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		var p:Vector2=event.position*Vector2(W,H)/size
-		if event.pressed:
-			pressed=cell(p)
-		else:
-			var i:=cell(p)
-			if pressed>=0 and i!=pressed and state.neighbor(pressed,i):
-				if state.request_swap(pressed,i): cue.emit("jump")
-				chosen=-1
-			elif pressed>=0 and pressed==i: press_at(p)
-			pressed=-1
+		if event.pressed: begin_drag(p)
+		else: end_drag(p)
+		accept_event()
+	elif event is InputEventMouseMotion and pressed>=0 and not drag_consumed:
+		move_drag(event.position*Vector2(W,H)/size)
 		accept_event()
 func _process(delta:float)->void:
 	if finish_emitted: return
@@ -82,7 +98,7 @@ func _draw()->void:
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
 	Art.background(self,Rect2(0,0,W,H),3)
 	box(Rect2(9,6,410,51),Color("#1b2443ed"),Color("#bd995e"),12)
-	txt("Jogadas: %d"%state.moves,Rect2(13,10,162,43),17,GOLD)
+	txt("Cascata ×%d"%state.combo if state.combo>1 else "Meta",Rect2(13,10,162,43),17,GOLD)
 	txt("%d / %d cristais"%[mini(state.cleared,State.GOAL),State.GOAL],Rect2(176,10,238,43),17,PAPER)
 	box(Rect2(LEFT-4,TOP-4,STEP*State.N+8,STEP*State.N+8),Color("#142332e8"),Color("#d7b674"),10)
 	for i in range(state.board.size()):

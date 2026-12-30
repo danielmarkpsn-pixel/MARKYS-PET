@@ -1,3 +1,13 @@
+# v0.40 — Cuidados com contato e vida própria
+
+- Banho manual calcula o deslocamento do sabonete sobre torso e patas, constrói espuma localizada, revela a limpeza visual por região e finaliza com breve enxágue antes de aplicar o cuidado. O automático segue uma sequência de passadas em regiões do corpo, sem órbita artificial. Sons de esfregar, enxaguar e pluma são Foley original, emitido durante o contato.
+- A pena reage a passadas reais no flanco, com inclinação, boca e olhos que variam por elemento, idade e vínculo. Cansaço e indisposição continuam bloqueando recreação. O cristal segue uma aproximação e canaliza efeitos elementais próprios, sem recompensa antecipada.
+- Objetos mantêm a posição relativa ao dedo ao serem pegos; retornam pelo ar em trajetória curta e suave, com rotação baseada no movimento, e arremessos parados perdem impulso. Toques rápidos e arrastes no chão atualizam uma única ordem, evitando reiniciar a hesitação adolescente. Ações incompatíveis são recusadas; ao trocar de cômodo ou pausar, cuidados em andamento são cancelados sem gastar item ou moeda.
+- Biscoito em estágios de mordida, tigela e frasco em quatro níveis ilustrados, arte compartilhada na despensa. Líquidos usam goles próprios, inclinação em torno da borda real do recipiente e retirada antes do próximo gole; remédios e refeições são consumidos somente na conclusão aceita. A abertura da boca e o gesto permanecem sincronizados.
+- Transição de descanso com postura preparatória, movimento na cama, luz gradual e despertar após voltar ao chão. Emoções cotidianas usam a malha viva em vez de quadros estáticos e ícones repetidos; as poses especiais de equilíbrio permanecem.
+- Cristais do Reino aceita deslizes longos como uma única troca de peças vizinhas, sem repetir ação no fim do toque. Mosaico Celeste aceita arrastar a peça, destaca encaixe e cancela o gesto ao pausar. Medidores interrompem animações antigas para evitar concorrência de tweens.
+- Novos testes de seis espécies, cinco fases, economia, cancelamento e controles; sem mudanças de crescimento, rede ou formato de save. Nenhum APK solicitado nesta atualização.
+
 # v0.39 — Cristais do Reino e refinamento do arcade
 
 - Novo puzzle original de troca e combinação de cristais: tabuleiro 7×7, seis elementos com formatos próprios, 18 jogadas válidas, animação de troca, cascatas, poderes por quatro/cinco peças ou cruzamentos, renovação de tabuleiro sem saídas e medalhas por elemento. Sem penalidade por tentativas inválidas e sem cronômetro.

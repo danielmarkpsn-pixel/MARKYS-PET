@@ -70,7 +70,7 @@ func run() -> void:
 	ui.pet.needs[0]=42
 	ui.refresh_stats()
 	var coins:int=ui.pet.coins
-	var mouth:Vector2=w.visual_feet()-Vector2(0,110)
+	var mouth:Vector2=w.mouth_pos()
 	w.pointer_down(w.prop.position)
 	w.pointer_move(mouth)
 	w.pointer_up(mouth)
@@ -87,12 +87,13 @@ func run() -> void:
 	ui.redraw()
 	await frames(3)
 	w=ui.art.world
-	var center:Vector2=w.visual_feet()-Vector2(0,90)
 	w.pointer_down(w.prop.position)
-	for i in range(8):
+	for i in range(12):
 		if not w.pressed: break
-		w.pointer_move(center+Vector2(-45 if i%2==0 else 45,0))
-	verify(ui.pet.needs[1]>71 and ui.art.hygiene>71,"soap rub cleans and updates visible dirt")
+		w.pointer_move(w.coat_world(Vector2(-.28 if i%2==0 else .28,.61)))
+	verify(w.care_kind=="soap" and w.wash_manual_finish and ui.pet.needs[1]<41,"actual soap strokes begin a rinse without premature reward")
+	await frames(65)
+	verify(ui.pet.needs[1]>71 and ui.art.hygiene>71,"soap rinse finishes and updates visible dirt")
 	ui.room=3
 	ui.pet.needs[2]=70
 	ui.redraw()

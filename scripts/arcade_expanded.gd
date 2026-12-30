@@ -30,6 +30,10 @@ var mosaic:Array[int]=[]
 var pieces:Array=[]
 var cell_selected:=-1
 var piece_selected:=0
+var mosaic_drag:=false
+var mosaic_drag_origin:=Vector2.ZERO
+var mosaic_drag_pos:=Vector2.ZERO
+var mosaic_drag_anchor:=-1
 var vessel_selected:=-1
 var portal_target:=0
 var portal_phase:=0.0
@@ -395,7 +399,42 @@ func tap_portal(p:Vector2)->void:
 		say("Espere os dois anéis se tocarem",false)
 	if active: next_portal()
 
+func clear_gesture()->void:
+	mosaic_drag=false;mosaic_drag_anchor=-1
+	queue_redraw()
+
+func mosaic_drag_begin(p:Vector2)->bool:
+	for i in range(pieces.size()):
+		if piece_rect(i).has_point(p):
+			piece_selected=i;mosaic_drag=true;mosaic_drag_origin=p;mosaic_drag_pos=p;mosaic_drag_anchor=-1
+			cue.emit("jump");queue_redraw();return true
+	return false
+
+func mosaic_drag_move(p:Vector2)->void:
+	if not mosaic_drag: return
+	mosaic_drag_pos=p
+	# Anchor slightly above the fingertip, so the held shape is visible.
+	mosaic_drag_anchor=cell_at(p-Vector2(0,22),MOSAIC_N,55,52)
+	queue_redraw()
+
+func mosaic_drag_end(p:Vector2)->void:
+	if not mosaic_drag: return
+	mosaic_drag_move(p)
+	var i:=mosaic_drag_anchor
+	clear_gesture()
+	if i>=0: tap_mosaic(i)
+	queue_redraw()
+
 func _gui_input(event:InputEvent)->void:
+	if not active or not is_processing(): return
+	if mode=="mosaic":
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			var p:Vector2=event.position*Vector2(428,470)/size
+			if event.pressed:
+				if mosaic_drag_begin(p): accept_event();return
+			elif mosaic_drag: mosaic_drag_end(p);accept_event();return
+		elif event is InputEventMouseMotion and mosaic_drag:
+			mosaic_drag_move(event.position*Vector2(428,470)/size);accept_event();return
 	# Let the physical transfer / fall finish before accepting another touch.
 	if transition>0 and mode in ["runes","alchemy","fusion"]:
 		accept_event()
@@ -528,6 +567,16 @@ func draw_mosaic()->void:
 	for y in range(3):
 		for x in range(3):
 			draw_rect(Rect2(58+x*104+1,55+y*104+1,102,102),Color(accent.r,accent.g,accent.b,.42),false,2)
+	if mosaic_drag and mosaic_drag_anchor>=0:
+		var valid:=can_place(pieces[piece_selected].shape,mosaic_drag_anchor)
+		var base:=Vector2i(mosaic_drag_anchor%MOSAIC_N,mosaic_drag_anchor/MOSAIC_N)
+		for q in pieces[piece_selected].shape:
+			var xy:=base+Vector2i(q)
+			if xy.x<0 or xy.y<0 or xy.x>=MOSAIC_N or xy.y>=MOSAIC_N: continue
+			var ghost:=grid_cell(xy.y*MOSAIC_N+xy.x,MOSAIC_N,55,52,7)
+			var c:=Color("#89efcf88") if valid else Color("#f28f8f88")
+			box(ghost,c,Color("#ddfff2") if valid else Color("#ffadad"),7)
+
 	for i in range(pieces.size()):
 		var r:=piece_rect(i)
 		box(r,Color("#453373") if piece_selected==i else Color("#2c2150"),accent.lightened(.3) if piece_selected==i else Color("#7763ad"),10)
@@ -540,12 +589,16 @@ func draw_mosaic()->void:
 		var origin:=r.get_center()-Vector2(w,h)*scale_cell/2
 		for q in shape:
 			var cell:=Rect2(origin+Vector2(q)*scale_cell,Vector2.ONE*(scale_cell-2))
-			box(cell,c.darkened(.2),c,4)
+			if not (mosaic_drag and piece_selected==i): box(cell,c.darkened(.2),c,4)
+	if mosaic_drag and mosaic_drag_anchor<0:
+		for q in pieces[piece_selected].shape:
+			var pos:=mosaic_drag_pos-Vector2(17,32)+Vector2(q)*19.0
+			box(Rect2(pos,Vector2(17,17)),Color("#8bdfc5ba"),Color("#e5fff1"),4)
 	box(Rect2(342,382,68,66),Color("#453373"),accent.darkened(.1),10)
 	draw_arc(Vector2(376,411),13,-PI*.9,PI*.76,24,PAPER,2.5,true)
 	star_at(Vector2(365,403),4,PAPER,3)
 	title_at("Girar",Rect2(342,430,68,17),PAPER,12)
-	title_at("Escolha uma peça e toque no tabuleiro",Rect2(3,449,422,18),SUB,11)
+	title_at("Arraste uma peça ou selecione e toque",Rect2(3,449,422,18),SUB,11)
 
 func draw_fusion()->void:
 	title_at("Cristais do mesmo poder",Rect2(5,8,418,32),PAPER,21)

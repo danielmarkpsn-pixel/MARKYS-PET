@@ -29,6 +29,8 @@ const FRUIT_BITES := preload("res://assets/fruit_bites.webp")
 const MEAL_FOOD_1:=preload("res://assets/meal_food_1.webp")
 const MEAL_FOOD_2:=preload("res://assets/meal_food_2.webp")
 const Meal=preload("res://scripts/draco_meal.gd")
+const CareMotion=preload("res://scripts/draco_care_motion.gd")
+const CARE_SERVINGS=preload("res://assets/care_servings.webp")
 const Mouth=preload("res://scripts/draco_mouth_motion.gd")
 
 const Supplies=preload("res://scripts/care_catalog.gd")
@@ -464,9 +466,9 @@ func _draw() -> void:
 		var region:=Rect2(Vector2(cell%3, floori(float(cell)/3))*tile+Vector2.ONE*2,tile-Vector2.ONE*4)
 		draw_texture_rect_region(atlas,Rect2(0,0,440,400),region)
 		# Gentle interactive mood lighting overlays the original illustration.
-		if sleeping and room==0:
+		if room==0 and (sleeping or (is_instance_valid(world) and world.rest_progress>.01)):
 			var rest_u:float=world.rest_progress if is_instance_valid(world) else 1.0
-			draw_rect(Rect2(0,0,440,400),Color(0.10,0.13,0.30,0.16+0.30*rest_u))
+			draw_rect(Rect2(0,0,440,400),Color(0.10,0.13,0.30,0.46*rest_u))
 	else:
 		scene_background()
 	if mode=="pet":
@@ -495,7 +497,7 @@ func _draw() -> void:
 			var feet:Vector2=world.visual_feet()
 			# The shadow stays on the floor (or the bed), not the lifted sprite.
 			var altitude:=maxf(0,WorldScript.FLOOR_Y-world.actor.position.y)
-			var shadow_y:=feet.y if world.resting and room==0 else WorldScript.FLOOR_Y
+			var shadow_y:=lerpf(WorldScript.FLOOR_Y,227.0,smoothstep(0.0,1.0,world.rest_progress)) if room==0 else WorldScript.FLOOR_Y
 			var shadow_alpha:=clampf(1-(altitude+maxf(0,-bob))/250,.17,1)
 			for i in range(5):
 				oval(Vector2(feet.x,shadow_y),Vector2((60-i*8)*shadow_alpha,13-i*1.5),Color(.04,.10,.13,.073*shadow_alpha))
@@ -512,7 +514,7 @@ func _draw() -> void:
 			# no cloud of generic hearts hiding the face.
 			var strength:float=world.petting_strength
 			draw_arc(world.pointer,9.0+4.0*strength,0,TAU,30,Color(1,.93,.72,.30*strength),1.3,true)
-		if sleeping and world.resting: draw_sleep_ritual(sc)
+		if world.rest_progress>.02: draw_sleep_ritual(sc)
 	if mode=="pet" and is_instance_valid(world) and world.gesture_kind!="":
 		elemental_trace(world.visual_feet()-Vector2(0,83*growth_scale()),world.gesture_progress(),.75)
 	if mode == "pet" and reaction_until > t and not reaction_is_face:
@@ -596,7 +598,7 @@ func advance_life(delta:float)->void:
 		var target:=Vector2.ZERO
 		var attentive:=false
 		if world.pressed:
-			target=world.pointer
+			target=world.prop.position if world.drag=="prop" else world.pointer
 			attentive=true
 		elif care!="" or world.watch_ball or world.inspection_pending:
 			target=world.prop.position
@@ -624,8 +626,8 @@ func advance_life(delta:float)->void:
 		smooth_shape=smooth_shape.lerp(raw.shape,blend)
 	pose_ready=true
 	if is_instance_valid(world):
-		var selected:=sprite_selection()
-		if selected.source=="growth":
+		var selected:=presentation_selection()
+		if selected.source=="growth" and motion_plan().is_empty():
 			var region:Rect2=selected.region
 			var tex:Texture2D=selected.tex
 			life.prepare(species,stage,region,Vector2(tex.get_size()))
@@ -664,9 +666,7 @@ func performance_pose()->Dictionary:
 		var contact:float=m.get("contact",0.0)
 		var swallow:float=m.get("swallow",0.0)
 		return {"bob":1.8*chew-2.0*swallow,"tilt":world.meal_side*(.035*contact-.024*swallow),"scale":Vector2(1.0+.012*chew,1.0+.018*swallow)}
-	if is_instance_valid(world) and world.care_kind=="soap":
-		var u2:float=world.care_progress()
-		return {"bob":sin(u2*TAU*5.0)*2.4,"tilt":sin(u2*TAU*2.6)*.045,"scale":Vector2(1.0,1.0+breath*.5)}
+
 	if is_instance_valid(world) and (world.expression_active() or world.stubborn_hold>0):
 		var face:Dictionary=world.expression_frame()
 		if not face.is_empty(): return face.body
@@ -684,26 +684,26 @@ func performance_pose()->Dictionary:
 	if reaction_until>t and not reaction_is_face:
 		return Personality.reaction_pose(species,stage,effect,clampf((t-reaction_start)/2.1,0,1),trust)
 	match mood:
-		"angry": pose.tilt=sin(t*9)*.027
-		"cry": pose.scale=Vector2(1.0+.013*sin(t*8),1.0-.026*sin(t*8))
+		"angry": pose.tilt=-.018 if is_instance_valid(world) else sin(t*9)*.027
+		"cry": pose.scale=Vector2(1.012,.979+breath*.45) if is_instance_valid(world) else Vector2(1.0+.013*sin(t*8),1.0-.026*sin(t*8))
 		"tired","sick": pose.scale=Vector2(1.015,.975+breath*.5)
-		"laugh": pose.bob=-absf(pulse)*float(Personality.profile(species).bounce)*.55
-		"attention": pose.tilt=sin(t*3)*.03
+		"laugh": pose.bob=0.0 if is_instance_valid(world) else -absf(pulse)*float(Personality.profile(species).bounce)*.55
+		"attention": pose.tilt=.018 if is_instance_valid(world) else sin(t*3)*.03
 	return pose
 
-func sprite_selection()->Dictionary:
+func sprite_selection(rest_override:int=-1)->Dictionary:
 	var form:=form_sprite()
 	var tex:Texture2D=form.tex
 	var region:Rect2=form.region
 	var h:=Motion.height(stage)
-	var is_resting:bool=world.resting if is_instance_valid(world) else sleeping
+	var is_resting:bool=bool(rest_override) if rest_override>=0 else world.resting if is_instance_valid(world) else sleeping
 	var source:="growth"
 	# True alternatives always belong to the same species and life stage.
 	var prone:bool=is_instance_valid(world) and world.balance.ground_frame()
 	var receiving_care:bool=is_instance_valid(world) and (world.care_kind!="" or world.refusal_left>0 or world.expression_active() or world.stubborn_hold>0) and not world.balance.holds_body()
 	# A hungry draco can still be grumpy between meals. During actual care,
 	# use the rigged original face (urgent mood tint/symptoms stay visible).
-	var irritated:bool=(mood in ["angry","balance_angry"] and not receiving_care) or (is_instance_valid(world) and world.balance.angry_frame())
+	var irritated:bool=(not is_instance_valid(world) and mood in ["angry","balance_angry"] and not receiving_care) or (is_instance_valid(world) and world.balance.angry_frame())
 	var offset:=0 if stage==0 else 6 if stage==2 else 12
 	if stage==4 and balance_adult!=null and (is_resting or prone or irritated):
 		tex=balance_adult
@@ -741,7 +741,7 @@ func sprite_selection()->Dictionary:
 			tex=emotion_atlas
 			region=emotion_regions[species*3+1]
 			source="angry"
-		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"] and (not is_instance_valid(world) or (world.care_kind=="" and world.refusal_left<=0 and not world.expression_active() and world.stubborn_hold<=0)):
+		elif not is_resting and emotion_atlas!=null and emotion_regions.size()==18 and mood in ["laugh","cry","attention","sick"] and not is_instance_valid(world):
 			tex=emotion_atlas
 			region=emotion_regions[species*3+(0 if mood in ["laugh","attention"] else 2)]
 			source="emotion"
@@ -784,6 +784,11 @@ func sprite_selection()->Dictionary:
 		h=minf(h,(world.room_margin-9.0)*2.0*region.size.y/(maxf(1,region.size.x)*growth_scale()*1.06))
 	return {"tex":tex,"region":region,"height":h,"resting":is_resting,"source":source,"frame_index":frame_index}
 
+func presentation_selection()->Dictionary:
+	if is_instance_valid(world) and world.rest_progress>.001:
+		return sprite_selection(1 if world.rest_progress>=.53 else 0)
+	return sprite_selection()
+
 # Presentation-only pose IDs: 0 idle, 1–4 stride, 5 preparation/contact,
 # 6 airborne. Existing sprite_selection() continues to describe the actual
 # simulation phase; this sampled drawing adds continuous in-betweens.
@@ -812,8 +817,12 @@ func motion_pose(id:int)->Dictionary:
 	return {"tex":tex,"region":region,"height":h,"resting":false,"source":key,"ratio":ratio,"size":base}
 
 func motion_plan()->Dictionary:
-	if not is_instance_valid(world) or not world.foreground or world.meal_active() or world.refusal_left>0 or world.expression_active() or world.balance.holds_body() or world.resting or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
+	if not is_instance_valid(world) or not world.foreground or world.balance.holds_body() or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
 		return {}
+	if world.rest_progress>.001:
+		if world.rest_progress<.53: return PoseMotion.pair_plan(0,5,smoothstep(0.0,.53,world.rest_progress))
+		return {}
+	if world.care_kind!="" or world.refusal_left>0 or world.expression_active() or world.resting: return {}
 	if world.drag=="pet":
 		var lift:=clampf((WorldScript.FLOOR_Y-world.actor.position.y)/36.0,0,1)
 		return PoseMotion.pair_plan(0,6,maxf(lift,clampf(world.drag_pose_time/.12,0,1)))
@@ -883,7 +892,7 @@ func draw_living_sprite(tex:Texture2D,region:Rect2,rect:Rect2,modulate_color:Col
 		draw_texture_rect_region(tex,rect,region,modulate_color)
 
 func sprite_pet() -> void:
-	var selected:=sprite_selection()
+	var selected:=presentation_selection()
 	var plan:=motion_plan()
 	if not plan.is_empty():
 		selected=motion_pose(int(plan.pose))
@@ -891,6 +900,9 @@ func sprite_pet() -> void:
 	var region:Rect2=selected.region
 	var h:float=selected.height
 	var is_resting:bool=selected.resting
+	if is_resting and is_instance_valid(world) and world.rest_progress<1.0:
+		var crouch_height:float=motion_pose(5).height
+		h=lerpf(minf(crouch_height,h*1.12),h,smoothstep(.53,1.0,world.rest_progress))
 	var w:=h*region.size.x/region.size.y
 	if not plan.is_empty():
 		var blended:=motion_blended_size(plan,Vector2(w,h))
@@ -922,6 +934,9 @@ func sprite_pet() -> void:
 	for i in range(grime):
 		var p:=Vector2((float((i*17)%45)-22.0)*w/90.0,91-h*(.12+float((i*13)%30)/100.0))
 		var c:=Color(.37,.24,.16,clampf((88-hygiene)/90.0,.17,.57))
+		if is_instance_valid(world) and world.prop_kind in ["soap","stock_wash"]:
+			var zone:=CareMotion.coat_zone(Vector2(p.x/w,(p.y-91+h)/h))
+			if zone>=0: c.a*=1.0-.85*float(world.wash_zones[zone])
 		oval(p,Vector2(7+(i%3)*2,5+(i%2)*2),c)
 		oval(p+Vector2(5,-5),Vector2(3,3),c)
 	if hygiene<24:
@@ -936,10 +951,10 @@ func sprite_pet() -> void:
 		for i in range(3):
 			var q:=Vector2(w*.35+12*sin(t*2+i),77-h-i*13)
 			draw_circle(q,4+i,Color(.74,.83,.52,.62))
-		if not is_resting: draw_string(BOLD,Vector2(-15,84-h),"+",HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("#fbadad"))
+		if not is_resting and not is_instance_valid(world): draw_string(BOLD,Vector2(-15,84-h),"+",HORIZONTAL_ALIGNMENT_LEFT,-1,23,Color("#fbadad"))
 	elif is_resting:
-		for i in range(3):
-			draw_string(BOLD,Vector2(w*.40+i*10,38-h-i*19+sin(t*2+i)*5),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,16+i*4,Color("#fff8dd"))
+		if not is_instance_valid(world):
+			draw_string(BOLD,Vector2(w*.40,38-h),"Z",HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("#fff8dd"))
 	elif mood in ["sad","cry"]:
 		# Follow the two illustrated lower eyelids instead of dropping tears
 		# from fixed, unrelated screen coordinates across different ages.
@@ -958,14 +973,14 @@ func sprite_pet() -> void:
 		for i in range(3):
 			var angle:=t*5.0+i*TAU/3
 			star(Vector2(cos(angle)*w*.31,65-h+sin(angle)*10),7,Color("#ffe5a2"),5)
-	elif mood in ["angry","balance_angry"]:
+	elif mood=="balance_angry" or (mood=="angry" and not is_instance_valid(world)):
 		var p:=Vector2(w*.4,95-h+sin(t*8)*3)
 		for i in range(4):
 			var a:=i*PI/2
 			line(p+Vector2.from_angle(a)*4,p+Vector2.from_angle(a)*12,Color("#e88c95"),3)
-	elif mood=="attention" and (not is_instance_valid(world) or not world.expression_active()):
+	elif mood=="attention" and not is_instance_valid(world):
 		draw_string(BOLD,Vector2(w*.4,75-h-sin(t*7)*4),"!",HORIZONTAL_ALIGNMENT_LEFT,-1,35,Color("#fbd88e"))
-	elif mood=="laugh" and (not is_instance_valid(world) or not world.expression_active()):
+	elif mood=="laugh" and not is_instance_valid(world):
 		for i in range(3):
 			heart(Vector2(w*.4+i*11,75-h-i*9+sin(t*5+i)*4),7,Color("#fbb5cb"))
 	elif reaction_until>t and effect=="cuddle":
@@ -1022,23 +1037,18 @@ func draw_sleep_ritual(sc: Vector2) -> void:
 		var zp:=feet+Vector2(38+phase*34,-118-phase*64+sin(t*1.6+i)*4)
 		var zsize:=15.0+phase*17.0
 		draw_string(BOLD,zp,"Z",HORIZONTAL_ALIGNMENT_CENTER,-1,int(zsize),Color(.86,.88,1,(1.0-phase)*.9*u))
-	# Dream bubble cycles every 9 seconds.
-	var cycle:=fposmod(t,9.0)
-	if cycle<6.5:
-		var fade:=clampf(minf(cycle,6.5-cycle)/.8,0,1)*u
-		var bp:=feet+Vector2(96,-168+sin(t*.9)*5)
+	# A rare dream, starting only after settling; the preferred object
+	# belongs to this individual (not a fixed repeating ball/shape sequence).
+	var cycle:=fposmod(world.rest_time,22.0)
+	if world.rest_time>7 and cycle>9 and cycle<15.0:
+		var fade:=clampf(minf(cycle-9,15.0-cycle)/.9,0,1)*u
+		var side:float=1 if feet.x<220 else -1
+		var bp:=Vector2(clampf(feet.x+side*94,55,385),maxf(48,feet.y-137))
 		for j in range(3):
-			draw_circle(feet+Vector2(52+j*17,-118-j*17),5.0+j*3.0,Color(1,1,1,.28*fade))
-		oval(bp,Vector2(47,40),Color(1,1,1,.20*fade),Color(1,1,1,.45*fade),2)
-		var dream:=int(t/9.0)%3
-		if dream==0:
-			var idx:=0
-			draw_texture_rect_region(ITEMS_ATLAS,Rect2(bp-Vector2(27,27),Vector2(54,54)),Rect2(Vector2(idx%3,idx/3)*256.0,Vector2(256,256)),Color(1,1,1,fade))
-		elif dream==1:
-			star(bp,26,Color(1,.86,.42,fade),5)
-		else:
-			oval(bp+Vector2(-8,0),Vector2(20,24),Color(DATA.SPECIES[species].color,fade))
-			oval(bp+Vector2(10,-6),Vector2(12,15),Color(DATA.SPECIES[species].light,fade))
+			draw_circle(feet+Vector2(side*(40+j*13),-95-j*13),4.0+j*2.0,Color(1,1,1,.25*fade))
+		oval(bp,Vector2(39,33),Color(.16,.23,.37,.54*fade),Color(1,.95,.80,.38*fade),1.5)
+		var icon:int=0 if world.learned_habits.get("contact","")=="ball" else 1 if world.learned_habits.get("food","")!="" else 5
+		draw_texture_rect_region(ITEMS_ATLAS,Rect2(bp-Vector2(25,25),Vector2(50,50)),Rect2(Vector2(icon%3,icon/3)*256.0,Vector2(256,256)),Color(1,1,1,fade))
 	draw_set_transform(Vector2.ZERO,0,sc)
 
 func draw_oral_cavity(rect:Rect2,tint:Color)->void:
@@ -1077,9 +1087,14 @@ func draw_oral_cavity(rect:Rect2,tint:Color)->void:
 			var tooth:=PackedVector2Array([points[i-1],points[i+1],points[i].lerp(points[33-i],.13)])
 			draw_colored_polygon(tooth,Color("#fff3de")*tint)
 
+func paint_serving(side:float,row:int,frame:int,tint:Color=Color.WHITE)->void:
+	var region:=Rect2(Vector2(clampi(frame,0,3),row)*192.0,Vector2(192,192))
+	draw_texture_rect_region(CARE_SERVINGS,Rect2(Vector2(-side,-side)*.5,Vector2(side,side)),region,tint)
+
 func paint_fruit(side:float,food:String)->void:
 	var bite:=0
 	if is_instance_valid(world) and world.meal_active(): bite=clampi(int(world.meal_pose.get("bites",0)),0,3)
+	if food=="rune_cookie": paint_serving(side,0,bite);return
 	var index:=Meal.FOODS.find(food)
 	if index>=0:
 		var tex:Texture2D=MEAL_FOOD_1 if index<3 else MEAL_FOOD_2
@@ -1095,43 +1110,59 @@ func care_item_scale()->float:
 	return clampf(world.visual_scale(),.70,1.12)*.76
 
 func draw_care_effects(sc: Vector2) -> void:
-	if not is_instance_valid(world) or world.care_kind=="":
-		return
+	if not is_instance_valid(world): return
 	var u:float=world.care_progress()
 	var foot:Vector2=world.visual_feet()
 	draw_set_transform(Vector2.ZERO,0,sc)
-	match world.care_kind:
-		"soap":
-			# Foam grows over the body, then sparkles say clean.
-			var foam:=clampf(u*1.6,0,1)
-			for i in range(26):
-				var a:=i*2.39996
-				var r:=sqrt(float(i)/26.0)
-				var p:=foot+Vector2(cos(a)*62.0*r,-52.0-sin(a)*58.0*r)+Vector2(sin(t*3.0+i)*3.0,cos(t*2.4+i)*3.0)
-				var rad:=(5.0+float(i%5)*2.2)*foam
-				draw_circle(p,rad,Color(1,1,1,.55))
-				draw_arc(p,rad,0,TAU,18,Color(.75,.92,1,.8),1.6,true)
-				draw_circle(p+Vector2(-rad*.35,-rad*.35),rad*.28,Color(1,1,1,.9))
-			if u>.8:
-				for i in range(10):
-					var p:=foot+Vector2(-70+float(i)*15.0,-130.0+sin(t*4.0+i)*8.0)
-					star(p,5.0,Color(1,.92,.55,(u-.8)*5.0),4)
-		"fruit","banquet","stock_food":
-			var crumb:float=world.meal_pose.get("crumb",0.0)
-			if crumb>0.0:
-				var mouth:Vector2=world.mouth_pos()
-				var age:=1.0-crumb
-				var col:=Color(DATA.SPECIES[species].light) if world.meal_food in Meal.FOODS else Color("#edb570")
-				col.a=crumb*.92
-				for i in range(5):
-					var p:=mouth+Vector2(sin(i*2.7)*18.0*age,age*22.0)
-					draw_circle(p,1.1+float(i%3)*.55,col)
-		"magic":
-			var top:=foot+Vector2(0,-150.0)
-			for i in range(14):
-				var a:=t*2.2+i*TAU/14.0
-				var p:=top+Vector2(cos(a)*(34.0+16.0*sin(t*3.0+i)),sin(a)*20.0)
-				star(p,4.5,Color(.62,.95,1,.85),4)
+	if world.prop_kind in ["soap","stock_wash"] and world.scrub>0:
+		var rinse:float=world.wash_rinse_progress()
+		for zone in range(4):
+			var density:float=world.wash_zones[zone]
+			if density<.025: continue
+			var center:Vector2=CareMotion.ZONES[zone]
+			for i in range(7):
+				var born:float=smoothstep(float(i)/8.0,minf(1,float(i)/8+.21),density)
+				var alpha:float=born*(1-smoothstep(float(i)*.035,.72+float(i)*.035,rinse))
+				if alpha<.02: continue
+				var angle:=float(i)*2.4+zone*.8
+				var local:=center+Vector2(cos(angle)*.095,sin(angle)*.078)*sqrt(float(i)/7.0)
+				var p:Vector2=world.coat_world(local)+Vector2(sin(t*2+i)*1.3,rinse*rinse*30.0)
+				var rad:float=(3.2+float(i%4)*1.6)*world.visual_scale()*lerpf(.55,1.0,born)
+				draw_circle(p,rad,Color(.84,.95,1,.50*alpha))
+				draw_arc(p,rad,0,TAU,24,Color(.93,1,1,.80*alpha),1.2,true)
+				draw_circle(p+Vector2(-rad*.28,-rad*.33),rad*.25,Color(1,1,1,.92*alpha))
+		if rinse>0 and rinse<.92:
+			for i in range(11):
+				var f:=fposmod(rinse*2.0+i*.13,1.0)
+				var point:Vector2=world.coat_world(Vector2(-.34+i*.067,.50+f*.45))
+				oval(point,Vector2(1.9,3.8),Color(.67,.93,1,sin(PI*f)*(1-rinse)*.8))
+		else:
+			var progress:float=world.scrub/CareMotion.SCRUB_GOAL
+			var p:=Vector2(clampf(foot.x-49,12,328),maxf(13,world.head_pos().y-world.head_radii().y-17))
+			rounded(Rect2(p,Vector2(98,8)),Color("#183c4a"),Color("#e4fcf4"),4,1)
+			rounded(Rect2(p+Vector2.ONE,Vector2(maxf(2,96*progress),6)),Color("#a6f0dc"),Color.TRANSPARENT,3)
+	if world.meal_active() and not world.meal_liquid:
+		var crumb:float=world.meal_pose.get("crumb",0.0)
+		if crumb>0.0:
+			var mouth:Vector2=world.mouth_pos()
+			var age:=1.0-crumb
+			var col:=Color(Supplies.item(world.meal_food).get("color","#edb570"))
+			col.a=crumb*.92
+			for i in range(5):
+				var p:=mouth+Vector2(sin(i*2.7)*18.0*age,age*age*25.0)
+				draw_circle(p,1.1+float(i%3)*.55,col)
+	elif world.care_kind=="magic":
+		# Every elemental creature channels its own visual signature.
+		var power:=sin(PI*u)
+		var crystal:Vector2=world.prop.position
+		var c:=Color(DATA.SPECIES[species].light)
+		c.a=power*.76
+		var toward:Vector2=world.head_pos()-Vector2(0,8)
+		for i in range(4):
+			var f:=fposmod(u*2.0+i*.24,1.0)
+			var p:=crystal.lerp(toward,f)+Vector2(sin(f*PI)*12*(1 if i%2==0 else -1),0)
+			sigil(p,2.3+2.4*power,c)
+		elemental_trace(toward,u,.85)
 	draw_set_transform(Vector2.ZERO,0,sc)
 
 func paint_item(kind: String, side: float, squash := 0.0) -> void:
@@ -1158,17 +1189,20 @@ func draw_prop(sc: Vector2) -> void:
 		# The next playable touch target is visible without covering the pet.
 		var shimmer:=.5+.5*sin(world.motion_clock*4.0)
 		draw_arc(p,25+shimmer*3,0,TAU,36,Color(1,.90,.61,.28+.3*shimmer),1.8,true)
-	if world.prop.freeze and not dragging and not world.meal_active() and world.refusal_left<=0:
+	if world.prop.freeze and not dragging and world.care_kind=="" and world.prop_return_duration<=0 and world.refusal_left<=0:
 		draw_arc(p,24+sin(t*3)*2,0,TAU,32,Color("#ffebbbbd"),2.2,true)
-	var item_scale:=sc
+	var item_scale:=sc*lerpf(.35,1.0,smoothstep(0.0,1.0,world.prop_spawn))
 	if world.meal_active() and not world.meal_liquid and world.meal_side<0: item_scale.x=-item_scale.x
 	draw_set_transform(p*sc,world.prop.rotation,item_scale)
 	match kind:
 		"stock_food","stock_treatment","stock_wash":
-			if kind=="stock_food" and (world.meal_food=="valley_fruit" or world.meal_food in Meal.FOODS) and not world.stock_liquid:
-				paint_fruit(48.0*care_item_scale(),world.meal_food)
-			else:
-				StockIcon.paint(self,Vector2.ZERO,22*care_item_scale(),Supplies.item(stock_key))
+			if kind=="stock_wash": paint_item("soap",48.0)
+			elif world.stock_liquid:
+				var level:int=world.meal_pose.get("liquid_level",0) if world.meal_active() else 0
+				var row:=1 if world.stock_form=="bowl" else 2
+				var tint:=Color.WHITE if row==1 else Color.WHITE.lerp(Color(Supplies.item(stock_key).get("color","#9cd9d7")),.22)
+				paint_serving((58.0 if row==1 else 56.0)*care_item_scale(),row,level,tint)
+			else: paint_fruit(50.0*care_item_scale(),world.meal_food)
 		"ball":
 			paint_item("ball",46.0,world.ball_squash)
 		"fruit":
@@ -1178,22 +1212,12 @@ func draw_prop(sc: Vector2) -> void:
 		"soap":
 			paint_item("soap",48.0)
 		"potion":
-			paint_item("potion",46.0*care_item_scale())
+			paint_serving(56.0*care_item_scale(),2,int(world.meal_pose.get("liquid_level",0)),Color("#d9ffe4"))
 		"feather":
 			paint_item("feather",52.0)
 		"magic":
 			paint_item("magic",52.0)
 	draw_set_transform(Vector2.ZERO,0,sc)
-	if dragging:
-		star(p+Vector2(21,-18),5,GOLD)
-	if kind in ["soap","stock_wash"] and world.scrub>0:
-		var feet:Vector2=world.visual_feet()
-		var progress:float=world.scrub/160.0
-		for i in range(ceili(progress*16)):
-			var q:=feet+Vector2(cos(i*2.45)*54,-37-float((i*17)%96))
-			oval(q,Vector2(6+(i%3)*3,6+(i%3)*3),Color("#c9f7ff8c"),Color("#f4ffff"),1)
-		rounded(Rect2(feet.x-56,feet.y-198,112,9),Color("#183c4a"),Color("#e4fcf4"),5,1)
-		rounded(Rect2(feet.x-55,feet.y-197,maxf(2,110*progress),7),Color("#a6f0dc"),Color.TRANSPARENT,4)
 
 func scene_background() -> void:
 	var wall := Color("#cfae9c")

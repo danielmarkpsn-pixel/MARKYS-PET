@@ -60,7 +60,13 @@ func run()->void:
 		var g=ui.arcade
 		g.set_process(false)
 		var pair:Vector2i=g.state.legal_pair()
-		g.press_at(g.center(pair.x));g.press_at(g.center(pair.y))
+		if species%2==0:
+			g.press_at(g.center(pair.x));g.press_at(g.center(pair.y))
+		else:
+			var a:Vector2=g.center(pair.x)
+			var b:Vector2=g.center(pair.y)
+			g.begin_drag(a);g.move_drag(a+(b-a)*3.8);g.end_drag(a+(b-a)*3.8)
+			check(g.state.phase=="swap" and g.state.first==pair.x and g.state.second==pair.y,"fast long swipe commits one neighboring swap")
 		ui.pause_game()
 		var timer:float=g.state.timer
 		await process_frame

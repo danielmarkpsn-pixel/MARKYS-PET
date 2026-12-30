@@ -1170,6 +1170,7 @@ func draw_house() -> void:
 	art.world.interaction.connect(on_world_interaction)
 	art.world.refused.connect(on_care_refusal)
 	art.world.meal_sound.connect(on_meal_sound)
+	art.world.care_sound.connect(on_meal_sound)
 	art.world.ball_impact.connect(on_ball_impact)
 	art.world.expression_sound.connect(on_expression_sound)
 	art.world.performance_stopped.connect(stop_timed_voice)
@@ -1221,6 +1222,9 @@ func change_room(next_room: int) -> void:
 	if next_room == room or portal_busy:
 		return
 	status = ""
+	if is_instance_valid(art) and is_instance_valid(art.world): art.world.suspend_interaction()
+	if is_instance_valid(meal_player): meal_player.stop()
+	stop_timed_voice()
 	ping()
 	if DisplayServer.get_name() == "headless":
 		room = next_room
@@ -1484,6 +1488,7 @@ func market_use(key:String) -> void:
 	art.stock_key=key
 	art.world.stock_food=key
 	art.world.stock_liquid=d.form in ["bottle","bowl"]
+	art.world.stock_form=d.form
 	art.world.select_prop("stock_food" if d.group=="food" else "stock_wash" if d.form=="soap" else "stock_treatment")
 	feedback("Esfregue o sabonete no Draco." if d.form=="soap" else "Arraste "+str(d.name)+" até a boca.",false)
 
@@ -1584,6 +1589,9 @@ func authorize_care(kind:String)->String:
 	if kind=="banquet" and pet.coins<12: return "coins"
 	if kind=="fruit" and pet.coins<pet.food_cost(): return "coins"
 	if kind=="potion" and pet.coins<pet.potion_cost(): return "coins"
+	if kind in ["soap","stock_wash"] and pet.needs[1]>=99.5: return "clean"
+	if kind=="magic" and pet.needs[5]>=99.5: return "charged"
+	if kind=="potion" and pet.needs[4]>=99.5: return "healthy"
 	if kind in ["stock_food","stock_treatment","stock_wash"] and pet.quantity(stock_selected)<=0: return "stock"
 	return ""
 
@@ -1596,6 +1604,9 @@ func refusal_phrase(reason:String)->String:
 		"sleep": return "Shhh... deixe seu Draco dormir."
 		"coins": return "Moedas insuficientes."
 		"stock": return "Esse item acabou."
+		"clean": return "Estou limpinho! Vamos brincar?"
+		"charged": return "A magia já está cheia!"
+		"healthy": return "Estou bem! Guarde a poção para quando precisar."
 		_: return "Agora não."
 
 func on_care_refusal(reason:String)->void:
@@ -1709,8 +1720,11 @@ func refresh_stats() -> void:
 		if is_instance_valid(bars[i]):
 			var target_w:=124*float(pet.needs[i])/100.0
 			if absf(bars[i].size.x-target_w)>0.5 and DisplayServer.get_name()!="headless":
+				var previous_tween=bars[i].get_meta("meter_tween",null)
+				if previous_tween is Tween and previous_tween.is_valid(): previous_tween.kill()
 				var tw:=create_tween()
-				tw.tween_property(bars[i],"size:x",target_w,0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				bars[i].set_meta("meter_tween",tw)
+				tw.bind_node(bars[i]).tween_property(bars[i],"size:x",target_w,0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			else:
 				bars[i].size.x=target_w
 			values[i].text="%d%%" % roundi(pet.needs[i])
@@ -4059,7 +4073,7 @@ func pause_game()->void:
 	if screen!="game" or game_paused: return
 	game_paused=true
 	if is_instance_valid(arcade):
-		if game_kind in ["dash","match"]: arcade.clear_gesture()
+		if arcade.has_method("clear_gesture"): arcade.clear_gesture()
 		arcade.set_process(false)
 	game_pause_overlay=Control.new()
 	game_pause_overlay.size=Vector2(480,900)
@@ -4088,7 +4102,7 @@ func resume_game()->void:
 		game_pause_overlay.queue_free()
 	game_pause_overlay=null
 	if is_instance_valid(arcade):
-		if game_kind in ["dash","match"]: arcade.clear_gesture()
+		if arcade.has_method("clear_gesture"): arcade.clear_gesture()
 		arcade.set_process(true)
 
 func draw_dash_feature()->void:

@@ -97,6 +97,7 @@ jobs:
           godot --headless --path . --script res://tests/test_coop.gd | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_crystal_match.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_mic_permission.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_tactile_care.gd --fixed-fps 60 | tee -a build/test-results.txt
           node --test online/*.test.mjs | tee -a build/test-results.txt
 
       - name: Capturas para inspeção visual
@@ -107,6 +108,7 @@ jobs:
           if command -v xvfb-run >/dev/null; then
             xvfb-run -a timeout 120 godot --path . --script res://tests/preview.gd
             xvfb-run -a timeout 150 godot --path . --script res://tests/life_preview.gd
+            xvfb-run -a timeout 100 godot --path . --resolution 480x900 --script res://tests/care_quality_preview.gd
           fi
 
       - name: Gravar amostra da movimentação (sem APK)
@@ -194,18 +196,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.39-debug.apk"
-          test -s build/Encantics-v0.39-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.39-debug.apk
-          (cd build && sha256sum Encantics-v0.39-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.40-debug.apk"
+          test -s build/Encantics-v0.40-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.40-debug.apk
+          (cd build && sha256sum Encantics-v0.40-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.39-ANDROID
+          name: ENCANTICS-v0.40-ANDROID
           path: |
-            build/Encantics-v0.39-debug.apk
+            build/Encantics-v0.40-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png

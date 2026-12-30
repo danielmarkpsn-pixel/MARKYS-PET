@@ -8,8 +8,9 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.39)
+## Estado atual (v0.40)
 
+- Cuidados táteis: sabonete segue o pelo e as patas, sujeira diminui visualmente onde há contato; espuma e enxágue precedem a recompensa. A pena responde ao movimento real, itens retornam com trajetória suave, líquidos se esvaziam em dois goles com a borda junto à boca. Biscoito, tigela e frasco têm arte própria, compartilhada com o inventário. Sono e despertar passam por preparação de postura e subida/descida da cama; cuidado interrompido não consome estoque.
 - Cristais do Reino: combinação de três ou mais cristais em tabuleiro 7×7, 18 jogadas válidas, cascatas, runas de linha/coluna/nova e recordes por elemento. Sem relógio ou compras.
 - Nova abertura MARKYS / Encantics; minijogos com cenários ilustrados, interação e feedback refinados. Microfone com retorno da permissão Android e recuperação limitada da captura.
 - Seis Dracos elementais ilustrados, até seis residentes no santuário.
@@ -63,7 +64,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.39-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.40-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

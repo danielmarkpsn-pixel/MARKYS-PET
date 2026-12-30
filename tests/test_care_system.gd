@@ -119,7 +119,7 @@ func run()->void:
 	ui.market_use("forest_fruit")
 	check(ui.screen=="house" and ui.room==1 and ui.art.world.prop_kind=="stock_food" and ui.stock_selected=="forest_fruit","select inventory food for physical feeding")
 	var w=ui.art.world
-	var mouth:Vector2=w.visual_feet()-Vector2(0,110.0*w.age_scale)
+	var mouth:Vector2=w.mouth_pos()
 	w.pointer_down(w.prop.position)
 	w.pointer_move(mouth)
 	w.pointer_up(mouth)
@@ -131,10 +131,11 @@ func run()->void:
 	w=ui.art.world
 	check(ui.room==2 and w.prop_kind=="stock_wash","inventory soap opens bathroom")
 	w.pointer_down(w.prop.position)
-	var center:Vector2=w.visual_feet()-Vector2(0,90.0*w.age_scale)
-	for i in range(8):
+	for i in range(14):
 		if not w.pressed: break
-		w.pointer_move(center+Vector2(-35 if i%2==0 else 35,0))
+		w.pointer_move(w.coat_world(Vector2(-.28 if i%2==0 else .28,.61)))
+	check(w.wash_manual_finish and ui.pet.quantity("flower_soap")==1,"stock soap stays in inventory until rinse finishes")
+	for i in range(65): await physics_frame
 	check(ui.pet.quantity("flower_soap")==0 and ui.pet.needs[1]>65 and w.prop_kind=="soap","scrubbing stock soap consumes exactly one and cleans")
 	ui.pet.needs=[5.0,80.0,80.0,80.0,45.0,30.0]
 	ui.open_clinic()
