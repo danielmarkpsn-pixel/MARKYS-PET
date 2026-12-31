@@ -104,8 +104,8 @@ func run() -> void:
 	await capture("17-despedida")
 	ui.begin_legacy_egg()
 	await capture("18-ovo-legado")
-	ui.advance_incubation(180)
-	ui.advance_birth(3.0)
+	ui.advance_incubation(60)
+	ui.advance_birth(5.0)
 	ui.name_field.text="Estrela"
 	ui.adopt()
 	await capture("19-geracao")

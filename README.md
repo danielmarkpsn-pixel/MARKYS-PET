@@ -8,9 +8,13 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.45)
+## Estado atual (v0.46)
 
-- Trilha musical original para casa, arcade e descanso, loops em Ogg com transição contínua e volume adaptativo. 36 arquivos de efeitos, vozes e cuidados procedurais; 20 novos efeitos (incluindo 18 CC0 Kenney com licença e duas mordidas inéditas). Mudo geral e controle independente de música; silêncio na gravação de voz e em segundo plano.
+- Ovo: 60 s ativos, aquecimento reduz 3 s com intervalo de 5 s; ruptura da parte superior da casca, Draco espiando, salto e pouso no ninho, narração textual e efeitos próprios.
+- Sono no colchão; projeção mágica permite jogar durante o descanso, sem desgaste adicional. 17 tutoriais por toque, três níveis automáticos (durante 10 provas de ação, na próxima partida em desafios de lógica e competição). Corridas com câmera traseira, novas ilustrações e profundidade; inclinação leve mais sensível.
+- Expedição e duelo: integração HTTP com dois clientes reais e servidor local isolado. Teste executável no CI; rede de produção ainda não habilitada para essas funções.
+
+- Trilha musical original para casa, arcade e descanso, loops em Ogg com transição contínua e volume adaptativo. 39 arquivos de efeitos, vozes e cuidados procedurais; 20 novos efeitos (incluindo 18 CC0 Kenney com licença e duas mordidas inéditas). Mudo geral e controle independente de música; silêncio na gravação de voz e em segundo plano.
 - Transições entre locais agora preservam a tela anterior inteira durante dissolução de 340 ms, com caminhada de saída/chegada; atualizações internas não reanimam a tela. [Pesquisa e plano de qualidade](docs/QUALIDADE-ENCANTICS.md).
 
 - Praça dos Dracos: ambiente ilustrado original acessível pelo jardim, até quatro criaturas (residentes disponíveis e visitantes locais), caminhada por toque, relações tranquilas, fonte animada, flores, sinos, banco e troca física de passes. A espécie, idade e energia influenciam a locomoção; amigos indispostos ou dormindo não aparecem. Sem moeda ou XP por interação.
@@ -58,7 +62,7 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 ## Uma única experiência de cuidado
 
 - Todos jogam com as mesmas regras; não há escolha de modo por idade.
-- Ovo em **3 minutos**, com o jogo aberto; fases em **1h30/10h/27h30/60h de convivência ativa**. A idade não avança enquanto fechado nem pelo salvamento periódico. Saves existentes preservam as horas registradas, podendo alcançar a fase seguinte mais cedo pelos novos marcos.
+- Ovo em **1 minuto**, com o jogo aberto; fases em **1h30/10h/27h30/60h de convivência ativa**. A idade não avança enquanto fechado nem pelo salvamento periódico. Saves existentes preservam as horas registradas, podendo alcançar a fase seguinte mais cedo pelos novos marcos.
 - O Draco sente fome, sujeira, cansaço e indisposição e pode recusar comida ou brincadeiras. Nunca morre nem perde vínculo por falta de cuidado. Banho, alimento básico, repouso e tratamento de emergência permitem recuperação mesmo sem moedas.
 - O guardião cuida dos demais residentes e do Draco ativo após uma pausa real de pelo menos cinco minutos; no retorno as necessidades ficam em níveis recuperáveis e a saúde em pelo menos 80%.
 - Às **100 horas** a celebração da jornada fica disponível na tela de crescimento. Somente uma escolha explícita inicia a viagem ao Mundo Encantado e reserva um novo ovo. É possível continuar com o mesmo companheiro indefinidamente.
@@ -83,7 +87,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.45-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.46-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

@@ -1,3 +1,12 @@
+# v0.46 — Nascimento, descanso, níveis e corrida em profundidade
+
+- Incubação de 60 segundos ativos, antecipação de 3 s por aquecimento a cada 5 s; migração proporcional de ovos antigos. Nascimento narrado com ruptura da casca superior, cabeça espiando, salto e pouso sobre o ninho.
+- Sono alinhado ao colchão; minijogos com projeção mágica sem despertar ou esgotar o Draco, mantendo recompensas e recuperação.
+- Tutoriais individuais antes e durante as 17 modalidades, níveis automáticos em 10 provas compatíveis, evolução na próxima partida em desafios de tabuleiro e competição. Corrida e obstáculos em perspectiva com sprites traseiros e adereços próprios.
+- Inclinação moderada com reação de equilíbrio, quedas reservadas a agitação repetida; três efeitos sonoros originais.
+- Teste HTTP local de dupla com dois clientes Godot, cadastro, amizade, convite, expedição e duelo completos, verificação de turnos e ações concorrentes. Serviços públicos continuam protegidos por flags de lançamento.
+- APK manual; ainda é necessário teste físico em Android/iOS.
+
 # v0.45 — Identidade sonora e transições contínuas
 
 - Três trilhas instrumentais originais, loops Ogg com música do lar, arcade e descanso. Crossfade persistente, volume reduzido durante vocalizações e cuidados, silêncio no estúdio de eco e em segundo plano; mudo independente para música e geral para sons.

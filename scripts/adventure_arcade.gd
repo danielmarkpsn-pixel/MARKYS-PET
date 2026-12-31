@@ -1,4 +1,5 @@
 extends Control
+const RearArt=preload("res://scripts/runner_art.gd")
 # Original Encantics action stations. Simulation is frame-rate independent and
 # the player touches the scene, not an overlay of directional buttons.
 signal scored(points:int)
@@ -450,40 +451,59 @@ func draw_gates()->void:
 		A.gem(self,p,7,(species+4)%6,0,.65)
 	hero(actor+Vector2(0,22),54,true)
 
+func hurdle_depth(distance:float)->float:
+	return pow(clampf(1.0-distance/475.0,0.0,1.16),1.7)
+
+func hurdle_project(lane:float,distance:float)->Vector2:
+	var d:=hurdle_depth(distance)
+	return Vector2(W*.5+lane*(14.0+152.0*d),lerpf(83.0,FLOOR,d))
+
 func draw_ground()->void:
-	var palette:=Color("#746d57") if arena_skin in [2,4] else Color("#465970")
-	draw_rect(Rect2(0,FLOOR,W,H-FLOOR),palette.darkened(.27))
-	for i in range(14):
-		var x:=fposmod(i*41-stream_distance,560)-65
-		polygon([Vector2(x,FLOOR),Vector2(x+40,FLOOR),Vector2(x+31,FLOOR+16),Vector2(x-12,FLOOR+16)],palette.lightened(.20))
-		draw_line(Vector2(x,FLOOR+16),Vector2(x+34,FLOOR+16),palette.darkened(.5),2)
-	# Exposed rock ledge below the running surface. Its facets and seams
-	# scroll with the obstacle field, rather than leaving a flat rectangle.
-	for row in range(2):
-		var y:=FLOOR+16.0+row*22
-		for i in range(11):
-			var x:=fposmod(i*54.0+row*27-stream_distance,594)-80
-			var p:=Vector2(x,y)
-			var shade:=palette.darkened(.22+float(posmod(i+row,4))*.09)
-			polygon([p,p+Vector2(49,-2),p+Vector2(56,18),p+Vector2(27,23),p+Vector2(-4,18)],shade)
-			draw_line(p+Vector2(1,2),p+Vector2(48,0),palette.lightened(.12),1.3,true)
-			draw_line(p+Vector2(48,0),p+Vector2(54,18),palette.darkened(.6),1.8,true)
-	draw_line(Vector2(0,FLOOR),Vector2(W,FLOOR),palette.lightened(.5),2,true)
-	for o in objects:
-		var p:=Vector2(o.x,FLOOR);var h:=float(o.h);var w:=float(o.w)*.5
-		if o.kind==0:
-			polygon([p+Vector2(-w,0),p+Vector2(-w*.84,-h*.58),p+Vector2(-w*.13,-h),p+Vector2(w*.73,-h*.74),p+Vector2(w,0)],palette.darkened(.48))
-			polygon([p+Vector2(-w*.84,-h*.58),p+Vector2(-w*.13,-h),p+Vector2(w*.73,-h*.74),p+Vector2(4,-8)],palette.lightened(.30))
-		elif o.kind==1:
-			for i in range(3): A.gem(self,p+Vector2((i-1)*w*.49,-h*.43),h*.50,(species+i+2)%6)
-		else:
-			for i in range(5):
-				var base:=p+Vector2((i-2)*w*.35,0)
-				var tip:=base+Vector2(sin(clock*8+i)*8,-h*(.64+.2*sin(clock*5+i)))
-				polygon([base+Vector2(-10,0),base+Vector2(-8,-h*.36),tip,base+Vector2(10,-h*.34),base+Vector2(12,0)],Color("#e87443"))
-				polygon([base+Vector2(-5,0),tip.lerp(base,.26),base+Vector2(6,0)],Color("#ffd575"))
-	draw_circle(Vector2(actor.x,FLOOR),23*(1.0-clampf((FLOOR-actor.y)/115,0,.65)),Color(.04,.06,.09,.30))
-	hero(actor,65,not grounded,grounded)
+	# Same collision simulation, now presented as a forward-running trail.
+	var palette:=Color("#986052") if arena_skin in [2,4] else Color("#576b85")
+	var far:=475.0
+	polygon([hurdle_project(-1,far),hurdle_project(1,far),hurdle_project(1,-30),hurdle_project(-1,-30)],palette.darkened(.48))
+	var stripe:=30.0
+	var first:=floori((stream_distance-30)/stripe)
+	var last:=ceili((stream_distance+far)/stripe)
+	for n in range(last,first-1,-1):
+		var z0:=clampf(n*stripe-stream_distance,-30,far)
+		var z1:=clampf((n+1)*stripe-stream_distance,-30,far)
+		if z1<=z0: continue
+		var left:=hurdle_project(-.95,z1)
+		var right:=hurdle_project(.95,z1)
+		var lr:=hurdle_project(.95,z0)
+		var ll:=hurdle_project(-.95,z0)
+		var col:=palette.lerp(Color("#2b304a"),(1.0-hurdle_depth(z0))*.45).darkened(.10 if n%2==0 else .18)
+		polygon([left,right,lr,ll],col)
+		draw_line(left,right,col.lightened(.24),maxf(.7,hurdle_depth(z0)*1.8),true)
+		draw_line(ll,lr,col.darkened(.38),maxf(1,hurdle_depth(z0)*2.3),true)
+		draw_line(left.lerp(right,.5),ll.lerp(lr,.5),Color(.15,.10,.20,.28),maxf(.7,hurdle_depth(z0)*1.2),true)
+		if n%3==0:
+			for side in [-1.08,1.08]:
+				var p:=hurdle_project(side,z0);var d:=.12+.88*hurdle_depth(z0)
+				if not RearArt.prop(self,p,5,36*d): A.gem(self,p,7*d,species)
+	for side in [-.98,.98]: draw_line(hurdle_project(side,far),hurdle_project(side,-30),Color("#e9bf79"),2.3,true)
+	# Far objects first. Their sizes, collision plane and shadow all agree.
+	var visible:=objects.duplicate()
+	visible.sort_custom(func(a,b):return float(a.x)>float(b.x))
+	for o in visible:
+		var z:float=float(o.x)-actor.x
+		if z>far or z< -55: continue
+		var d:=.12+hurdle_depth(z)*.88
+		var p:=hurdle_project(0,z)
+		var h:=float(o.h)*d
+		var id:int=[0,2,1][int(o.kind)]
+		if not RearArt.prop(self,p,id,h*1.30):
+			A.gem(self,p-Vector2(0,h*.45),h*.60,(species+id)%6)
+		if int(o.kind)==2: draw_circle(p-Vector2(0,h*.45),h*.51,Color(1,.45,.18,.11))
+	var foot:=Vector2(W*.5,FLOOR)
+	var lift:=FLOOR-actor.y
+	draw_set_transform(foot*size/Vector2(W,H),0,Vector2(1,.23)*size/Vector2(W,H))
+	draw_circle(Vector2.ZERO,32.0*(1-clampf(lift/150,0,.45)),Color(.07,.05,.10,.46))
+	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
+	var height:float=[72.,82.,90.,99.,108.][growth_stage]
+	RearArt.rear(self,foot-Vector2(0,lift),species,height,gait if grounded else 0.0,.48 if invulnerable>0 and fposmod(clock,.12)<.052 else 1.0)
 
 func draw_targets()->void:
 	var p:=actor-Vector2(0,13)
@@ -525,7 +545,7 @@ func draw_festival()->void:
 		var p:Vector2=o.p
 		if o.kind=="lantern":
 			draw_circle(p,19,Color(1,.81,.29,.12))
-			A.gem(self,p+Vector2(0,sin(clock*2+float(o.phase))*3),13,(species+2)%6,1)
+			if not RearArt.prop(self,p+Vector2(0,10+sin(clock*2+float(o.phase))*3),5,32): A.gem(self,p+Vector2(0,sin(clock*2+float(o.phase))*3),13,(species+2)%6,1)
 		else:
 			draw_circle(p,16,Color(.52,.20,.47,.66))
 			draw_arc(p,20,clock*2,clock*2+TAU*.75,28,Color("#f5a5d6"),2.6,true)

@@ -14,17 +14,17 @@ func run()->void:
 	ui.pet.save_path="user://encantics_v41_preview.json"
 	for suffix in ["",".bak",".egg",".tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+suffix))
 	root.add_child(ui);await process_frame
-	ui.selected=1;ui.start_incubation();ui.advance_incubation(83)
+	ui.selected=1;ui.start_incubation();ui.advance_incubation(32)
 	await capture("01-ovo-no-ninho")
-	ui.advance_incubation(180);ui.advance_birth(.46)
+	ui.advance_incubation(60);ui.advance_birth(.46)
 	await capture("02-casca-rachando")
 	ui.advance_birth(.61)
 	await capture("03-casca-aberta")
-	ui.advance_birth(.36)
+	ui.advance_birth(1.93)
 	await capture("04-salto")
-	ui.advance_birth(.92)
+	ui.advance_birth(.95)
 	await capture("05-pouso")
-	ui.advance_birth(3);await capture("06-nome-no-ninho")
+	ui.advance_birth(5);await capture("06-nome-no-ninho")
 	ui.name_field.text="Maré";ui.adopt()
 	ui.pet.needs=[95.,95.,95.,75.,100.,50.]
 	ui.change_room(1);await create_timer(.12).timeout

@@ -135,6 +135,11 @@ var game_reward := 0
 var game_record_before:=0
 var game_record_new:=false
 var game_play_seconds:=0.0
+var game_projection:=false
+var game_initial_difficulty:=1
+var game_duration:=0.0
+var game_level_label:Label
+var arcade_rest_tick:=0.0
 var dash_result:Dictionary={}
 var dash_charged:=Vector3.ZERO
 var dash_sound_at:=-100.0
@@ -285,6 +290,7 @@ var foley_players:Array[AudioStreamPlayer]=[]
 var foley_cursor:=0
 var foley_clock:Dictionary={}
 const GAME_FOLEY={
+	"cap_crack":preload("res://assets/foley/cap_crack.wav"),"nest_land":preload("res://assets/foley/nest_land.wav"),"level_up":preload("res://assets/foley/level_up.wav"),
 	"plaza_greet":preload("res://assets/foley/plaza_greet.wav"),"crystal":preload("res://assets/foley/crystal.wav"),"bump":preload("res://assets/foley/bump.wav"),
 	"crack":preload("res://assets/foley/crack.wav"),"hatch":preload("res://assets/foley/hatch.wav"),
 	"flutter":preload("res://assets/foley/flutter.wav"),"pour":preload("res://assets/foley/pour.wav"),"tile":preload("res://assets/foley/tile.wav"),
@@ -296,7 +302,13 @@ var status := ""
 var cuddle_ready := 0.0
 var active_tick := 0.0
 var sleep_button: Button
-const INCUBATION_SECONDS := 180.0
+const INCUBATION_SECONDS := 60.0
+const WARM_INTERVAL:=5.0
+const WARM_BONUS:=3.0
+var warm_ready_at:=-100.0
+var birth_caption:Label
+var birth_leap_played:=false
+var birth_land_played:=false
 
 func incubation_seconds() -> float:
 	return INCUBATION_SECONDS
@@ -526,6 +538,12 @@ func _process(delta: float) -> void:
 				pet.needs[1]=maxf(0,float(pet.needs[1])-.008)
 				pet.needs[2]=maxf(0,float(pet.needs[2])-.016)
 			refresh_stats()
+	if app_active and pet.born and pet.sleeping and screen in ["arcade_menu","arcade_detail","arcade_tutorial","competition_cup","game","result","medals"]:
+		arcade_rest_tick+=minf(delta,1.0)
+		if arcade_rest_tick>=1.0:
+			arcade_rest_tick-=1.0
+			pet.needs[2]=minf(100.0,float(pet.needs[2])+.75)
+	else: arcade_rest_tick=0.0
 	if app_active and (pet.born or not pet.collection.is_empty()):
 		save_tick += delta
 		if save_tick >= 10.0:
@@ -540,7 +558,7 @@ func _process(delta: float) -> void:
 	if screen == "game" and app_active and not game_paused:
 		if game_kind in Games.ADVENTURES+Games.COMPETITIONS and is_instance_valid(arcade) and not arcade.started: return
 		game_play_seconds+=minf(maxf(delta,0),1.0)
-		var duration:float=Games.duration(game_kind,game_difficulty)
+		var duration:float=game_duration
 		if duration>0:
 			game_left=maxf(0.0,duration-arcade.elapsed) if game_kind in Games.COMPETITIONS and is_instance_valid(arcade) else maxf(0.0,game_left-delta)
 			if game_left<=0.0 and not game_kind in Games.COMPETITIONS:
@@ -629,7 +647,7 @@ func begin_departure() -> void:
 	pet.advance(now())
 	if show_loss(): return
 	var paused:Dictionary={}
-	if incubation_species>=0: paused={"species":incubation_species,"elapsed":incubation_elapsed,"legacy":not pet.pending_legacy.is_empty()}
+	if incubation_species>=0: paused={"species":incubation_species,"elapsed":incubation_elapsed,"legacy":not pet.pending_legacy.is_empty(),"duration":INCUBATION_SECONDS}
 	if not pet.depart_active(paused): return
 	# Reserve the exact inherited element before the user sees the farewell.
 	incubation_species=-1
@@ -923,6 +941,7 @@ func redraw() -> void:
 	trail_status_label=null
 	trail_boost_button=null
 	game_timer_fill=null
+	game_level_label=null
 	game_goal_fill=null
 	game_goal_label=null
 	echo_meter=null
@@ -963,6 +982,7 @@ func redraw() -> void:
 		"game": draw_game()
 		"arcade_menu": draw_arcade_menu()
 		"arcade_detail": draw_arcade_detail()
+		"arcade_tutorial": draw_arcade_tutorial()
 		"competition_cup": draw_competition_cup()
 		"echo": draw_echo()
 		"medals": draw_medals()
@@ -1133,13 +1153,13 @@ func load_incubation() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(incubation_path()))
 		return
 	selected=incubation_species
-	var old_duration:float=float(d.get("duration",60.0 if pet.legacy_fast_growth else INCUBATION_SECONDS))
+	var old_duration:float=float(d.get("duration",60.0 if pet.legacy_fast_growth else 180.0))
 	if old_duration<=0.0 or not is_finite(old_duration): old_duration=INCUBATION_SECONDS
 	incubation_elapsed=clampf(float(d.get("elapsed",0))/old_duration*incubation_seconds(),0,incubation_seconds())
 	save_incubation()
 	cracks=clampi(floori(incubation_elapsed/incubation_seconds()*3),0,3)
 	screen="birth" if incubation_elapsed>=incubation_seconds() else "hatch"
-	birth_elapsed=0.0;birth_crack_played=false;birth_split_played=false
+	birth_elapsed=0.0;birth_crack_played=false;birth_split_played=false;birth_leap_played=false;birth_land_played=false
 
 func start_incubation() -> void:
 	if show_loss(): return
@@ -1152,10 +1172,11 @@ func start_incubation() -> void:
 	if incubation_species!=selected:
 		incubation_species=selected
 		incubation_elapsed=0
-	incubation_save_tick=0
+		incubation_save_tick=0
+		warm_ready_at=-100.0
 	cracks=clampi(floori(incubation_elapsed/incubation_seconds()*3),0,3)
 	screen="birth" if incubation_elapsed>=incubation_seconds() else "hatch"
-	birth_elapsed=0.0;birth_crack_played=false;birth_split_played=false
+	birth_elapsed=0.0;birth_crack_played=false;birth_split_played=false;birth_leap_played=false;birth_land_played=false
 	save_incubation()
 	ping()
 	redraw()
@@ -1176,22 +1197,24 @@ func advance_incubation(seconds: float) -> void:
 	if incubation_elapsed>=incubation_seconds():
 		save_incubation()
 		screen="birth"
-		birth_elapsed=0.0;birth_crack_played=false;birth_split_played=false
+		birth_elapsed=0.0;birth_crack_played=false;birth_split_played=false;birth_leap_played=false;birth_land_played=false
 		redraw()
 
 func draw_hatch() -> void:
 	brand("O OVO DE LEGADO" if not pet.pending_legacy.is_empty() else "O DESPERTAR DOS DRACOS")
-	label(Rect2(20,151,440,41),"Ovo de "+Pet.SPECIES[selected].element,28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	panel(Rect2(20,214,440,400),PANEL,14,Color("#597476"))
-	art=make_art(Rect2(20,214,440,400),selected,"egg")
+	label(Rect2(20,146,440,32),"Ovo de "+Pet.SPECIES[selected].element,25,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	var story:=world_wrap(Rect2(30,181,420,45),"Você está prestes a conhecer seu melhor amigo Draco.",15,TEAL,BOLD)
+	story.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	panel(Rect2(20,228,440,388),PANEL,14,Color("#597476"))
+	art=make_art(Rect2(20,228,440,388),selected,"egg")
 	art.cracks=cracks
 	incubation_hint=label(Rect2(30,623,420,31),"Mantenha Encantics aberto para incubar",16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var remaining:=maxi(0,ceili(incubation_seconds()-incubation_elapsed))
 	incubation_label=label(Rect2(30,661,420,49),"%02d:%02d" % [remaining/60,remaining%60],34,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(40,719,400,12),Color("#38545c"),6)
 	incubation_fill=panel(Rect2(40,719,maxf(1,400*incubation_elapsed/incubation_seconds()),12),palette(),6)
-	button(Rect2(32,759,416,64),"Aquecer o ovo",hatch,palette(),BG,21)
-	footer("O tempo pausa fora do aplicativo.")
+	button(Rect2(32,759,416,64),"Aquecer o ovo · -3 s",hatch,palette(),BG,20)
+	footer("Carinho acelera a cada 5 s · só com o jogo aberto.")
 	button(Rect2(24,31,77,32),"Voltar",func(): save_incubation(); screen="farewell" if not pet.pending_legacy.is_empty() else "collection" if pet.born else "select"; redraw(),PANEL,CREAM,13,10)
 	var tap:=Button.new()
 	tap.position=Vector2(145,264)
@@ -1203,10 +1226,16 @@ func draw_hatch() -> void:
 	content.add_child(tap)
 
 func hatch() -> void:
-	if screen!="hatch": return
-	play_game_foley("flutter",-17)
+	if screen!="hatch" or not app_active: return
+	if elapsed<warm_ready_at:
+		if is_instance_valid(incubation_hint): incubation_hint.text="Espere %d s para aquecer de novo."%ceili(warm_ready_at-elapsed)
+		return
+	warm_ready_at=elapsed+WARM_INTERVAL
+	play_game_foley("flutter",-15)
 	if is_instance_valid(art): art.warm_until=art.t+1.2
-	if is_instance_valid(incubation_hint): incubation_hint.text="O ovo sentiu o calor do seu carinho!"
+	if is_instance_valid(incubation_hint): incubation_hint.text="Seu carinho adiantou 3 segundos!"
+	advance_incubation(WARM_BONUS)
+	save_incubation()
 
 func advance_birth(delta:float)->void:
 	if not app_active or screen!="birth" or delta<=0: return
@@ -1219,7 +1248,15 @@ func advance_birth(delta:float)->void:
 		play_game_foley("crack")
 	if not birth_split_played and birth_elapsed>=Birth.SPLIT_AT:
 		birth_split_played=true
-		play_game_foley("hatch")
+		play_game_foley("cap_crack",-6)
+		play_game_foley("hatch",-13)
+	if is_instance_valid(birth_caption): birth_caption.text=Birth.caption(birth_elapsed)
+	if not birth_leap_played and birth_elapsed>=Birth.JUMP_AT:
+		birth_leap_played=true
+		play_game_foley("flutter",-8)
+	if not birth_land_played and birth_elapsed>=Birth.LAND_AT:
+		birth_land_played=true
+		play_game_foley("nest_land",-5)
 	if birth_elapsed>=Birth.DURATION:
 		screen="name"
 		redraw()
@@ -1230,8 +1267,10 @@ func draw_birth()->void:
 	label(Rect2(20,151,440,41),"O ovo está se abrindo!",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(20,214,440,400),selected,"birth")
 	art.birth_elapsed=birth_elapsed
-	label(Rect2(30,648,420,48),"Está chegando...",29,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	footer("Dê um instante para o pequeno Draco.")
+	birth_caption=world_wrap(Rect2(30,635,420,95),Birth.caption(birth_elapsed),24,GOLD,DISPLAY_FONT)
+	birth_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	birth_caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	footer("É o começo de uma amizade encantada.")
 
 func draw_name() -> void:
 	brand("UMA NOVA GERAÇÃO" if not pet.pending_legacy.is_empty() else "UMA NOVA AMIZADE")
@@ -1281,7 +1320,7 @@ func adopt() -> void:
 		incubation_elapsed=0
 		if not paused.is_empty() and pet.free_slot()>=0 and not pet.owns(int(paused.get("species",-1))):
 			incubation_species=clampi(int(paused.species),0,5)
-			incubation_elapsed=clampf(float(paused.get("elapsed",0)),0,incubation_seconds())
+			incubation_elapsed=clampf(float(paused.get("elapsed",0))/maxf(1.0,float(paused.get("duration",180)))*incubation_seconds(),0,incubation_seconds())
 			save_incubation()
 	attention_elapsed=0
 	emotion_until=0
@@ -1379,6 +1418,7 @@ func draw_house() -> void:
 		feedback(message,false))
 	art.world.exertion.connect(on_exertion)
 	art.world.set_sleeping(pet.sleeping)
+	if pet.sleeping and rendered_screen!="house": art.world.restore_sleeping()
 	if mobile_motion():
 		motion_house_label=label(Rect2(291,279,165,22),"Sensor desligado" if not motion_enabled else "Aguardando sensor",11,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	var hints:=["Toque na cama ou luminária. Deslize ↑ para pular.","Toque na cesta ou arraste a fruta até a boca.","Toque na banheira, torneira ou espelho.","Toque na fonte, flores ou brinque com a bola.","Toque no fliperama ou nos brinquedos."]
@@ -1389,7 +1429,7 @@ func draw_house() -> void:
 	match room:
 		0:
 			sleep_button=icon_button(Rect2(26,720,211,66),"Acordar" if pet.sleeping else "Dormir","bed",toggle_sleep,STAT_COLORS[2],BG,19)
-			icon_button(Rect2(244,720,210,66),"Deslize ↑","game",func(): feedback("Deslize um dedo para cima no cenário e solte.",false),PANEL,CREAM,17)
+			icon_button(Rect2(244,720,210,66),"Minijogos","game",open_arcade,GOLD if pet.sleeping else PANEL,BG if pet.sleeping else CREAM,17)
 		1:
 			fruit_button=icon_button(Rect2(26,720,139,66),"Fruta • 5 M","food",func(): choose_object("fruit"),STAT_COLORS[0],BG,15)
 			button(Rect2(171,720,139,66),str(pet.profile().food)+"\n12 M",func(): choose_object("banquet"),Color(Pet.SPECIES[pet.species].color).darkened(.50),CREAM,13)
@@ -2117,6 +2157,7 @@ func care(stat: int, amount: float, cost: int, message: String,food_key:String="
 	else: feedback("Essa necessidade está completa.",false)
 
 func vocalize(kind: String) -> void:
+	if screen=="game" and game_projection and not kind.begins_with("note_"): return
 	timed_voice=false
 	if screen=="echo" and is_instance_valid(echo_session) and echo_session.state in ["opening","recording","playing"]: return
 	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(voice_player): return
@@ -2562,7 +2603,7 @@ func scene_thumbnail(rect:Rect2,skin:int,competition:=false)->TextureRect:
 func open_station(key:String)->void:
 	if not key in GAME_ORDER: return
 	arcade_selected=key
-	arcade_level=1
+	arcade_level=Games.max_level(pet.element_record(pet.species,key))
 	screen="arcade_detail"
 	redraw()
 
@@ -2579,7 +2620,7 @@ func draw_arcade_menu()->void:
 	var mini=make_art(Rect2(28,147,76,75),pet.species,"pet_icon")
 	mini.stage=pet.growth_stage()
 	label(Rect2(112,145,338,40),"Aventuras de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
-	label(Rect2(112,187,338,27),"%d jogos  •  Energia %d%%"%[GAME_ORDER.size(),roundi(pet.needs[2])],15,TEAL,BOLD)
+	label(Rect2(112,187,338,27),"%d jogos  •  Draco dormindo"%GAME_ORDER.size() if pet.sleeping else "%d jogos  •  Energia %d%%"%[GAME_ORDER.size(),roundi(pet.needs[2])],15,TEAL,BOLD)
 	for page in range(Games.PAGES.size()):
 		button(Rect2(28+page*86,229,81,44),["Arcade","Desafios","Aventura","Magia","Arena"][page],func():choose_arcade_page(page),TEAL if arcade_page==page else PANEL,BG if arcade_page==page else CREAM,12,10)
 	var keys:Array=Games.PAGES[arcade_page]
@@ -2744,7 +2785,8 @@ A copa é salva entre as provas.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,747,424,66),"Começar competição",begin_cup,TEAL,BG,22)
 
 func draw_competition_game()->void:
-	label(Rect2(23,18,335,39),GAME_INFO[game_kind][0],26,GOLD,DISPLAY_FONT)
+	label(Rect2(23,18,294,39),GAME_INFO[game_kind][0],24,GOLD,DISPLAY_FONT)
+	button(Rect2(320,20,40,39),"?",func():pause_game(true),GOLD,BG,19,10)
 	button(Rect2(366,20,91,39),"Pausa",pause_game,PANEL,CREAM,14,11)
 	var detail:=world_wrap(Rect2(25,65,430,49),GAME_INFO[game_kind][2],14,CREAM,BOLD)
 	detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -2783,7 +2825,7 @@ func draw_competition_result()->void:
 		button(Rect2(28,713,424,65),"Ver classificação final" if cup.done() else "Ver classificação da copa",open_competition_cup,TEAL,BG,20)
 		button(Rect2(28,794,424,53),"Voltar aos jogos",return_from_cup,PANEL,CREAM,16)
 	else:
-		button(Rect2(28,713,424,65),"Jogar novamente",func():start_game(game_kind,game_difficulty),TEAL,BG,20)
+		button(Rect2(28,713,424,65),next_level_button(),func():start_game(game_kind,next_game_level()),TEAL,BG,20)
 		button(Rect2(28,794,424,53),"Voltar à arena",return_from_cup,PANEL,CREAM,16)
 
 func draw_arcade_detail()->void:
@@ -2802,8 +2844,8 @@ func draw_arcade_detail()->void:
 	panel(Rect2(28,405,424,69),PANEL_DARK,13,TEAL.darkened(.4))
 	label(Rect2(42,411,396,31),Games.level_name(arcade_level),23,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(42,441,396,25),"Recorde %d/20  •  %s"%[best,Games.medal_name(best)],14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	var instruction:=world_wrap(Rect2(35,491,410,60),info[2],17,CREAM,BOLD)
-	instruction.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	button(Rect2(35,489,410,56),"Como jogar  ›",open_arcade_tutorial,PANEL,TEAL,18,12)
+	label(Rect2(35,547,410,20),"Tutorial com comandos de toque",12,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(3):
 		var level:=i+1
 		var x:=28+i*143
@@ -2814,8 +2856,35 @@ func draw_arcade_detail()->void:
 		label(Rect2(x+7,630,123,22),"Disponível" if level<=max_level else "Bronze" if level==2 else "Prata",12,BG if arcade_level==level else GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var subtitle:="Meta: %d cristais · %d jogadas"%[60+(arcade_level-1)*12,18-(arcade_level-1)] if key=="match" else "Velocidade inicial +%d%% · deslize para desviar"%roundi((arcade_level-1)*3.0/19.0*100) if key=="dash" else "%d segundos · ritmo mais rápido"%ceili(Games.duration(key,arcade_level)) if Games.duration(key,arcade_level)>0 else "Sem relógio · desafios de lógica mais complexos"
 	label(Rect2(28,689,424,26),subtitle,14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(28,734,424,75),"Jogar com "+pet.pet_name,func():start_game(key,arcade_level),TEAL,BG,22)
-	footer("Comandos pelo toque na tela.")
+	button(Rect2(28,734,424,75),"Jogar com a projeção" if pet.sleeping else "Jogar com "+pet.pet_name,func():start_game(key,arcade_level),TEAL,BG,22)
+	footer("Seu Draco descansa enquanto você joga." if pet.sleeping else "Níveis avançam conforme a pontuação.")
+
+func open_arcade_tutorial()->void:
+	if arcade_selected not in GAME_ORDER: return
+	screen="arcade_tutorial"
+	redraw()
+
+func draw_tutorial_steps(key:String,top:float)->void:
+	var gi=GameIcon.new()
+	gi.station=key;gi.species=pet.species;gi.position=Vector2(185,top);gi.size=Vector2(110,110)
+	content.add_child(gi)
+	var title:=world_wrap(Rect2(38,top+112,404,59),GAME_INFO[key][0],25,GOLD,DISPLAY_FONT)
+	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var instructions:Array=Games.TUTORIALS[key]
+	for i in range(3):
+		var y:=top+182+i*100
+		panel(Rect2(28,y,424,90),PANEL_DARK,13,TEAL.darkened(.55))
+		panel(Rect2(40,y+13,39,39),TEAL.darkened(.4),18)
+		label(Rect2(40,y+13,39,39),str(i+1),20,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var copy:=world_wrap(Rect2(90,y+9,350,74),instructions[i],16,CREAM,BOLD)
+		copy.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+
+func draw_arcade_tutorial()->void:
+	brand("COMO JOGAR")
+	draw_tutorial_steps(arcade_selected,168)
+	button(Rect2(28,680,424,65),"Começar nível %d"%arcade_level,func():start_game(arcade_selected,arcade_level),TEAL,BG,20)
+	button(Rect2(28,760,424,53),"Voltar",func():screen="arcade_detail";redraw(),PANEL,CREAM,17)
+	footer("Toque, pratique e divirta-se.")
 
 func open_medals()->void:
 	medal_species=pet.species
@@ -2888,7 +2957,9 @@ func start_game(kind:String="stars",requested_level:int=1,cup_round:=false)->voi
 	pet.advance(now())
 	if show_loss(): return
 	var refusal:String=pet.play_refusal()
-	if kind=="dash" and refusal.is_empty():
+	game_projection=refusal=="sleep"
+	if game_projection: refusal=""
+	if kind=="dash" and refusal.is_empty() and not game_projection:
 		if pet.needs[2]<40: refusal="tired"
 		elif pet.needs[0]<25: refusal="hungry"
 	if not refusal.is_empty():
@@ -2905,7 +2976,9 @@ func start_game(kind:String="stars",requested_level:int=1,cup_round:=false)->voi
 	game_paused=false
 	game_kind=kind if kind in GAME_ORDER else "stars"
 	game_difficulty=clampi(requested_level,1,Games.max_level(pet.element_record(pet.species,game_kind)))
-	game_left=Games.duration(game_kind,game_difficulty)
+	game_initial_difficulty=game_difficulty
+	game_duration=Games.duration(game_kind,game_difficulty)
+	game_left=game_duration
 	game_record_before=pet.element_record(pet.species,game_kind)
 	game_record_new=false
 	game_play_seconds=0
@@ -2931,15 +3004,16 @@ func draw_game() -> void:
 		return
 	# Dedicated game screen: no huge generic brand masthead over the playfield.
 	var accent:=Color(Pet.SPECIES[pet.species].color)
-	label(Rect2(22,19,335,45),GAME_INFO[game_kind][0],26,CREAM,DISPLAY_FONT)
+	label(Rect2(22,19,295,45),GAME_INFO[game_kind][0],24,CREAM,DISPLAY_FONT)
+	button(Rect2(320,21,40,42),"?",func():pause_game(true),GOLD,BG,19,10)
 	button(Rect2(366,21,91,42),"Pausa",pause_game,PANEL,CREAM,14,11)
 	var detail:=world_wrap(Rect2(25,68,430,45),GAME_INFO[game_kind][2],15,MUTED,BOLD)
 	detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	panel(Rect2(22,119,436,78),PANEL,17,accent.darkened(.42))
 	var avatar=make_art(Rect2(28,126,66,62),pet.species,"pet_icon")
 	avatar.stage=pet.growth_stage()
-	label(Rect2(100,126,160,29),pet.pet_name,17,CREAM,BOLD)
-	label(Rect2(100,157,160,25),"Nível %d · %s"%[game_difficulty,Games.level_name(game_difficulty)],12,accent,BOLD)
+	label(Rect2(100,126,160,29),"Projeção mágica" if game_projection else pet.pet_name,15 if game_projection else 17,CREAM,BOLD)
+	game_level_label=label(Rect2(100,157,160,25),"Nível %d · %s"%[game_difficulty,Games.level_name(game_difficulty)],12,accent,BOLD)
 	game_timer_label=label(Rect2(258,126,85,52),"%02d s" % ceili(game_left) if game_left>0 else "Livre",21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	game_score_label=label(Rect2(345,126,106,52),"%d pts" % game_hits,21,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	if game_left>0:
@@ -2973,7 +3047,7 @@ func draw_game() -> void:
 	game_goal_fill=panel(Rect2(203,728,1,9),GOLD,5)
 	for mark in [5,12]: panel(Rect2(203+245*float(mark)/20-1,726,2,13),CREAM,1)
 	update_game_goal()
-	label(Rect2(25,756,430,28),"2 moedas por ponto · Energia %d%%"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,756,430,28),"2 moedas/ponto · Draco descansando" if game_projection else "2 moedas por ponto · Energia %d%%"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(25,800,430,55),"Encerrar e receber recompensa",finish_game,PANEL,CREAM,17,14)
 
 func update_game_goal()->void:
@@ -3001,6 +3075,7 @@ func hit_target(i: int) -> void:
 		return
 	if is_instance_valid(star_board): star_board.hit(i,true)
 	game_hits+=1
+	update_live_level(game_hits)
 	play_game_foley("crystal")
 	game_score_label.text="%d pts" % game_hits
 	update_game_goal()
@@ -3011,10 +3086,31 @@ func on_arcade_score(points:int) -> void:
 	if screen!="game" or game_paused: return
 	if game_kind=="dash":
 		game_hits=maxi(0,points)
+		update_live_level(Games.dash_points(game_hits))
 		return
 	game_hits=clampi(points,0,20)
+	update_live_level(game_hits)
 	if is_instance_valid(game_score_label): game_score_label.text="%d pts" % game_hits
 	update_game_goal()
+
+func update_live_level(points:int)->void:
+	if game_kind not in Games.LIVE_LEVELS or competition_in_cup: return
+	var unlocked:=Games.max_level(points)
+	if unlocked<=game_difficulty: return
+	game_difficulty=unlocked
+	if is_instance_valid(arcade):
+		arcade.difficulty=unlocked
+		if game_kind=="dash": arcade.run.difficulty=unlocked
+	if is_instance_valid(game_level_label):
+		game_level_label.text="Nível %d · %s"%[unlocked,Games.level_name(unlocked)]
+		game_level_label.add_theme_color_override("font_color",GOLD)
+	play_game_foley("level_up",-6)
+
+func next_game_level()->int:
+	return maxi(game_difficulty,Games.max_level(pet.element_record(pet.species,game_kind)))
+
+func next_level_button()->String:
+	return "Próximo nível · %d"%next_game_level() if next_game_level()>game_initial_difficulty else "Jogar novamente"
 
 func finish_session(session:int) -> void:
 	if session==game_session: finish_game()
@@ -3030,7 +3126,7 @@ func finish_game() -> void:
 		var finished:bool=competition_result.complete
 		game_hits=int(competition_result.medals) if finished else 0
 		game_record_new=game_hits>game_record_before
-		if competition_result.started: pet.reward_game(game_hits,game_kind,arcade.elapsed)
+		if competition_result.started: pet.reward_game(game_hits,game_kind,arcade.elapsed,not game_projection)
 		game_reward=game_hits*2
 		if competition_in_cup:
 			cup_round_recorded=cup.record_round(game_kind,competition_result)
@@ -3040,7 +3136,7 @@ func finish_game() -> void:
 	elif game_kind=="dash" and is_instance_valid(arcade):
 		dash_result=arcade.run.snapshot()
 		game_hits=int(dash_result.crystals)
-		var paid:Dictionary=pet.reward_dash(game_hits,int(dash_result.meters))
+		var paid:Dictionary=pet.reward_dash(game_hits,int(dash_result.meters),not game_projection)
 		dash_result.merge(paid,true)
 		game_reward=int(paid.get("coins",0))
 		game_record_new=bool(paid.get("record",false))
@@ -3049,9 +3145,10 @@ func finish_game() -> void:
 	else:
 		if is_instance_valid(arcade): arcade.active=false
 		game_record_new=game_hits>game_record_before
-		pet.reward_game(game_hits,game_kind,game_play_seconds)
+		pet.reward_game(game_hits,game_kind,game_play_seconds,not game_projection)
 		game_reward=game_hits*2
-	vocalize("win" if game_hits>0 else "happy")
+	if game_projection: play_game_foley("confirm",-11)
+	else: vocalize("win" if game_hits>0 else "happy")
 	pet.save()
 	game_left=0
 	screen="result"
@@ -3083,8 +3180,8 @@ func draw_result() -> void:
 		label(Rect2(138+i*96,599,45,36),["5","12","20"][i],16,c,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(30,655,420,93),PANEL,17,color.darkened(.42))
 	label(Rect2(35,663,410,34),"%d/20 pontos · +%d moedas" % [game_hits,game_reward],22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(35,702,410,29),"+%d XP  ·  Energia %d%%  ·  Recorde %d" % [game_hits*3,roundi(pet.needs[2]),pet.element_record(pet.species,game_kind)],15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(28,763,205,49),"Jogar de novo",func(): start_game(game_kind,game_difficulty),GOLD,BG,17)
+	label(Rect2(35,702,410,29),"+%d XP · Draco descansando · Recorde %d"%[game_hits*3,pet.element_record(pet.species,game_kind)] if game_projection else "+%d XP  ·  Energia %d%%  ·  Recorde %d" % [game_hits*3,roundi(pet.needs[2]),pet.element_record(pet.species,game_kind)],15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,763,205,49),next_level_button(),func(): start_game(game_kind,next_game_level()),GOLD,BG,17)
 	button(Rect2(246,763,206,49),"Mais jogos",open_arcade,TEAL,BG,17)
 	score_copy_button=button(Rect2(28,823,205,43),"Copiar placar",copy_score,PANEL,CREAM,15)
 	button(Rect2(246,823,206,43),"Voltar para casa",func(): screen="house"; room=4; status=growth_announcement if not growth_announcement.is_empty() else "Que aventura!"; growth_announcement=""; redraw(),PANEL,CREAM,15)
@@ -3126,7 +3223,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.45")
+	footer("Encantics • Versão 0.46")
 
 func load_music_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -3245,7 +3342,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.44")
+	footer("Encantics • Versão 0.46")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -3292,7 +3389,7 @@ func feed_motion(accel:Vector3,gyro:Vector3,gravity:Vector3,delta:float)->Dictio
 		motion_house_label.text="Movimento ativo" if motion_available else "Aguardando sensor"
 	if screen=="settings" and is_instance_valid(motion_status_label):
 		motion_status_label.text="Acelerômetro: %s · Giro: %s"%["ATIVO" if motion_seen_accel else "aguardando","ATIVO" if motion_seen_gyro else "aguardando"]
-		if is_instance_valid(motion_meter_label): motion_meter_label.text="Sinal: %.2f · incline o aparelho"%motion_sample_peak
+		if is_instance_valid(motion_meter_label): motion_meter_label.text="Inclinação: %.0f%% · Giro: %.2f"%[float(sample.lean)*100,motion_sample_peak]
 	if screen=="house" and is_instance_valid(art) and is_instance_valid(art.world):
 		art.world.motion_sample(sample)
 	return sample
@@ -4737,7 +4834,7 @@ func draw_trail_result()->void:
 
 # A true pause freezes the arena, its timer and touch input without creating
 # a new round. App background automatically pauses instead of burning time.
-func pause_game()->void:
+func pause_game(show_help:=false)->void:
 	if screen!="game" or game_paused: return
 	game_paused=true
 	if is_instance_valid(star_board): star_board.clear_gesture()
@@ -4748,19 +4845,32 @@ func pause_game()->void:
 	game_pause_overlay.size=Vector2(480,900)
 	game_pause_overlay.mouse_filter=Control.MOUSE_FILTER_STOP
 	content.add_child(game_pause_overlay)
+	render_game_pause(show_help)
+
+func render_game_pause(show_help:bool)->void:
+	if not game_paused or not is_instance_valid(game_pause_overlay): return
+	for child in game_pause_overlay.get_children():
+		game_pause_overlay.remove_child(child);child.queue_free()
 	var previous:=content
 	content=game_pause_overlay
 	var dim:=ColorRect.new()
-	dim.color=Color("#160f28e8")
+	dim.color=Color("#160f28f3")
 	dim.size=Vector2(480,900)
 	dim.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	content.add_child(dim)
-	panel(Rect2(40,270,400,350),PANEL,22,GOLD,true)
-	label(Rect2(52,292,376,52),"Pausa",34,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(52,351,376,30),"%s · %d %s"%[GAME_INFO[game_kind][0],game_hits,"cristais" if game_kind=="dash" else "pontos"],17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(52,391,376,30),"Tempo e tabuleiro pausados.",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(62,445,356,65),"Continuar partida",resume_game,GOLD,BG,20,15)
-	button(Rect2(62,528,356,62),"Abandonar prova" if game_kind in Games.COMPETITIONS else "Encerrar e receber pontos",finish_game,PANEL_DARK,CREAM,17,13)
+	if show_help:
+		label(Rect2(28,70,424,44),"Como jogar",30,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		draw_tutorial_steps(game_kind,128)
+		button(Rect2(28,650,424,57),"Continuar partida",resume_game,TEAL,BG,20)
+		button(Rect2(28,721,424,51),"Voltar à pausa",func():render_game_pause(false),PANEL,CREAM,17)
+	else:
+		panel(Rect2(40,239,400,423),PANEL,22,GOLD,true)
+		label(Rect2(52,258,376,52),"Pausa",34,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(52,319,376,30),"%s · %d %s"%[GAME_INFO[game_kind][0],game_hits,"cristais" if game_kind=="dash" else "pontos"],16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(52,354,376,28),"Tempo e tabuleiro pausados.",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		button(Rect2(62,397,356,61),"Continuar partida",resume_game,GOLD,BG,20,15)
+		button(Rect2(62,473,356,58),"Como jogar",func():render_game_pause(true),TEAL,BG,18,13)
+		button(Rect2(62,546,356,60),"Abandonar prova" if game_kind in Games.COMPETITIONS else "Encerrar e receber pontos",finish_game,PANEL_DARK,CREAM,16,13)
 	content=previous
 
 func resume_game()->void:
@@ -4776,17 +4886,18 @@ func resume_game()->void:
 
 func draw_dash_game()->void:
 	# The whole race surface responds to native touch; keyboard is optional.
-	label(Rect2(24,16,337,39),"Disparada dos Cristais",25,GOLD,DISPLAY_FONT)
+	label(Rect2(24,16,292,39),"Disparada dos Cristais",23,GOLD,DISPLAY_FONT)
+	button(Rect2(320,19,38,37),"?",func():pause_game(true),GOLD,BG,19,10)
 	button(Rect2(364,19,92,37),"Pausa",pause_game,PANEL,CREAM,14,10)
-	label(Rect2(24,56,432,25),pet.pet_name+"  ·  Nível %d · "%game_difficulty+Games.level_name(game_difficulty),13,TEAL,BOLD)
+	game_level_label=label(Rect2(24,56,432,25),("Projeção mágica" if game_projection else pet.pet_name)+"  ·  Nível %d · "%game_difficulty+Games.level_name(game_difficulty),13,TEAL,BOLD)
 	arcade=CrystalDash.new()
 	arcade.mode="dash"
 	arcade.position=Vector2(22,91)
 	arcade.size=Vector2(436,725)
 	arcade.species=pet.species
 	arcade.growth_stage=pet.growth_stage()
-	arcade.energy_start=float(pet.needs[2])
-	arcade.food_start=float(pet.needs[0])
+	arcade.energy_start=100.0 if game_projection else float(pet.needs[2])
+	arcade.food_start=100.0 if game_projection else float(pet.needs[0])
 	arcade.difficulty=game_difficulty
 	arcade.scored.connect(on_arcade_score)
 	arcade.cue.connect(on_dash_cue)
@@ -4809,7 +4920,7 @@ func on_dash_cue(kind:String)->void:
 		_: vocalize(kind)
 
 func settle_dash_exertion()->void:
-	if screen!="game" or game_kind!="dash" or not pet.born or not is_instance_valid(arcade): return
+	if screen!="game" or game_kind!="dash" or not pet.born or not is_instance_valid(arcade) or game_projection: return
 	var state=arcade.run
 	var total:=Vector3(state.energy_used,state.food_used,state.dirt_used)
 	var spent:Vector3=(total-dash_charged).max(Vector3.ZERO)
@@ -4844,6 +4955,6 @@ func draw_dash_result()->void:
 	var msg:String="O Draco precisa descansar." if why=="tired" else "Hora de comer antes de correr." if why=="hungry" else "O Draco se recuperou dos obstáculos." if why=="collision" else "Uma aventura favorita!" if crystals>0 and pet.learned_preference("game")=="dash" else "Até a próxima corrida!"
 	label(Rect2(40,641,400,29),msg,14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(28,690,424,28),"Energia %d%%  ·  Ouro: 60 cristais"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(28,733,424,57),"Correr novamente",func(): start_game("dash"),GOLD,BG,20,13)
+	button(Rect2(28,733,424,57),"Próximo nível · %d"%next_game_level() if next_game_level()>game_initial_difficulty else "Correr novamente",func(): start_game("dash",next_game_level()),GOLD,BG,20,13)
 	button(Rect2(28,804,206,56),"Mais jogos",open_arcade,TEAL,BG,17,12)
 	button(Rect2(246,804,206,56),"Voltar para cuidar",home,PANEL,CREAM,15,12)

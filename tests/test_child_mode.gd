@@ -135,13 +135,13 @@ func run()->void:
 	check(ui.screen=="house" and not ui.parent_unlocked,"background revokes sensitive access")
 	ui.open_echo()
 	check(ui.screen=="parent_gate","no stale authorization after resume")
-	check(ui.incubation_seconds()==180.0,"single three-minute egg incubation")
+	check(ui.incubation_seconds()==60.0,"single one-minute egg incubation")
 	ui.pet.legacy_fast_growth=true
 	write(ui.incubation_path(),{"species":2,"elapsed":30,"legacy":false})
 	ui.load_incubation()
-	check(ui.screen=="hatch" and ui.incubation_elapsed==90,"old partially incubated egg keeps progress fraction")
+	check(ui.screen=="hatch" and ui.incubation_elapsed==30,"old partially incubated egg keeps progress fraction")
 	ui.load_incubation()
-	check(ui.incubation_elapsed==90,"egg migration only happens once")
+	check(ui.incubation_elapsed==30,"egg migration only happens once")
 	ui.queue_free()
 	await process_frame
 	clean(p.save_path); clean(copy_path); clean(ui.pet.save_path if is_instance_valid(ui) else "user://encantics_unified_ui_test.json")

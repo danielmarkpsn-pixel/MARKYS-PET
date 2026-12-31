@@ -5,6 +5,7 @@ var state:="idle"
 var elapsed:=0.0
 var cooldown:=0.0
 var lean:=0.0
+var pitch:=0.0
 var wobble:=0.0
 var direction:=1.0
 var demo:=false
@@ -16,7 +17,7 @@ func transition(next:String)->void:
 	changed.emit(state)
 
 func cancel()->void:
-	demo=false; lean=0; wobble=0
+	demo=false; lean=0; pitch=0; wobble=0
 	transition("idle")
 
 func blocked()->bool:
@@ -28,11 +29,12 @@ func holds_body()->bool:
 func feed(sample:Dictionary)->void:
 	if blocked() or state=="angry" or demo or cooldown>0: return
 	lean=clampf(float(sample.get("lean",0)),-1,1)
+	pitch=clampf(float(sample.get("pitch",0)),-1,1)
 	wobble=clampf(float(sample.get("wobble",0)),0,1)
 	if bool(sample.get("fall",false)):
 		direction=signf(lean) if absf(lean)>.15 else direction
 		transition("fall"); return
-	if state=="idle" and (absf(lean)>.28 or wobble>.25):
+	if state=="idle" and (absf(lean)>.14 or absf(pitch)>.17 or wobble>.18):
 		direction=signf(lean) if absf(lean)>.15 else 1.0
 		transition("sway")
 
@@ -51,7 +53,7 @@ func step(delta:float)->void:
 			demo=false
 			transition("fall")
 		elif not demo:
-			if absf(lean)<.17 and wobble<.17: quiet+=delta
+			if absf(lean)<.10 and absf(pitch)<.12 and wobble<.12: quiet+=delta
 			else: quiet=0
 			if quiet>.28: transition("idle")
 	elif state in DURATIONS and elapsed>=float(DURATIONS[state]):
@@ -79,8 +81,8 @@ func pose(species:int=0,stage:int=1)->Dictionary:
 	var bob:=0.0
 	match state:
 		"sway":
-			tilt=clampf((lean*.29+sin(elapsed*15*tempo)*wobble*.18)*sway_scale*age,-.42,.42)
-			bob=-absf(sin(elapsed*15*tempo))*wobble*3*sway_scale*age
+			tilt=clampf((lean*.36+sin(elapsed*15*tempo)*wobble*.12)*sway_scale*age,-.42,.42)
+			bob=-absf(sin(elapsed*15*tempo))*wobble*3*sway_scale*age-absf(pitch)*6.0
 		"fall":
 			var p:=clampf(elapsed/.48,0,1)
 			tilt=direction*.65*sin(p*PI) if not ground_frame() else 0

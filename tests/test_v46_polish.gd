@@ -1,0 +1,85 @@
+extends SceneTree
+const Scene=preload("res://main.tscn")
+const Birth=preload("res://scripts/draco_birth_motion.gd")
+const Games=preload("res://scripts/game_catalog.gd")
+const World=preload("res://scripts/pet_world.gd")
+const Rear=preload("res://scripts/runner_art.gd")
+const Tracker=preload("res://scripts/motion_tracker.gd")
+const Balance=preload("res://scripts/balance_reaction.gd")
+var failures:=0
+func _initialize()->void:call_deferred("run")
+func check(ok:bool,message:String)->void:
+	if ok:print("PASS: "+message)
+	else:failures+=1;printerr("FAIL: "+message)
+func run()->void:
+	var ui=Scene.instantiate()
+	ui.pet.save_path="user://encantics_v46_polish.json"
+	for suffix in ["",".bak",".egg",".tmp"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+suffix))
+	root.add_child(ui)
+	await process_frame
+	ui.selected=0;ui.start_incubation()
+	check(ui.incubation_seconds()==60,"one minute of foreground incubation")
+	var original:float=ui.incubation_elapsed
+	ui.hatch()
+	check(is_equal_approx(ui.incubation_elapsed,original+3),"first warming adds three seconds")
+	ui.hatch();check(is_equal_approx(ui.incubation_elapsed,original+3),"warming cannot be spammed")
+	ui.elapsed+=5.1;ui.hatch()
+	check(is_equal_approx(ui.incubation_elapsed,original+6),"warming works again after cooldown")
+	var f:=FileAccess.open(ui.incubation_path(),FileAccess.WRITE)
+	f.store_string(JSON.stringify({"species":0,"elapsed":60,"duration":180,"legacy":false}));f.close()
+	ui.load_incubation()
+	check(is_equal_approx(ui.incubation_elapsed,20),"old egg progress reduced proportionally")
+	ui.app_active=false;ui.advance_incubation(60)
+	check(ui.screen=="hatch" and is_equal_approx(ui.incubation_elapsed,20),"background does not incubate")
+	ui.app_active=true;ui.advance_incubation(40)
+	check(ui.screen=="birth" and not ui.pet.born,"birth starts at 60 seconds")
+	var peeking:=Birth.sample(2.1,0)
+	check(peeking.split>.9 and peeking.peek>.9 and peeking.leap==0,"cap breaks and eyes peek before jumping")
+	ui.advance_birth(Birth.DURATION)
+	check(ui.screen=="name" and not ui.pet.born,"name remains a deliberate adoption")
+	ui.name_field.text="Fagulha";ui.adopt()
+	ui.pet.needs=[95.,95.,50.,75.,100.,50.];ui.pet.sleeping=true
+	ui.room=0;ui.open_arcade();ui.home()
+	check(ui.art.world.resting and ui.art.world.visual_feet().distance_to(World.BED_CONTACT)<.1,"returning resident rests on mattress")
+	ui.open_arcade();ui.open_station("catch");ui.open_arcade_tutorial()
+	check(ui.screen=="arcade_tutorial","individual tutorial accessible while pet sleeps")
+	for key in Games.ORDER:check(Games.TUTORIALS.get(key,[]).size()==3,"three specific tutorial steps for "+key)
+	ui.start_game("catch",1)
+	check(ui.screen=="game" and ui.game_projection and ui.pet.sleeping,"sleep does not block arcade")
+	var board=ui.arcade
+	var total:float=ui.game_duration
+	ui.on_arcade_score(5)
+	check(ui.game_difficulty==2 and ui.arcade==board and board.difficulty==2 and ui.game_duration==total,"level two unlocks without reconstructing board or clock")
+	ui.on_arcade_score(12)
+	check(ui.game_difficulty==3 and board.difficulty==3,"level three unlocks automatically")
+	ui.pause_game(true);var remaining:float=ui.game_left
+	await process_frame
+	check(ui.game_paused and not board.is_processing() and ui.game_left==remaining,"mid-round tutorial freezes same board and clock")
+	ui.resume_game()
+	check(ui.arcade==board and board.is_processing(),"tutorial returns to exact round")
+	var energy:float=ui.pet.needs[2];var money:int=ui.pet.coins;var bond:float=ui.pet.bond
+	ui.finish_game()
+	check(ui.pet.sleeping and ui.pet.needs[2]>=energy-.1 and ui.pet.coins==money+24 and is_equal_approx(ui.pet.bond,bond),"projection rewards arcade without exhausting the sleeping companion")
+	ui.open_station("catch");check(ui.arcade_level==3,"next visit opens highest unlocked level")
+	ui.home()
+	check(ui.art.world.resting and ui.art.world.visual_feet().distance_to(World.BED_CONTACT)<.1,"rest remains visually correct after arcade")
+	ui.start_game("dash",1)
+	check(ui.game_projection and ui.arcade.energy_start==100,"sleeping runner uses projection's independent energy")
+	ui.on_arcade_score(15);check(ui.game_difficulty==2 and ui.arcade.run.difficulty==2,"runner gains level at 15 raw crystals")
+	ui.finish_game()
+	ui.pet.sleeping=false;ui.pet.needs=[95.,95.,95.,75.,100.,50.];ui.start_game("stars",1)
+	energy=ui.pet.needs[2];ui.on_arcade_score(5);ui.finish_game()
+	check(ui.pet.needs[2]<energy and not ui.game_projection,"awake companion still pays exertion")
+	var sensor=Tracker.new();var b=Balance.new();var g:=Vector3(0,9.81,0)
+	for i in range(40):sensor.sample(g,Vector3.ZERO,g,.02)
+	var roll:=deg_to_rad(10.0);g=Vector3(sin(roll)*9.81,cos(roll)*9.81,0)
+	for i in range(35):b.feed(sensor.sample(g,Vector3.ZERO,g,.02))
+	check(b.state=="sway" and not b.blocked(),"a gentle ten-degree tilt visibly sways without falling")
+	for path in [Rear.A_PATH,Rear.B_PATH,Rear.PROPS_PATH]:
+		check(Rear.atlas(path)!=null and Rear.cells[path].size()==6,"six original transparent sprite cells: "+path)
+		for cell in Rear.cells[path]:check(cell.region.size.x>50 and cell.region.size.y>50,"usable illustrated sprite region")
+	var save_path:String=ui.pet.save_path
+	root.remove_child(ui);ui.queue_free();await process_frame
+	for suffix in ["",".bak",".egg",".tmp"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path+suffix))
+	print("V46 POLISH: %d failures"%failures)
+	quit(1 if failures else 0)

@@ -103,7 +103,13 @@ jobs:
           godot --headless --path . --script res://tests/test_competition_cup.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_plaza_journal.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_soundscape_transition.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_v46_polish.gd --fixed-fps 60 | tee -a build/test-results.txt
           node --test online/*.test.mjs | tee -a build/test-results.txt
+          node online/coop_playtest_server.mjs "$RUNNER_TEMP/encantics-coop-url" > build/duo-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..100}; do test -s "$RUNNER_TEMP/encantics-coop-url" && break; sleep .1; done
+          ENCANTICS_COOP_TEST_URL="$(cat "$RUNNER_TEMP/encantics-coop-url")" timeout 75 godot --headless --path . --script res://tests/coop_http_playtest.gd | tee build/duo-playtest.log
 
       - name: Validar arenas e Copa dos Dracos
         if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
@@ -121,18 +127,27 @@ jobs:
           test -s build/screenshots/v44-04-cumprimento.png
           test -s build/screenshots/v44-05-copa-retomada.png
           ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview44.log
+          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --script res://tests/polish46_preview.gd 2>&1 | tee build/preview46.log
+          test -s build/screenshots/v46-03-espiando.png
+          test -s build/screenshots/v46-06-cama.png
+          test -s build/screenshots/v46-08-corrida.png
+          ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview46.log
       - name: Disponibilizar prévia focada
         if: always() && github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.45-PREVIA
+          name: ENCANTICS-v0.46-PREVIA
           path: |
             build/screenshots/v43-*.png
             build/screenshots/v44-*.png
+            build/screenshots/v46-*.png
+            build/preview46.log
             build/preview43.log
             build/preview44.log
             build/transition45.log
             build/test-results.txt
+            build/duo-playtest.log
+            build/duo-server.log
           if-no-files-found: error
           retention-days: 14
 
@@ -232,19 +247,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.45-debug.apk"
-          test -s build/Encantics-v0.45-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.45-debug.apk
-          (cd build && sha256sum Encantics-v0.45-debug.apk > SHA256SUMS.txt)
-          printf "Versão: 0.45.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.46-debug.apk"
+          test -s build/Encantics-v0.46-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.46-debug.apk
+          (cd build && sha256sum Encantics-v0.46-debug.apk > SHA256SUMS.txt)
+          printf "Versão: 0.46.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.45-ANDROID
+          name: ENCANTICS-v0.46-ANDROID
           path: |
-            build/Encantics-v0.45-debug.apk
+            build/Encantics-v0.46-debug.apk
             build/SHA256SUMS.txt
             build/BUILD_INFO.txt
             build/test-results.txt

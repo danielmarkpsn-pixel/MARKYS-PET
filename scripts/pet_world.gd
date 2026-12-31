@@ -134,6 +134,7 @@ var stubborn_voiced:=false
 var stubborn_side:=1.0
 var order_cooldown := 0.0
 var sleep_goal := false
+const BED_CONTACT:=Vector2(128,188)
 var resting := false
 var rest_progress := 0.0
 var pressed := false
@@ -490,6 +491,16 @@ func set_sleeping(value: bool) -> void:
 		resting=false
 		walk_timer=1.3
 
+func restore_sleeping()->void:
+	# The real companion stays in bed when leaving the arcade or reopening the app.
+	if room!=0 or not sleep_goal or not is_instance_valid(actor): return
+	actor.position=Vector2(bed_approach(),FLOOR_Y)
+	actor.velocity=Vector2.ZERO
+	target_x=actor.position.x
+	resting=true;rest_progress=1.0
+	target_depth=0.0;depth=0.0
+	visual_facing=1.0;facing=1.0
+
 func configure_life(stage:int, trust:float, allowed:bool) -> void:
 	temperament_stage=clampi(stage,0,4)
 	room_margin=Motion.margin(temperament_stage,body_width)
@@ -647,7 +658,7 @@ func visual_feet() -> Vector2:
 	if room==0 and rest_progress>0:
 		# Choreographed climb onto the illustrated bed after walking over.
 		var u:=smoothstep(0.0,1.0,rest_progress)
-		return actor.position.lerp(Vector2(129 if temperament_stage>=2 else 109,227),u)-Vector2(0,sin(PI*u)*8.0)
+		return (actor.position-Vector2(0,depth*34.0)).lerp(BED_CONTACT,u)-Vector2(0,sin(PI*u)*16.0)
 	return actor.position-Vector2(0,depth*34.0)
 
 func visual_scale() -> float:
@@ -664,7 +675,7 @@ func clamp_destination(x:float)->float:
 	return clampf(x,room_margin,ROOM_WIDTH-room_margin)
 
 func bed_approach()->float:
-	return maxf(98.0,room_margin)
+	return clampf(BED_CONTACT.x,room_margin,ROOM_WIDTH-room_margin)
 
 func set_body_metrics(width:float,height:float)->void:
 	body_width=maxf(80,width)

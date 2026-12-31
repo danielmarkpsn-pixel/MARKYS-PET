@@ -754,7 +754,7 @@ func claim_mastery(which:int,tier:int)->bool:
 	coins+=int([0,30,60,120][tier])
 	return true
 
-func reward_game(hits: int, game: String="stars",active_seconds:float=0.0) -> void:
+func reward_game(hits: int, game: String="stars",active_seconds:float=0.0,companion_played:=true) -> void:
 	if not born or not Games.INFO.has(game): return
 	var points := clampi(hits, 0, 20)
 	records[game]=maxi(int(records.get(game,0)),points)
@@ -762,13 +762,14 @@ func reward_game(hits: int, game: String="stars",active_seconds:float=0.0) -> vo
 	sheet[game]=maxi(int(sheet.get(game,0)),points)
 	element_records[str(species)]=sheet
 	games_played+=1
+	coins += points * 2
+	xp += points * 3
+	if points>=10 and game==daily_game(): note_daily("challenge")
+	if not companion_played: return
 	add_bond(float(points)*.025)
 	if points>0:
 		note_daily("joy")
 		if active_seconds>=8.0 and is_finite(active_seconds): learn_experience("game",game)
-	if points>=10 and game==daily_game(): note_daily("challenge")
-	coins += points * 2
-	xp += points * 3
 	needs[3] = minf(100.0, needs[3] + points * 1.8 * play_drive() * (1.25 if favorite_game(game) else 1.0))
 	# Even unsuccessful long sessions consume a little energy; bounded for relaxed puzzles.
 	var duration:=clampf(active_seconds,0,75.0) if is_finite(active_seconds) else 0.0
@@ -1136,7 +1137,7 @@ func claim_chapter()->bool:
 func dash_best(which:int)->Dictionary:
 	return dash_records.get(str(which),{"crystals":0,"meters":0}).duplicate()
 
-func reward_dash(crystal_count:int,distance_m:int)->Dictionary:
+func reward_dash(crystal_count:int,distance_m:int,companion_played:=true)->Dictionary:
 	if not born or needs[4]<=0: return {}
 	var crystals:=clampi(crystal_count,0,1000000)
 	var meters:=clampi(distance_m,0,1000000)
@@ -1155,7 +1156,7 @@ func reward_dash(crystal_count:int,distance_m:int)->Dictionary:
 	coins+=prize
 	xp+=earned_xp
 	games_played+=1
-	if crystals>0:
+	if crystals>0 and companion_played:
 		note_daily("joy")
 		if meters>=30: learn_experience("game","dash")
 		add_bond(minf(1.4,float(crystals)*.025))

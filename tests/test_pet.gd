@@ -63,18 +63,18 @@ func run() -> void:
 	verify(ui.screen=="hatch","tapping does not skip incubation")
 	ui.app_active=false
 	var prior:float=ui.incubation_elapsed
-	ui.advance_incubation(180)
+	ui.advance_incubation(60)
 	verify(ui.screen=="hatch" and ui.incubation_elapsed==prior,"incubation pauses when backgrounded")
 	ui.app_active=true
-	ui.advance_incubation(90)
-	verify(ui.screen=="hatch" and ui.incubation_elapsed>=90,"incubation progresses only in foreground")
+	ui.advance_incubation(30)
+	verify(ui.screen=="hatch" and ui.incubation_elapsed>=30,"incubation progresses only in foreground")
 	ui.save_incubation()
 	verify(FileAccess.file_exists(ui.incubation_path()),"incubation progress persists")
-	ui.advance_incubation(90)
+	ui.advance_incubation(30)
 	await process_frame
 	verify(ui.screen=="birth","incubation reaches the birth animation")
-	ui.advance_birth(3.0)
-	verify(ui.screen=="name","three minute incubation finishes")
+	ui.advance_birth(5.0)
+	verify(ui.screen=="name","one minute incubation finishes")
 	ui.name_field.text="Nimbus"
 	ui.adopt()
 	await process_frame

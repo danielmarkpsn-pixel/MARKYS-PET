@@ -6,7 +6,7 @@ const TRACKS := {
 	"night": preload("res://assets/music/night.ogg")
 }
 const MUSIC_DB := {"home": -12.0, "arcade": -11.0, "night": -18.0}
-const ARCADE_SCREENS := ["arcade_menu","arcade_detail","competition_cup","game","result"]
+const ARCADE_SCREENS := ["arcade_menu","arcade_detail","arcade_tutorial","competition_cup","game","result"]
 var decks: Array[AudioStreamPlayer] = []
 var deck_keys: Array[String] = ["",""]
 var gains := [0.0,0.0]

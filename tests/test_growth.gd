@@ -117,13 +117,13 @@ func run()->void:
 	ui.hatch()
 	check(ui.screen=="hatch","inherited egg cannot hatch early")
 	ui.app_active=false
-	ui.advance_incubation(180)
+	ui.advance_incubation(60)
 	check(ui.screen=="hatch","legacy incubation pauses in background")
 	ui.app_active=true
-	ui.advance_incubation(180)
+	ui.advance_incubation(60)
 	check(ui.screen=="birth","incubation reaches the birth animation")
-	ui.advance_birth(3.0)
-	check(ui.screen=="name","legacy egg hatches after three minutes")
+	ui.advance_birth(5.0)
+	check(ui.screen=="name","legacy egg hatches after one minutes")
 	ui.name_field.text="Estrela"
 	ui.adopt()
 	check(ui.screen=="house" and ui.pet.generation==2 and ui.pet.growth_stage()==0 and ui.pet.species==element and ui.pet.legacy.size()==1,"legacy UI starts another cycle from newborn")

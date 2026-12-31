@@ -55,3 +55,25 @@ static func mastery_goal(tier:int)->int: return [0,3,5,ORDER.size()][clampi(tier
 static func realm(game:String,level:int)->int:
 	var routes:Dictionary={"stars":[0,3,5],"catch":[1,4,5],"memory":[3,0,2],"rhythm":[0,5,3],"alchemy":[2,1,5],"mosaic":[3,2,5],"portals":[5,3,0],"match":[5,1,3],"dash":[1,4,5],"islands":[1,0,5],"wings":[0,4,3],"hurdles":[4,2,5],"blasts":[3,5,0],"lanterns":[4,3,1],"rune_claim":[0,3,2],"orb_match":[1,0,3],"storm_circle":[2,3,0]}
 	return int(routes.get(game,[0,1,2])[clampi(level,1,3)-1])
+
+# Tutorials are game-specific, teach the real touch gesture and success rule.
+const LIVE_LEVELS:=["stars","catch","rhythm","portals","dash","islands","wings","hurdles","blasts","lanterns"]
+const TUTORIALS:={
+	"stars":["Espere uma estrela acender no tabuleiro.","Toque na estrela luminosa antes que ela desapareça. Evite tocar nas apagadas.","Cada acerto vale um ponto. A velocidade aumenta a partir de 5 e 12 pontos."],
+	"catch":["Arraste seu Draco de um lado para o outro na parte inferior.","Intercepte as estrelas que caem. Desvie das cruzes perigosas.","Cada estrela segura rende pontos; com mais pontos, os objetos descem mais rápido."],
+	"memory":["Toque em uma carta para revelar sua runa.","Toque em outra carta. Duas runas iguais permanecem reveladas.","Memorize as posições e encontre os seis pares antes de acabar o tempo."],
+	"rhythm":["Observe os símbolos que piscam e escute a sequência.","Quando a demonstração acabar, toque nos símbolos na mesma ordem.","A sequência fica mais longa quando você acerta. Não toque durante a demonstração."],
+	"alchemy":["Escolha um frasco com essência no topo.","Arraste para um frasco vazio ou com a mesma essência no topo.","Separe todas as essências em frascos de uma só cor, respeitando a capacidade."],
+	"mosaic":["Escolha uma peça na bandeja inferior e arraste para o tabuleiro.","Encaixe a peça em espaços livres. Ela não pode sobrepor outra.","Complete quadrados de 2 × 2 para liberar espaços e ganhar pontos."],
+	"portals":["Observe os anéis e a área que está marcada.","Toque no instante em que o anel móvel coincide com a marca.","A precisão vale pontos; o ritmo acelera durante a partida."],
+	"dash":["Deslize ← ou → para trocar entre as três faixas.","Toque ou deslize ↑ para pular; deslize ↓ para passar sob arcos.","Colete cristais, escudos e ímãs. Evite obstáculos e preserve as três vidas."],
+	"match":["Toque em dois cristais vizinhos ou deslize um cristal para trocar.","Forme linhas de três ou mais cristais iguais. Combinações maiores criam magia.","Alcance a meta antes que as jogadas acabem. O próximo nível muda a meta."],
+	"islands":["Toque para começar e deslize o dedo na horizontal para orientar o salto.","A criatura quica nas plataformas se pousar por cima delas.","Chegue cada vez mais alto; evite cair abaixo da tela."],
+	"wings":["Toque para bater as asas e subir; solte para descer.","Atravesse o centro dos anéis e não bata nas bordas.","Cada anel atravessado vale um ponto. Os próximos espaços ficam menores."],
+	"hurdles":["Toque para iniciar a corrida. Observe a pista à frente.","Toque para saltar antes de alcançar uma pedra, fogo ou espinhos.","Ultrapasse obstáculos sem tocar neles. A corrida acelera com a pontuação."],
+	"blasts":["Toque no alvo e solte para lançar a rajada elemental.","A rajada viaja até o alvo: mire considerando o movimento.","Acerte os alvos mágicos; evite os marcados como perigosos."],
+	"lanterns":["Toque no cenário ou arraste o dedo para guiar o Draco.","Recolha até três lanternas e desvie das luzes traiçoeiras.","Volte ao altar para depositar as lanternas e ganhar pontos."],
+	"rune_claim":["Toque ou arraste no chão para conduzir seu Draco.","Fique sobre uma runa até completar a conquista; rivais podem contestar.","Domine várias runas antes do fim do tempo e compare a pontuação."],
+	"orb_match":["Guie o Draco pelo campo até o orbe encantado.","Quando estiver perto do orbe, deslize na direção do chute.","Faça gols no lado de cima com seu parceiro e proteja o gol de baixo."],
+	"storm_circle":["Toque no chão para caminhar e observe os círculos marcados.","Saia das zonas de magia antes da explosão. Procure os escudos.","Fique seguro e desvie das áreas para acumular pontos até o fim."]
+}

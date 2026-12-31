@@ -19,6 +19,7 @@ var elapsed:=0.0
 var distance:=0.0
 var speed:=START_SPEED
 var difficulty:=1
+var origin_biome:=0
 var lane:=1
 var lane_pos:=1.0
 var lane_before:=1.0
@@ -47,13 +48,14 @@ var reason:=""
 
 func start(seed_value:int,energy:float=100.0,food:float=100.0)->void:
 	rng.seed=seed_value
+	origin_biome=difficulty-1
 	energy_start=clampf(energy,0,100)
 	food_start=clampf(food,0,100)
 	for at in [10.0,16.0,22.0,28.0]: add_object("crystal",1,at)
 	fill_ahead()
 
 func biome()->int:
-	return posmod(floori(distance/BIOME_LENGTH)+difficulty-1,BIOMES.size())
+	return posmod(floori(distance/BIOME_LENGTH)+origin_biome,BIOMES.size())
 
 func lift()->float:
 	return sin(PI*clampf(jump_age/JUMP_DURATION,0,1)) if jump_age>=0 else 0.0

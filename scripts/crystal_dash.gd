@@ -1,4 +1,5 @@
 extends Control
+const RearArt=preload("res://scripts/runner_art.gd")
 const Pointer=preload("res://scripts/touch_pointer.gd")
 const ArenaArt=preload("res://scripts/arcade_art.gd")
 var pointer:=Pointer.new()
@@ -265,7 +266,12 @@ func draw_track(palette:Array)->void:
 			var tint:Color=palette[1].darkened(.12 if (n+i)%2==0 else .21)
 			tint=tint.lerp(palette[0],.24*(1.0-depth(near_z)))
 			quad(left,right,lower_right,lower_left,tint)
-			draw_line(lower_left,lower_right,Color(palette[3],.18),maxf(.7,depth(near_z)*1.6),true)
+			# Bevel each stone slab. Small subdivisions grow with perspective.
+			var upper:=left.lerp(right,.50)
+			var lower:=lower_left.lerp(lower_right,.50)
+			draw_line(left,right,Color(palette[3],.22),maxf(.6,depth(near_z)*1.4),true)
+			draw_line(lower_left,lower_right,Color(palette[0],.54),maxf(.8,depth(near_z)*2.1),true)
+			if (n+i)%2==0: draw_line(upper,lower,Color(palette[0],.21),maxf(.6,depth(near_z)*1.2),true)
 			if i<2 and n%2==0:
 				var middle:=hi
 				var z1:=near_z+.30*(far_z-near_z)
@@ -282,7 +288,7 @@ func draw_track(palette:Array)->void:
 			var p:=project(side,z)
 			draw_circle(p,7*s,Color("#272739"))
 			draw_line(p,p-Vector2(0,27*s),Color("#604936"),maxf(1,4*s),true)
-			gem(p-Vector2(0,29*s),6*s,palette[2])
+			if not RearArt.prop(self,p-Vector2(0,24*s),5,20*s): gem(p-Vector2(0,29*s),6*s,palette[2])
 			draw_circle(p-Vector2(0,29*s),12*s,Color(palette[2],.12))
 	# Soft horizon fog makes deep objects legible, not a solid opaque overlay.
 	draw_rect(Rect2(0,0,W,95),Color("#130d26a8"))
@@ -312,6 +318,13 @@ func flame(p:Vector2,s:float,phase:float)->void:
 func draw_hazard(ob:Dictionary,z:float,palette:Array)->void:
 	var p:=project(ob.lane,z)
 	var s:=obj_scale(z)
+	var id:int={"rock":0,"fire":1,"thorns":2,"arch":3}.get(ob.kind,-1)
+	if id>=0:
+		var height:float=[65.0,72.0,47.0,102.0][id]*s
+		if RearArt.prop(self,p,id,height):
+			if id==1:
+				draw_circle(p-Vector2(0,25*s),26*s,Color(1,.47,.12,.12+.05*sin(run.elapsed*7.0)))
+			return
 	match ob.kind:
 		"rock":
 			draw_rock(p,s,palette[4].lightened(.17))
@@ -341,6 +354,7 @@ func draw_pickup(ob:Dictionary,z:float)->void:
 	var s:=obj_scale(z)
 	var p:=project(ob.lane,z)-Vector2(0,(57.0 if ob.high else 24.0)+sin(run.elapsed*5+float(ob.at)) * 2.0)*s
 	if ob.kind=="crystal":
+		if RearArt.prop(self,p+Vector2(0,12*s),4,29*s): return
 		gem(p,16*s,GOLD if not ob.high else Color("#92f8e8"))
 	elif ob.kind=="shield":
 		draw_circle(p,21*s,Color("#82e6f035"))
@@ -371,36 +385,27 @@ func pose_info(id:int)->Dictionary:
 	return {"tex":tex,"region":region,"size":Vector2(h*region.size.x/region.size.y,h),"ratio":ratio}
 
 func draw_draco()->void:
-	if walk_regions.size()!=20 or jump_regions.size()!=20: return
 	var foot:=Vector2(project_x(run.lane_pos,0),NEAR)
 	var l:=run.lift()
-	draw_circle(foot,29.0*(1-l*.22),Color("#16112055"))
 	var scene_scale:=size/Vector2(W,H)
 	draw_set_transform(foot*scene_scale,0,Vector2(1,.23)*scene_scale)
-	draw_circle(Vector2.ZERO,51.0*(1-l*.25),Color("#0f0b224d"))
+	draw_circle(Vector2.ZERO,49.0*(1-l*.28),Color("#0f0b2259"))
 	draw_set_transform(Vector2.ZERO,0,scene_scale)
-	var plan:Dictionary
-	if run.sliding(): plan=Pose.pair_plan(5,6,0.0)
-	elif run.jump_age>=0: plan=Pose.pair_plan(5,6,smoothstep(0.0,.34,l))
-	else: plan=Pose.cycle_plan(run.distance*.45,1.0)
-	var base:=pose_info(plan.pose)
-	var target:Vector2=base.size
-	for k in range(plan.targets.size()):
-		if float(plan.weights[k])>0: target+=(pose_info(int(plan.targets[k])).size-base.size)*float(plan.weights[k])
-	var shrink:=minf(1.0,115.0/maxf(1.0,target.x))
-	var pos:=foot-Vector2(0,l*96.0)
-	var tex:Texture2D=base.tex
-	pose.prepare(base.region,Vector2(tex.get_size()))
-	var mesh:=pose.deform(species,growth_stage,plan,base.size,target,base.size.y/maxf(.01,float(base.ratio)))
-	var tint:=Color(1,1,1,.43) if run.invul>0 and int(run.invul*11)%2==0 else Color.WHITE
-	# Original pose changes with actual travel; flip only for lateral motion.
-	var scale_vec:=Vector2(last_facing,1)*shrink
-	draw_set_transform(pos*scene_scale,last_tilt,scale_vec*scene_scale)
-	draw_mesh(mesh,tex,Transform2D(0.0,target,0.0,Vector2(-target.x*.5,-target.y)),tint)
+	# True rear view, not a sideways creature pasted on a perspective road.
+	# The planted feet are the pivot; the alternating keyframes supply
+	# the running gait. Jumping/slide never distorts the whole sprite.
+	var phase:=run.distance*.36
+	var bob:float=-absf(sin(phase*PI*2.0))*2.2 if run.jump_age<0 and not run.sliding() else 0.0
+	var height:float=[91.0,103.0,113.0,123.0,134.0][growth_stage]
+	if run.sliding(): height*=.69
+	var pos:=foot+Vector2(0,bob-l*96.0)
+	var alpha:=.48 if run.invul>0 and int(run.invul*11)%2==0 else 1.0
+	draw_set_transform(pos*scene_scale,last_tilt,scene_scale)
+	RearArt.rear(self,Vector2.ZERO,species,height,phase if run.jump_age<0 and not run.sliding() else 0.0,alpha)
 	draw_set_transform(Vector2.ZERO,0,scene_scale)
 	if run.shield_left>0:
-		draw_arc(pos-Vector2(0,target.y*.48),target.y*.63,0,TAU,46,Color("#91e5f5b0"),2.2,true)
-		draw_arc(pos-Vector2(0,target.y*.48),target.y*.68,run.elapsed*2.3,run.elapsed*2.3+PI,28,Color("#c6ffff"),1.2,true)
+		draw_arc(pos-Vector2(0,height*.48),height*.60,0,TAU,46,Color("#91e5f5b0"),2.2,true)
+		draw_arc(pos-Vector2(0,height*.48),height*.65,run.elapsed*2.3,run.elapsed*2.3+PI,28,Color("#c6ffff"),1.2,true)
 	if run.magnet_left>0:
 		draw_arc(pos-Vector2(0,30),52,run.elapsed*4,run.elapsed*4+PI*1.5,34,Color("#e1a6ee"),2.1,true)
 

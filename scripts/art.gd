@@ -462,7 +462,7 @@ func draw_room_activity(foreground:bool)->void:
 		# The actual painted furniture is composited in front of the Draco
 		# when it overlaps that surface. It is no longer a single flat image.
 		if room==0 and world.rest_progress>.58:
-			room_occluder([Vector2(36,211),Vector2(76,216),Vector2(154,216),Vector2(219,204),Vector2(225,231),Vector2(38,238)])
+			room_occluder([Vector2(36,194),Vector2(76,198),Vector2(154,198),Vector2(219,192),Vector2(225,226),Vector2(38,238)])
 		if room==2 and world.perch_progress>.22:
 			room_occluder([Vector2(32,186),Vector2(64,202),Vector2(128,208),Vector2(185,200),Vector2(220,178),Vector2(212,222),Vector2(179,239),Vector2(61,240),Vector2(36,216)])
 		if room==3:
@@ -603,7 +603,7 @@ func _draw() -> void:
 			# The shadow stays on the floor (or the bed), not the lifted sprite.
 			var altitude:=maxf(0,WorldScript.FLOOR_Y-world.actor.position.y)
 			var plane_y:float=WorldScript.FLOOR_Y-world.depth*34.0
-			var shadow_y:float=lerpf(plane_y,227.0,smoothstep(0.0,1.0,world.rest_progress)) if room==0 else lerpf(plane_y,205.0,world.perch_progress) if room==2 else plane_y
+			var shadow_y:float=lerpf(plane_y,WorldScript.BED_CONTACT.y,smoothstep(0.0,1.0,world.rest_progress)) if room==0 else lerpf(plane_y,205.0,world.perch_progress) if room==2 else plane_y
 			var shadow_alpha:=clampf(1-(altitude+maxf(0,-bob))/250,.17,1)
 			for i in range(5):
 				oval(Vector2(feet.x,shadow_y),Vector2((60-i*8)*shadow_alpha,13-i*1.5),Color(.04,.10,.13,.073*shadow_alpha))
@@ -1488,15 +1488,31 @@ func shell_piece(region:Rect2,uv_points:Array,center:Vector2,wh:Vector2,angle:fl
 	draw_set_transform(center*sc,angle,sc)
 	draw_polygon(vertices,PackedColorArray([Color(1,1,1,alpha)]),uv,egg_atlas)
 
+func crack_path(center:Vector2,wh:Vector2,level:int)->void:
+	if level<=0: return
+	var dark:=Color(DATA.SPECIES[species].dark).darkened(.65)
+	var light:=Color(DATA.SPECIES[species].light).lightened(.28)
+	var paths:Array=[
+		[Vector2(.44,.16),Vector2(.49,.22),Vector2(.46,.27),Vector2(.49,.30),Vector2(.57,.37)],
+		[Vector2(.49,.30),Vector2(.40,.38),Vector2(.31,.33),Vector2(.23,.40),Vector2(.17,.35),Vector2(.10,.35)],
+		[Vector2(.57,.37),Vector2(.66,.34),Vector2(.74,.41),Vector2(.83,.35),Vector2(.90,.36)],
+		[Vector2(.31,.33),Vector2(.30,.27),Vector2(.25,.22)],
+		[Vector2(.74,.41),Vector2(.71,.46),Vector2(.76,.51)]]
+	for i in range(mini(paths.size(),1 if level==1 else 3 if level==2 else 5)):
+		var points:=PackedVector2Array()
+		for uv in paths[i]: points.append(center+(Vector2(uv)-Vector2(.5,.5))*wh)
+		var offset:=PackedVector2Array()
+		for pt in points: offset.append(pt+Vector2(0,1.2))
+		draw_polyline(offset,Color(light,.85),1.9,true)
+		draw_polyline(points,dark,2.1 if i<3 else 1.2,true)
+
 func draw_nest(sc:Vector2)->void:
-	# Place the sprite's *bottom* on the straw cushion, never its center.
 	var nest:=Birth.NEST
 	var region:Rect2=egg_regions[species] if egg_regions.size()==6 else Rect2()
 	var h:=152.0
 	var wh:=Vector2(h*region.size.x/maxf(1,region.size.y),h)
 	var clock:float=Birth.DURATION if mode=="newborn" else birth_elapsed
 	var pose:=Birth.sample(clock,species)
-	var alpha:float=pose.shell_alpha
 	var center:=nest-Vector2(0,h*.5)
 	draw_set_transform(Vector2.ZERO,0,sc)
 	oval(nest+Vector2(0,1),Vector2(wh.x*.43,9),Color(.21,.12,.05,.20))
@@ -1506,7 +1522,6 @@ func draw_nest(sc:Vector2)->void:
 		draw_set_transform(nest*sc,tilt,sc)
 		var before:=cracks
 		if mode=="birth": cracks=pose.cracks
-		# egg() takes a center, so rotation happens around the contact point.
 		egg(Vector2(0,-h*.5),h/128.0,true)
 		cracks=before
 		if mode=="egg" and warm_until>t:
@@ -1516,29 +1531,46 @@ func draw_nest(sc:Vector2)->void:
 				star(p,3.3*(1-u)+1.3,Color(1,.88,.55,1-u),4)
 	else:
 		var split:float=pose.split
+		var alpha:float=pose.shell_alpha
 		var baby_region:Rect2=growth_regions[species] if growth_regions.size()>=6 else pet_regions[species]
 		var baby_tex:Texture2D=growth_atlas if growth_regions.size()>=6 else pet_atlas
 		var baby_h:=116.0
 		var baby_size:=Vector2(baby_h*baby_region.size.x/maxf(1,baby_region.size.y),baby_h)
 		var feet:Vector2=pose.baby_feet
-		var breath_shape:=Vector2(1.0,1.0+sin(t*3.5)*.018) if mode=="newborn" or clock>2.24 else Vector2.ONE
-		var shape:Vector2=pose.baby_scale*breath_shape
+		var shape:Vector2=pose.baby_scale*Vector2(1.0,1.0+sin(t*3.5)*.012*float(pose.peek))
+		var bottom:Array=Birth.SEAM.duplicate()
+		bottom.append(Vector2(1,1));bottom.append(Vector2(0,1))
+		var top:Array=[Vector2(0,0),Vector2(1,0)]
+		var reversed:Array=Birth.SEAM.duplicate();reversed.reverse();top.append_array(reversed)
+		var shell_center:=center+Vector2(-8*float(pose.leap),1.0)
+		var lip_y:=center.y-h*.13
+		# A dark interior shows before the head rises. The open cup stays on the nest.
 		draw_set_transform(Vector2.ZERO,0,sc)
-		oval(nest+Vector2(12,2),Vector2(35,7),Color(.15,.10,.07,.18*float(pose.baby_alpha)))
+		oval(Vector2(shell_center.x,lip_y),Vector2(wh.x*.41,7*split),Color("#392c43"))
+		if float(pose.leap)>.32:
+			shell_piece(region,bottom,shell_center,wh,0,alpha,sc)
+		draw_set_transform(Vector2.ZERO,0,sc)
+		oval(Vector2(feet.x,nest.y+8),Vector2(29,6),Color(.15,.10,.07,.15*float(pose.baby_alpha)))
 		draw_set_transform(feet*sc,float(pose.baby_tilt),sc*shape)
-		draw_texture_rect_region(baby_tex,Rect2(-baby_size.x*.5,-baby_size.y,baby_size.x,baby_size.y),baby_region,Color(1,1,1,pose.baby_alpha))
-		if egg_atlas!=null and region.has_area() and alpha>.001:
-			var top:Array=[Vector2(0,0),Vector2(1,0),Vector2(1,.53),Vector2(.84,.45),Vector2(.65,.56),Vector2(.47,.45),Vector2(.30,.55),Vector2(.16,.46),Vector2(0,.53)]
-			var bottom:Array=[Vector2(0,.53),Vector2(.16,.46),Vector2(.30,.55),Vector2(.47,.45),Vector2(.65,.56),Vector2(.84,.45),Vector2(1,.53),Vector2(1,1),Vector2(0,1)]
-			shell_piece(region,top,center+Vector2(-67*split,-sin(PI*split)*55+66*split),wh,-split*1.05,alpha,sc)
-			shell_piece(region,bottom,center+Vector2(43*split,7*split),wh*.94,split*.35,alpha,sc)
-			draw_set_transform(Vector2.ZERO,0,sc)
+		# During the peek, only the head above the broken rim is visible. The
+		# body never materializes outside the shell until it physically jumps.
+		var exposed:=clampf(lip_y-(feet.y-baby_h),0,baby_h) if float(pose.leap)<=.32 else baby_h
+		if exposed>.5 and float(pose.baby_alpha)>.001:
+			var part:=Rect2(baby_region.position,Vector2(baby_region.size.x,baby_region.size.y*exposed/baby_h))
+			draw_texture_rect_region(baby_tex,Rect2(-baby_size.x*.5,-baby_h,baby_size.x,exposed),part,Color(1,1,1,pose.baby_alpha))
+		if float(pose.leap)<=.32:
+			shell_piece(region,bottom,shell_center,wh,0,alpha,sc)
+		# Cap lifts, tips over and comes to rest on the left of the nest.
+		var cap:=center+Vector2(-68*split,-48*sin(PI*split)+103*split)
+		shell_piece(region,top,cap,wh,-split*1.35,alpha,sc)
+		draw_set_transform(Vector2.ZERO,0,sc)
+		var u:=clampf((clock-Birth.SPLIT_AT)/.69,0,1)
+		if u<1.0:
 			for i in range(7):
-				var u:=clampf((clock-Birth.SPLIT_AT)/.80,0,1)
 				var direction:=Vector2(cos(i*1.7),-absf(sin(i*1.7))-.3)
-				var p:=center+direction*(30+62*u)+Vector2(0,65*u*u)
-				var c:=Color(DATA.SPECIES[species].light);c.a=alpha*(1-u)
-				draw_colored_polygon(PackedVector2Array([p,p+Vector2(4,-6),p+Vector2(8,1)]),c)
+				var p:=Vector2(center.x,lip_y)+direction*(18+46*u)+Vector2(0,52*u*u)
+				var c:=Color(DATA.SPECIES[species].light);c.a=1-u
+				draw_colored_polygon(PackedVector2Array([p,p+Vector2(4,-5),p+Vector2(8,1)]),c)
 	draw_set_transform(Vector2.ZERO,0,sc)
 
 func egg(center: Vector2, scale_factor: float, crack_detail: bool) -> void:
@@ -1552,16 +1584,7 @@ func egg(center: Vector2, scale_factor: float, crack_detail: bool) -> void:
 		var h:=128*scale_factor
 		var w:=h*region.size.x/region.size.y
 		draw_texture_rect_region(egg_atlas,Rect2(p-Vector2(w,h)/2,Vector2(w,h)),region)
-		if cracks>0 and crack_detail:
-			var q: Array=[Vector2(-.36,-.08),Vector2(-.23,-.16),Vector2(-.15,.03),Vector2(.02,-.12),Vector2(.10,.05),Vector2(.22,-.12),Vector2(.35,-.06)]
-			var pts:=PackedVector2Array()
-			var glows:=PackedVector2Array()
-			for j in range(mini(q.size(),cracks*2+1)):
-				var pt:Vector2=p+q[j]*Vector2(w,h)
-				pts.append(pt)
-				glows.append(pt+Vector2(0,2.2))
-			draw_polyline(glows,light,3.5,true)
-			draw_polyline(pts,dark.darkened(.38),2.4,true)
+		if cracks>0 and crack_detail: crack_path(p,Vector2(w,h),cracks)
 		return
 	oval(p,Vector2(48,65)*scale_factor,dark)
 	oval(p+Vector2(0,-3)*scale_factor,Vector2(45,62)*scale_factor,base)
