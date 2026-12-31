@@ -50,11 +50,25 @@ func run()->void:
 	while taps<6:
 		tap(ui.art,w.head_pos(),Vector2(440,400));taps+=1
 	check(w.irritation_left>0 and ui.art.sprite_selection().source=="angry" and ui.status.contains("irritado"),"rapid touches create stage-correct anger with localized feedback")
+	# Do not let the autonomous creature leave its idle position while
+	# the test is waiting specifically for irritation to expire.
+	w.walk_timer=100.0
 	await frames(260)
 	check(w.irritation_left<=0,"irritation decays instead of permanent punishment")
 	tap(ui.art,Vector2(412,160),Vector2(440,400))
 	check(w.scene_state.has("lamp") and not w.scene_state.lamp,"lamp tap switches illustrated room light")
-	tap(ui.art,Vector2(360,300),Vector2(440,400))
+	# Choose a real unoccupied floor location, not a fixed point that
+	# could overlap the current animated body or a movable object.
+	var destination:=Vector2.ZERO
+	var available_distance:=-1.0
+	for x in range(64,377,12):
+		var candidate:=Vector2(x,300)
+		var distance:float=w.visual_feet().distance_to(candidate)
+		if not w.body_near(candidate) and not w.prop_near(candidate) and RoomObjects.at(0,candidate).is_empty() and distance>available_distance:
+			destination=candidate;available_distance=distance
+	check(destination!=Vector2.ZERO,"unoccupied floor target available")
+	tap(ui.art,destination,Vector2(440,400))
+	check(w.target_depth>.40,"touch on unoccupied floor requests depth movement")
 	await frames(130)
 	check(w.depth>.40 and w.visual_feet().y<w.actor.position.y-10 and w.visual_scale()<1.0,"tap-to-walk projects Draco onto room depth using uniform scale")
 	# Bed interaction and room request must wake first, not transport sleep.
