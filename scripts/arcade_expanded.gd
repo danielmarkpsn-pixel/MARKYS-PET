@@ -230,7 +230,7 @@ func tap_vessel(i:int)->void:
 	if not active or i<0 or i>=vessels.size() or i in sealed: return
 	if vessel_selected==i: vessel_selected=-1; return
 	if vessel_selected<0:
-		if not vessels[i].is_empty(): vessel_selected=i; cue.emit("jump")
+		if not vessels[i].is_empty(): vessel_selected=i; cue.emit("flask_pick")
 		return
 	var from:=vessel_selected
 	var amount:=pour_amount(from,i)
@@ -297,7 +297,7 @@ func rotate_piece()->void:
 	var rotated:Array=[]
 	for q in shape: rotated.append(Vector2i(h-q.y,q.x))
 	pieces[piece_selected].shape=rotated
-	cue.emit("jump")
+	cue.emit("piece_turn")
 
 func tap_mosaic(anchor:int)->void:
 	if not active or anchor<0 or piece_selected<0: return
@@ -331,7 +331,7 @@ func tap_mosaic(anchor:int)->void:
 		win_at(completed_zones*2,grid_cell(anchor,MOSAIC_N,55,52).get_center(),"%d santuário%s!" % [completed_zones,"s" if completed_zones>1 else ""])
 	else:
 		chain=0
-		cue.emit("jump")
+		cue.emit("piece_place")
 
 # FUSÃO DE CRISTAIS — merge touching, equal tiers into a new elemental relic.
 # Spawn a low-tier gem in the vacated slot; no slide-to-edge recreation.
@@ -496,7 +496,7 @@ func _draw()->void:
 	box(Rect2(0,0,428,470),NEW_BG.lerp(accent.darkened(.86),.35),accent.darkened(.26),20)
 	# Original illustrated arenas, subdued beneath their game pieces.
 	var bg_room:int={"runes":0,"alchemy":3,"mosaic":1,"fusion":0,"portals":3}[mode]
-	ArenaArt.scenario(self,Rect2(4,4,420,462),arena_skin if arena_skin>=0 else Games.realm(mode,difficulty),.83 if mode=="portals" else .76)
+	realm_blend.draw(self,Rect2(4,4,420,462),arena_skin if arena_skin>=0 else Games.realm(mode,difficulty),.83 if mode=="portals" else .76)
 	draw_rect(Rect2(4,4,420,462),Color(NEW_BG.r,NEW_BG.g,NEW_BG.b,.23))
 	for i in range(18):
 		var p:=Vector2(13+fposmod(i*97.3,402),12+fposmod(i*61.2,445))
@@ -520,7 +520,7 @@ func _draw()->void:
 		draw_rect(Rect2(3,3,422,464),Color(0.75,1,.7,flash*.36) if flash_good else Color(1,.3,.35,flash*.4),false,3)
 
 func draw_token(r:Rect2,index:int,c:Color,selected:bool=false,rank:int=0)->void:
-	box(r,c.darkened(.70),c.lightened(.2) if selected else c.darkened(.16),12)
+	Props.prop(self,r,Props.TILE,Color.WHITE if selected else Color(.80,.86,.95))
 	draw_circle(r.get_center(),r.size.x*.35,Color(c.r,c.g,c.b,.18))
 	var p:=r.get_center()-Vector2(0,5 if rank>0 else 0)
 	if rank==0: SYMBOL.paint(self,p,r.size.x*.27,index,c.lightened(.21))
@@ -547,23 +547,30 @@ func draw_alchemy()->void:
 		var selected:=i==vessel_selected
 		var locked:=i in sealed
 		var y:=r.position.y-(5 if selected else 0)
-		var glass:=Rect2(r.position.x+18,y+17,72,114)
+		var glass:=Props.prop(self,Rect2(r.position.x+15,y+3,78,133),Props.FLASK)
 		var legal:=vessel_selected>=0 and pour_amount(vessel_selected,i)>0
-		box(glass,Color("#34275c"),PAPER if selected else Color("#b9e8bb") if legal else Color("#8d7bb8"),14)
+		if selected or legal:
+			draw_arc(glass.get_center(),35,PI*.12,PI*.88,22,PAPER if selected else Color("#aef3bd"),2.6,true)
 		var shown:int=vessels[i].size()
 		if i==transfer_to and transition>0: shown-=ceili(transfer_amount*transition/.42)
+		# Four layers fill the actual tapered interior, with a meniscus,
+		# keeping the same visible capacity and touch hitbox.
 		for j in range(shown):
 			var idx:int=recipe_map[vessels[i][j]]
 			var c:=Color(DATA.SPECIES[idx].color)
-			var liquid:=Rect2(glass.position.x+5,glass.end.y-7-(j+1)*24,glass.size.x-10,24)
-			box(liquid,c.darkened(.24),Color(c.r,c.g,c.b,.7),5)
-			SYMBOL.paint(self,liquid.get_center(),8,idx,c.lightened(.6))
-		draw_line(Vector2(glass.position.x+6,glass.position.y+10),Vector2(glass.position.x+6,glass.end.y-11),Color(1,1,1,.28),2,true)
-		box(Rect2(glass.position.x-3,y+5,glass.size.x+6,12),accent.darkened(.45),accent.lightened(.3),6)
+			var bottom:=glass.end.y-12.0-j*18.5
+			var top:=bottom-18.5
+			var low_width:=lerpf(glass.size.x*.34,glass.size.x*.18,float(j)/4.0)
+			var high_width:=lerpf(glass.size.x*.34,glass.size.x*.18,float(j+1)/4.0)
+			var x:=glass.get_center().x
+			draw_colored_polygon(PackedVector2Array([Vector2(x-low_width,bottom),Vector2(x+low_width,bottom),Vector2(x+high_width,top),Vector2(x-high_width,top)]),c.darkened(.18))
+			draw_line(Vector2(x-high_width,top),Vector2(x+high_width,top),c.lightened(.36),1.6,true)
+			SYMBOL.paint(self,Vector2(x,(bottom+top)*.5),6.2,idx,c.lightened(.66))
+		if shown>0:draw_line(glass.position+Vector2(glass.size.x*.29,44),glass.position+Vector2(glass.size.x*.20,glass.size.y-19),Color(1,1,1,.29),1.7,true)
 		if locked:
-			box(Rect2(glass.position.x-4,y,glass.size.x+8,16),Color("#c8a363"),Color("#ffe1a3"),6)
+			box(Rect2(glass.position.x+4,y,glass.size.x-8,16),Color("#c8a363"),Color("#ffe1a3"),6)
 			star_at(Vector2(glass.get_center().x,y+8),5,PAPER,4)
-		title_at("Selado" if locked else str(i+1),Rect2(r.position.x,r.end.y-16,r.size.x,20),Color("#efd293") if locked else SUB,13)
+		title_at("Selado" if locked else str(i+1),Rect2(r.position.x,r.end.y-11,r.size.x,16),Color("#efd293") if locked else SUB,13)
 	if transition>0 and transfer_from>=0 and transfer_to>=0:
 		var a:=vessel_rect(transfer_from).position+Vector2(54,12)
 		var b:=vessel_rect(transfer_to).position+Vector2(54,45)
@@ -572,7 +579,7 @@ func draw_alchemy()->void:
 			var u:=clampf(1.0-transition/.42-float(j)*.045,0,1)
 			var pos:=a.lerp(b,u)-Vector2(0,sin(u*PI)*58)
 			draw_circle(pos,5.0-float(j)*.26,c.lightened(.25))
-	title_at("Só misture essências iguais",Rect2(5,385,418,28),SUB,14)
+	title_at("Só misture essências iguais",Rect2(5,394,418,20),SUB,13)
 	box(Rect2(146,414,136,38),Color("#3d2f6b"),accent.darkened(.28),9)
 	title_at("Recomeçar",Rect2(146,414,136,38),PAPER,13)
 
@@ -585,7 +592,7 @@ func draw_mosaic()->void:
 		if mosaic[i]>=0: draw_token(r,mosaic[i],Color(DATA.SPECIES[mosaic[i]].color))
 		else:
 			var fits:=piece_selected>=0 and can_place(pieces[piece_selected].shape,i)
-			box(r,color,accent.lightened(.05) if fits else Color("#6f5ba3"),7)
+			Props.prop(self,r,Props.TILE,Color(.7,.80,.94) if fits else Color(.44,.50,.65))
 			if fits: draw_circle(r.get_center(),2.6,Color(accent.r,accent.g,accent.b,.62))
 	for y in range(3):
 		for x in range(3):
@@ -646,7 +653,7 @@ func draw_portals()->void:
 		var center:=portal_pos(i)
 		var idx:=(species+i)%6
 		var c:=Color(DATA.SPECIES[idx].color)
-		draw_circle(center,64,c.darkened(.73))
+		Props.prop(self,Rect2(center-Vector2.ONE*64,Vector2.ONE*128),Props.MEDALLION,Color.WHITE if i==portal_target else Color(.72,.76,.86))
 		for k in range(12):
 			var angle:=TAU*float(k)/12+elapsed*.12
 			var pos:=center+Vector2.from_angle(angle)*60

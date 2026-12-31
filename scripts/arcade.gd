@@ -4,12 +4,21 @@ const Games=preload("res://scripts/game_catalog.gd")
 var pointer:=Pointer.new()
 var difficulty:=1
 var arena_skin:=-1
+const RealmBlend=preload("res://scripts/arena_realm_blend.gd")
+var realm_blend:=RealmBlend.new()
+func set_arena_level(level:int)->void:
+	if realm_blend.target<0:realm_blend.reset(arena_skin if arena_skin>=0 else Games.realm(mode,difficulty))
+	arena_skin=Games.realm(mode,level)
+	realm_blend.change(arena_skin)
+	queue_redraw()
+
 # Five original touch games with distinct rules, live scoring and difficulty.
 signal scored(points: int)
 signal cue(kind: String)
 signal completed
 const DATA=preload("res://scripts/pet_state.gd")
 const ArenaArt=preload("res://scripts/arcade_art.gd")
+const Props=preload("res://scripts/arcade_prop_art.gd")
 const Frames=preload("res://scripts/draco_motion_frames.gd")
 const Pose=preload("res://scripts/draco_pose_motion.gd")
 const Motion=preload("res://scripts/draco_motion.gd")
@@ -159,6 +168,7 @@ func fail_life() -> void:
 
 func _process(delta:float) -> void:
 	if not active: return
+	realm_blend.advance(delta)
 	# Small integration steps prevent missed catches/collisions on slower devices.
 	var remaining:=minf(delta,.25)
 	while remaining>0.00001 and active:
@@ -303,7 +313,7 @@ func press_at(p:Vector2) -> void:
 	queue_redraw()
 
 func card_rect(i:int) -> Rect2:
-	return Rect2(14+(i%3)*137,55+floori(float(i)/3)*98,126,87)
+	return Rect2(15+(i%4)*101,55+floori(float(i)/4)*129,95,121)
 
 func pad_rect(i:int) -> Rect2:
 	return Rect2(24+(i%2)*194,120+floori(float(i)/2)*142,186,132)
@@ -311,7 +321,7 @@ func pad_rect(i:int) -> Rect2:
 func flip(i:int) -> void:
 	if not active or i<0 or i>=cards.size() or i in found or i in open_cards or open_cards.size()>=2: return
 	open_cards.append(i)
-	cue.emit("jump")
+	cue.emit("card_flip")
 	if open_cards.size()==2:
 		if cards[open_cards[0]]==cards[open_cards[1]]:
 			found.append_array(open_cards)
@@ -441,7 +451,7 @@ func _draw() -> void:
 	if size.x<=0 or size.y<=0: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
 	var bg_index:int=1 if mode=="catch" else 2 if mode=="runner" else 3 if mode=="rhythm" else 0
-	ArenaArt.scenario(self,Rect2(0,0,428,470),arena_skin if arena_skin>=0 else Games.realm(mode,difficulty))
+	realm_blend.draw(self,Rect2(0,0,428,470),arena_skin if arena_skin>=0 else Games.realm(mode,difficulty))
 	draw_rect(Rect2(1,1,426,468),Color("#10182a25"))
 	if mode in ["catch","runner"]:
 		box(Rect2(8,9,150,35),Color("#1c2b3ade"),Color("#d2b676"),12)
@@ -494,12 +504,11 @@ func _draw() -> void:
 			box(r,cc.darkened(.70) if shown else Color("#193d43"),cc if shown else Color("#b99b69"),11)
 			if width>.45:
 				if shown:
-					var face_h:=minf(48,r.size.x*.54)
-					portrait(r.get_center()-Vector2(0,10),cards[i],face_h)
-					title_at(DATA.SPECIES[cards[i]].element,Rect2(r.position+Vector2(0,57),Vector2(r.size.x,23)),Color.WHITE,13)
+					var face_h:=minf(67,r.size.x*.72)
+					portrait(r.get_center()-Vector2(0,9),cards[i],face_h)
+					title_at(DATA.SPECIES[cards[i]].element,Rect2(r.position+Vector2(0,r.size.y-26),Vector2(r.size.x,23)),Color.WHITE,13)
 				else:
-					draw_arc(r.get_center(),minf(25,r.size.x*.33),0,TAU,32,Color("#c6b77c99"),2,true)
-					SYMBOL.paint(self,r.get_center(),minf(17,r.size.x*.27),species,accent.lightened(.18))
+					Props.prop(self,r.grow(-3),Props.CARD)
 			if i in found and width>.8: star_at(r.position+Vector2(11,11),7,Color("#ffd77f"),4)
 	elif mode=="rhythm":
 		box(Rect2(12,11,404,73),Color("#211e4be9"),Color("#bfa16b"),12)
@@ -513,8 +522,9 @@ func _draw() -> void:
 			var col:=Color(DATA.SPECIES[idx].color)
 			var c:=r.get_center()-Vector2(0,9)
 			box(r,Color("#33284fda") if not lit else col.darkened(.20),col.lightened(.25),19)
-			draw_circle(c,44,Color(col.r,col.g,col.b,.18 if not lit else .41))
-			ArenaArt.gem(self,c,35 if not lit else 41,idx,3 if lit else 0)
+			Props.prop(self,Rect2(c-Vector2.ONE*47,Vector2.ONE*94),Props.MEDALLION,Color.WHITE if lit else Color(.78,.82,.94))
+			draw_circle(c,38,Color(col.r,col.g,col.b,.12 if not lit else .34))
+			ArenaArt.gem(self,c,30 if not lit else 37,idx,3 if lit else 0)
 			if lit: draw_arc(c,46,0,TAU,60,Color("#ffedb7"),3,true)
 			title_at(DATA.SPECIES[idx].element,Rect2(r.position+Vector2(0,98),Vector2(r.size.x,25)),Color.WHITE,15)
 		box(Rect2(14,412,400,48),Color("#211b41e4"),Color("#ab9374"),12)

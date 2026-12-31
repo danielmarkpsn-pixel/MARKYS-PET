@@ -3,7 +3,11 @@ extends RefCounted
 # exhaustion, care rewards, growth, or the save format.
 const Profiles=preload("res://scripts/draco_rig_profiles.gd")
 const Mouth=preload("res://scripts/draco_mouth_motion.gd")
-const CHANNELS:=10
+const Micro=preload("res://scripts/draco_micro_motion.gd")
+const CHANNELS:=12
+var micro:=Micro.new()
+var head_roll:=0.0
+var eye_bias:=0.0
 const BLINK_PERIOD:=[3.3,4.6,4.1,2.9,3.7,5.3]
 const FLEX_RATE:=[4.0,2.6,1.8,3.8,2.9,1.65]
 const FLEX_STRENGTH:=[.8,1.0,.78,1.15,.88,.65]
@@ -41,6 +45,8 @@ func _init()->void:
 
 func reset(species:int,stage:int)->void:
 	identity="%d:%d"%[species,stage]
+	micro.reset(species,stage)
+	head_roll=0;eye_bias=0
 	clock=0
 	blink_wait=rng.randf_range(.65,2.1)
 	blink_time=-1
@@ -66,13 +72,20 @@ static func blink_curve(u:float)->float:
 	if u<.48: return 1.0
 	return 1.0-smoothstep(.48,1.0,u)
 
-func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,activity:float,care:String,progress:float,gesture:float,breath_rate:float,meal:Dictionary={},refusal:float=0.0,expression:Dictionary={})->void:
+func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,activity:float,care:String,progress:float,gesture:float,breath_rate:float,meal:Dictionary={},refusal:float=0.0,expression:Dictionary={},tracking:=false)->void:
 	if identity!="%d:%d"%[species,stage]: reset(species,stage)
 	var dt:=clampf(delta,0,.10)
 	var pace_factor:=.65 if mood in ["tired","sick"] else 1.0
 	clock+=dt*pace_factor
 	var age:float=[.90,1.0,.90,.76,.55][stage]
 	var sleepy:=mood=="tired" or mood=="sick"
+	var occupied:=tracking or look.length_squared()>.001 or activity>.20 or care!="" or not meal.is_empty() or not expression.is_empty() or refusal>0.0
+	var subtle:=micro.advance(dt,mood,rest,occupied,breath_rate)
+	var asym_target:float=0.0 if rest or blink>.2 else float(subtle.eye_bias)
+	if mood=="angry" and not occupied: asym_target=.13
+	eye_bias=approach(eye_bias,asym_target,dt,14.0)
+	head_roll=approach(head_roll,float(subtle.head_roll)*age,dt,7.0)
+
 	if rest:
 		blink_time=-1
 		blink=0
@@ -101,8 +114,12 @@ func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,a
 		squint=lerpf(squint,0.0,clampf(float(expression.get("focus",0.0)),0,1))
 		squint=maxf(squint,float(expression.get("eyes",0.0)))
 	if expression.is_empty() and care in ["soap","stock_wash","feather"]: squint=maxf(squint,.28)
+	squint=maxf(squint,absf(asym_target)*.72)
 	eyes=approach(eyes,1.0 if rest else maxf(blink,squint),dt,28 if blink>.1 else 17)
+	var bias_limit:=minf(eyes,1.0-eyes)
+	eye_bias=clampf(eye_bias,-bias_limit,bias_limit)
 	var wanted:=look.limit_length(1.0) if not rest else Vector2.ZERO
+	if not occupied and not rest: wanted=subtle.look
 	if not expression.is_empty() and not rest:
 		wanted=wanted.lerp(expression.get("look",Vector2.ZERO),clampf(float(expression.get("look_mix",0.0)),0,1))
 	gaze=gaze.lerp(wanted,1.0-exp(-dt*13))
@@ -126,17 +143,17 @@ func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,a
 	meal_strength=approach(meal_strength,meal_target,dt,38 if meal_target>meal_strength else 15)
 	mouth_open=approach(mouth_open,aperture,dt,48 if not meal.is_empty() else 22)
 	var quiet:=clampf(float(expression.get("quiet",0.0)),0,1)
-	breath=sin(clock*breath_rate*(.53 if rest else 1.0))*(.75 if rest else 1.0)*(1.0-quiet*.45)
+	breath=float(subtle.breath)*(.75 if rest else 1.0)*(1.0-quiet*.45)
 	# Phase offsets and exponential lag give the tips their own inertia.
 	# No rigid translation of ears/horns, and the adult moves more slowly.
 	var pace:float=FLEX_RATE[species]*lerpf(.75,1.0,age)
 	var strength:float=FLEX_STRENGTH[species]*age*(.27 if rest else 1.0)*(1.0-quiet*.67)
 	var excitement:=clampf(activity*.7+gesture*.8,0,1)
-	var pulse:=sin(clock*pace)*(.55+.45*excitement)
-	var flick:=sin(clock*pace*.84-1.05)*(.55+.45*excitement)
-	tip_a=approach(tip_a,(pulse+head.x*.22)*strength,dt,10)
-	tip_b=approach(tip_b,(flick-head.x*.22)*strength,dt,8)
-	tail=approach(tail,(sin(clock*pace*.72-2.1)*(.45+.55*excitement)-head.x*.32)*strength,dt,5)
+	var pulse:=sin(clock*pace)*(.12+.44*excitement)+float(subtle.a)*.70
+	var flick:=sin(clock*pace*.84-1.05)*(.12+.44*excitement)+float(subtle.b)*.70
+	tip_a=approach(tip_a,clampf((pulse+head.x*.22)*strength,-1.0,1.0),dt,10)
+	tip_b=approach(tip_b,clampf((flick-head.x*.22)*strength,-1.0,1.0),dt,8)
+	tail=approach(tail,clampf((sin(clock*pace*.72-2.1)*(.16+.40*excitement)+float(subtle.tail)*.68-head.x*.32)*strength,-1.0,1.0),dt,5)
 
 static func rel(p:Vector2,l:Vector4)->Vector2:
 	return (p-Vector2(l.x,l.y))/Vector2(maxf(.001,l.z),maxf(.001,l.w))
@@ -153,11 +170,16 @@ func influences(p:Vector2)->Array[Vector2]:
 	var displacement:=Vector2.ZERO
 	var eyelid:=Vector2.ZERO
 	var pupil:=Vector2.ZERO
+	var eyelid_bias:=Vector2.ZERO
+	var eye_index:=0
 	for eye in [e1,e2]:
 		var d:=rel(p,eye)
 		# The entire painted eye compresses into a narrow line, keeping the
 		# original art's pigmentation instead of drawing replacement eyes.
-		eyelid.y-=d.y*eye.w*.72*weight(p,eye,.83,1.65)
+		var lid_delta:float=-d.y*eye.w*.72*weight(p,eye,.83,1.65)
+		eyelid.y+=lid_delta
+		eyelid_bias.y+=lid_delta*(1.0 if eye_index==0 else -1.0)
+		eye_index+=1
 		pupil+=Vector2(eye.z*.16,eye.w*.12)*weight(p,eye,.40,1.25)
 	var muzzle:=landmarks[2]
 	var m:=rel(p,muzzle)
@@ -175,10 +197,12 @@ func influences(p:Vector2)->Array[Vector2]:
 	var ft:=Vector2(minf(.043,t.z*.27),-minf(.029,t.w*.27))*weight(p,t,.35,1.36)*ground
 	var oral:Array[Vector2]=[Vector2.ZERO,Vector2.ZERO]
 	if not mouth_profile.is_empty(): oral=Mouth.displacement(p,mouth_profile)
-	return [chest,displacement,eyelid,pupil,mouth_deform,fa,fb,ft,oral[0],oral[1]]
+	var pivot:=Vector2(landmarks[3].x,landmarks[3].y)
+	var roll_weight:Vector2=(p-pivot).orthogonal()*head_weight*.68
+	return [chest,displacement,eyelid,pupil,mouth_deform,fa,fb,ft,oral[0],oral[1],eyelid_bias,roll_weight]
 
 func deformed(p:Vector2,w:Array[Vector2])->Vector2:
-	return p+w[0]*breath+w[1]*head+w[2]*eyes+w[3]*gaze*(1.0-eyes*.85)+w[4]*jaw*(1.0-meal_strength)+w[5]*tip_a+w[6]*tip_b+w[7]*tail+(w[8]*(1.0-mouth_open)+w[9]*mouth_open)*meal_strength
+	return p+w[0]*breath+w[1]*head+w[2]*eyes+w[3]*gaze*(1.0-eyes*.85)+w[4]*jaw*(1.0-meal_strength)+w[5]*tip_a+w[6]*tip_b+w[7]*tail+(w[8]*(1.0-mouth_open)+w[9]*mouth_open)*meal_strength+w[10]*eye_bias+w[11]*head_roll
 
 func mouth_uv()->Vector2:
 	if landmarks.size()!=8: return Vector2(.5,.47)
@@ -246,6 +270,6 @@ func update_mesh()->ArrayMesh:
 	# Reuse UVs, index buffer and GPU mesh; one vertex upload per visual frame.
 	# 2D vertices consist of two float32 components (8 bytes per vertex).
 	for i in range(points.size()):
-		frame[i]=points[i]+weights[0][i]*breath+weights[1][i]*head+weights[2][i]*eyes+weights[3][i]*gaze*(1.0-eyes*.85)+weights[4][i]*jaw*(1.0-meal_strength)+weights[5][i]*tip_a+weights[6][i]*tip_b+weights[7][i]*tail+(weights[8][i]*(1.0-mouth_open)+weights[9][i]*mouth_open)*meal_strength
+		frame[i]=points[i]+weights[0][i]*breath+weights[1][i]*head+weights[2][i]*eyes+weights[3][i]*gaze*(1.0-eyes*.85)+weights[4][i]*jaw*(1.0-meal_strength)+weights[5][i]*tip_a+weights[6][i]*tip_b+weights[7][i]*tail+(weights[8][i]*(1.0-mouth_open)+weights[9][i]*mouth_open)*meal_strength+weights[10][i]*eye_bias+weights[11][i]*head_roll
 	if mesh.get_surface_count()>0: mesh.surface_update_vertex_region(0,0,frame.to_byte_array())
 	return mesh

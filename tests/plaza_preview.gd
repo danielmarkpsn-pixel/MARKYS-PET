@@ -45,9 +45,7 @@ func run()->void:
 	ui.open_competition_cup();await capture("05-copa-retomada")
 	# The greeting plays several seconds of actual Foley. Let the audio
 	# server release the playback before shutting down the graphical runner.
-	for fx in ui.foley_players:
-		fx.stop()
-		fx.stream=null
+	ui.release_presentation_audio()
 	rival={}
 	g=null
 	await create_timer(.5).timeout

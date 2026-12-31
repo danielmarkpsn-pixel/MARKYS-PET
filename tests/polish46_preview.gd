@@ -31,4 +31,8 @@ func run()->void:
 	await capture("08-corrida")
 	ui.finish_game();ui.start_game("hurdles",1);ui.arcade.started=true;await create_timer(1.5).timeout
 	await capture("09-trilha")
+	ui.release_presentation_audio()
+	await create_timer(.35).timeout
+	root.remove_child(ui);ui.queue_free();await process_frame
+	await create_timer(.25).timeout
 	quit()

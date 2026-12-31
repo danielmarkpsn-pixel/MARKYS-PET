@@ -1066,6 +1066,17 @@ func finish_location_transition()->void:
 	portal_overlay=null
 	portal_busy=false
 
+func release_presentation_audio()->void:
+	app_active=false
+	set_process(false)
+	# AudioServer releases playback on the next mix; clear dynamic clips
+	# before a preview or application teardown, not while normal navigation.
+	if is_instance_valid(soundscape):soundscape.set_scene("",false,false,false)
+	for player in [sound_player,voice_player,meal_player]+foley_players:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream=null
+
 func sync_soundscape()->void:
 	if not is_instance_valid(soundscape): return
 	soundscape.set_scene(screen,pet.sleeping,pet.sound and music_enabled,app_active and motion_focused)
@@ -3098,12 +3109,18 @@ func update_live_level(points:int)->void:
 	var unlocked:=Games.max_level(points)
 	if unlocked<=game_difficulty: return
 	game_difficulty=unlocked
+	if is_instance_valid(star_board):star_board.set_arena_level(unlocked)
 	if is_instance_valid(arcade):
+		if arcade.has_method("set_arena_level"):arcade.set_arena_level(unlocked)
 		arcade.difficulty=unlocked
 		if game_kind=="dash": arcade.run.difficulty=unlocked
 	if is_instance_valid(game_level_label):
 		game_level_label.text="Nível %d · %s"%[unlocked,Games.level_name(unlocked)]
 		game_level_label.add_theme_color_override("font_color",GOLD)
+		if DisplayServer.get_name()!="headless":
+			game_level_label.pivot_offset=game_level_label.size*.5
+			game_level_label.scale=Vector2(1.075,1.075)
+			create_tween().bind_node(game_level_label).tween_property(game_level_label,"scale",Vector2.ONE,.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	play_game_foley("level_up",-6)
 
 func next_game_level()->int:
@@ -3223,7 +3240,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.46")
+	footer("Encantics • Versão 0.47")
 
 func load_music_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -3342,7 +3359,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.46")
+	footer("Encantics • Versão 0.47")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -4156,7 +4173,21 @@ func on_game_cue(kind:String)->void:
 		"kick": play_game_foley("bolt",-8)
 		"warning": play_game_foley("error",-19)
 		"shield": play_game_foley("bump",-7)
-		"win": play_game_foley("crystal" if game_kind in ["catch","match","portals"] else "tile")
+		"card_flip": play_game_foley("open",-19)
+		"crystal_swap": play_game_foley("select",-16)
+		"flask_pick": play_game_foley("object",-15)
+		"piece_turn": play_game_foley("toggle",-19)
+		"piece_place": play_game_foley("tile",-8)
+		"lantern_pick": play_game_foley("crystal",-11)
+		"altar_bank": play_game_foley("confirm",-9)
+		"win":
+			match game_kind:
+				"catch","match","portals": play_game_foley("crystal",-9)
+				"memory","alchemy","mosaic","rhythm": play_game_foley("confirm",-12)
+				"islands","hurdles": play_game_foley("landing",-12)
+				"wings": play_game_foley("wing",-12)
+				"lanterns": play_game_foley("tile",-12)
+				_: play_game_foley("tile",-11)
 		"miss": play_game_foley("drop",-12)
 		"pour": play_game_foley("pour")
 		"jump": play_game_foley("flutter" if game_kind=="catch" else "tile",-12)

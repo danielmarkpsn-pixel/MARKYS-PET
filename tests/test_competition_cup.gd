@@ -77,9 +77,17 @@ func run()->void:
 	# Simulate both AI teams and verify autonomous interactions under actual rules.
 	g.reset_kickoff()
 	for a in g.actors: a.ai=0.
+	g.rng.seed=47
 	var rival_start_2:Vector2=g.actors[2].p
-	sim(g,15)
-	check(g.actors[2].p.distance_to(rival_start_2)>12 and (g.last_touch>=0 or g.team_scores[0]+g.team_scores[1]>1),"orb rivals navigate and interact with the ball")
+	var max_rival_distance:=0.0
+	var touched:=false
+	# Observe the entire sequence: a real goal resets positions and last
+	# touch, so checking only the final instant can miss successful play.
+	for tick in range(750):
+		g.advance(.02)
+		max_rival_distance=maxf(max_rival_distance,g.actors[2].p.distance_to(rival_start_2))
+		touched=touched or g.last_touch>=0 or g.team_scores[0]+g.team_scores[1]>1
+	check(max_rival_distance>12 and touched,"orb rivals navigate and interact with the ball")
 	ui.finish_game()
 	# Storm markers warn before scoring impact, and a missed dodge is recoverable.
 	g=start(ui,"storm_circle",1);tap(g,g.actors[0].p)

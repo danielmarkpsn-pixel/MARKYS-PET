@@ -1,3 +1,11 @@
+# v0.47 — Personalidade visual e oficinas encantadas
+
+- Microposturas com ritmos não periódicos por espécie, olhares iniciados pelos olhos, inclinação localizada da cabeça, piscadas assimétricas suaves, respiração com inspiração/expiração e inércia de cauda, cristas, barbatanas e asas. Interrompem-se ao tocar, cuidar, caminhar ou dormir; adultos descansam entre gestos. Os 30 mapas anatômicos existentes preservam os pés e os pontos de cuidado.
+- Seis cristais ilustrados de silhuetas diferentes e seis adereços originais (cartas, frascos com menisco, plataformas, altar, encaixes e medalhões), usados em diversas provas. Cartas em 4×3, frascos com quatro camadas internas e sinais, alvos e encaixes legíveis.
+- Disparada e Trilha com novos quadros traseiros de salto e deslizamento para as seis espécies, escala comum e âncoras nos pés; eliminação de polígonos degenerados na perspectiva do horizonte.
+- Dissolução do cenário durante a subida de nível das provas de ação, preservando tabuleiro, interação, pontuação e tempo; a Disparada mantém seus biomas por distância. Foley contextual: virar carta, trocar cristal, escolher frasco, girar/encaixar peça, recolher/depositar lanterna. Sem novas trilhas nesta etapa.
+- Testes de geometria, 30 formas, seis personalidades, transição durante partida e captura gráfica. Multiplayer público continua desativado até o playtest em aparelhos reais. APK não gerado.
+
 # v0.46 — Nascimento, descanso, níveis e corrida em profundidade
 
 - Incubação de 60 segundos ativos, antecipação de 3 s por aquecimento a cada 5 s; migração proporcional de ovos antigos. Nascimento narrado com ruptura da casca superior, cabeça espiando, salto e pouso sobre o ninho.

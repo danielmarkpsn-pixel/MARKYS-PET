@@ -11,9 +11,6 @@ signal cue(kind:String)
 signal completed
 const Run=preload("res://scripts/dash_run.gd")
 const Pet=preload("res://scripts/pet_state.gd")
-const Frames=preload("res://scripts/draco_motion_frames.gd")
-const Pose=preload("res://scripts/draco_pose_motion.gd")
-const REALM=preload("res://assets/realm.webp")
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
 const DISPLAY_FONT=preload("res://fonts/Fraunces_700Bold.ttf")
 const W:=436.0
@@ -21,8 +18,6 @@ const H:=650.0
 const CX:=218.0
 const HORIZON:=188.0
 const NEAR:=559.0
-const WALK_NAMES:=["flamy","aqualy","leafy","sky","lumy","shadow"]
-const JUMP_NAMES:=["fire_water","nature_air","light_shadow"]
 const GOLD:=Color("#ffdf92")
 const PAPER:=Color("#fff3d7")
 const PALETTES:=[
@@ -37,14 +32,7 @@ var energy_start:=100.0
 var food_start:=100.0
 var fixed_seed:=-1
 var run:=Run.new()
-var walk_tex:Texture2D
-var jump_tex:Texture2D
-var walk_regions:Array[Rect2]=[]
-var jump_regions:Array[Rect2]=[]
-var pose:=Pose.new()
-var accent:=Color.WHITE
 var last_tilt:=0.0
-var last_facing:=1.0
 var gesture_down:=false
 var gesture_consumed:=false
 var gesture_origin:=Vector2.ZERO
@@ -65,13 +53,6 @@ var score:int:
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	clip_contents=true
-	accent=Color(Pet.SPECIES[species].color)
-	var walk_path:String="res://assets/motion_walk_"+WALK_NAMES[species]+".webp"
-	var jump_path:String="res://assets/motion_jump_"+JUMP_NAMES[species/2]+".webp"
-	walk_tex=load(walk_path)
-	jump_tex=load(jump_path)
-	walk_regions=Frames.for_path(walk_path)
-	jump_regions=Frames.for_path(jump_path)
 	var seed_value:int=fixed_seed if fixed_seed>=0 else int(Time.get_ticks_usec())+randi()
 	run.difficulty=difficulty
 	run.start(seed_value,energy_start,food_start)
@@ -129,7 +110,6 @@ func _process(delta:float)->void:
 	run.advance(delta)
 	var direction:=run.lane_pos-before
 	last_tilt=lerpf(last_tilt,clampf(direction/maxf(.001,delta)*.025,-.19,.19),1.0-exp(-delta*18.0))
-	if absf(direction)>.005: last_facing=signf(direction)
 	flash=maxf(0,flash-delta)
 	for i in range(particles.size()-1,-1,-1):
 		var particle:=particles[i]
@@ -201,6 +181,11 @@ func polygon(coords:Array,col:Color)->void:
 func quad(a:Vector2,b:Vector2,c:Vector2,d:Vector2,col:Color)->void:
 	polygon([a,b,c,d],col)
 
+func track_strip_visible(far_z:float,near_z:float)->bool:
+	# A clamped sliver at the horizon can project to less than a fraction
+	# of a pixel: no actual stone is visible, and the four vertices collapse.
+	return far_z>near_z and project(1.0,near_z).y-project(1.0,far_z).y>=.25
+
 func box(rect:Rect2,col:Color,edge:Color,radius:=10,width:=1)->void:
 	var key:=str(col)+str(edge)+str(radius)+str(width)
 	if not style_cache.has(key):
@@ -255,7 +240,7 @@ func draw_track(palette:Array)->void:
 	for n in range(last,first-1,-1):
 		var far_z:=clampf((n+1)*stripe_length-run.distance,-15,Run.LOOK)
 		var near_z:=clampf(n*stripe_length-run.distance,-15,Run.LOOK)
-		if far_z<=near_z: continue
+		if not track_strip_visible(far_z,near_z): continue
 		for i in range(3):
 			var lo:=float(i)-.5
 			var hi:=float(i)+.5
@@ -367,22 +352,8 @@ func draw_pickup(ob:Dictionary,z:float)->void:
 		draw_line(p+Vector2(-14,0)*s,p+Vector2(-14,-12)*s,Color("#d8a5ff"),maxf(.8,6*s),true)
 		draw_line(p+Vector2(14,0)*s,p+Vector2(14,-12)*s,Color("#d8a5ff"),maxf(.8,6*s),true)
 
-func pose_info(id:int)->Dictionary:
-	var region:Rect2
-	var tex:Texture2D
-	var ratio:=1.0
-	if id in [5,6]:
-		region=jump_regions[growth_stage*4+(species%2)*2+id-5]
-		tex=jump_tex
-		ratio=.64 if id==5 else .92
-	else:
-		region=walk_regions[growth_stage*4+clampi(id-1,0,3)]
-		tex=walk_tex
-		var mean:=0.0
-		for i in range(4): mean+=walk_regions[growth_stage*4+i].size.y*.25
-		ratio=clampf(region.size.y/maxf(1,mean),.95,1.05)
-	var h:float=[86.0,96.0,103.0,110.0,115.0][growth_stage]*ratio
-	return {"tex":tex,"region":region,"size":Vector2(h*region.size.x/region.size.y,h),"ratio":ratio}
+func runner_height()->float:
+	return [91.0,103.0,113.0,123.0,134.0][growth_stage]
 
 func draw_draco()->void:
 	var foot:=Vector2(project_x(run.lane_pos,0),NEAR)
@@ -396,12 +367,11 @@ func draw_draco()->void:
 	# the running gait. Jumping/slide never distorts the whole sprite.
 	var phase:=run.distance*.36
 	var bob:float=-absf(sin(phase*PI*2.0))*2.2 if run.jump_age<0 and not run.sliding() else 0.0
-	var height:float=[91.0,103.0,113.0,123.0,134.0][growth_stage]
-	if run.sliding(): height*=.69
+	var height:=runner_height()
 	var pos:=foot+Vector2(0,bob-l*96.0)
 	var alpha:=.48 if run.invul>0 and int(run.invul*11)%2==0 else 1.0
 	draw_set_transform(pos*scene_scale,last_tilt,scene_scale)
-	RearArt.rear(self,Vector2.ZERO,species,height,phase if run.jump_age<0 and not run.sliding() else 0.0,alpha)
+	RearArt.rear(self,Vector2.ZERO,species,height,phase,alpha,"slide" if run.sliding() else "jump" if run.jump_age>=0 else "run")
 	draw_set_transform(Vector2.ZERO,0,scene_scale)
 	if run.shield_left>0:
 		draw_arc(pos-Vector2(0,height*.48),height*.60,0,TAU,46,Color("#91e5f5b0"),2.2,true)

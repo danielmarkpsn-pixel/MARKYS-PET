@@ -1,5 +1,6 @@
 extends Control
 const RearArt=preload("res://scripts/runner_art.gd")
+const Props=preload("res://scripts/arcade_prop_art.gd")
 # Original Encantics action stations. Simulation is frame-rate independent and
 # the player touches the scene, not an overlay of directional buttons.
 signal scored(points:int)
@@ -33,6 +34,14 @@ var species:=0
 var growth_stage:=0
 var difficulty:=1
 var arena_skin:=0
+const RealmBlend=preload("res://scripts/arena_realm_blend.gd")
+var realm_blend:=RealmBlend.new()
+func set_arena_level(level:int)->void:
+	if realm_blend.target<0:realm_blend.reset(arena_skin)
+	arena_skin=Games.realm(mode,level)
+	realm_blend.change(arena_skin)
+	queue_redraw()
+
 var fixed_seed:=-1
 var active:=true
 var score:=0
@@ -155,6 +164,7 @@ func _process(delta:float)->void:
 
 func advance(delta:float)->void:
 	if not active or not is_finite(delta) or delta<=0: return
+	realm_blend.advance(delta)
 	var remaining:=minf(delta,.12)
 	while remaining>0.0001 and active:
 		var step:=minf(remaining,1.0/100.0)
@@ -397,9 +407,9 @@ func step_lanterns(dt:float)->void:
 				if cargo>0: cargo=0;cue.emit("miss");invulnerable=1.0;burst(actor,Color("#ffb2ad"),10)
 				else: fail(actor)
 		elif cargo<3 and actor.distance_to(o.p)<29:
-			cargo+=1;cue.emit("win");burst(o.p,GOLD,7);objects.remove_at(i);spawn_lantern()
+			cargo+=1;cue.emit("lantern_pick");burst(o.p,GOLD,7);objects.remove_at(i);spawn_lantern()
 	if cargo>0 and actor.distance_to(shrine)<49:
-		bank+=cargo;gain(cargo,shrine);cargo=0;cue.emit("burst")
+		bank+=cargo;gain(cargo,shrine);cargo=0;cue.emit("altar_bank")
 
 func text_at(message:String,at:Vector2,color:=CREAM,fs:=16)->void:
 	draw_string(FONT,at,message,HORIZONTAL_ALIGNMENT_CENTER,W-20,fs,color)
@@ -421,16 +431,13 @@ func polygon(points:Array,c:Color)->void:
 	draw_colored_polygon(PackedVector2Array(points),c)
 
 func island(p:Vector2,w:float,index:int)->void:
-	var x:=w*.5
-	var stone:=Color("#374b58") if arena_skin in [0,1] else Color("#3e4659") if arena_skin in [3,5] else Color("#65533c")
-	polygon([p+Vector2(-x,3),p+Vector2(x,3),p+Vector2(x*.76,19),p+Vector2(x*.17,37),p+Vector2(-x*.19,30),p+Vector2(-x*.73,18)],stone.darkened(.32))
-	polygon([p+Vector2(-x,0),p+Vector2(x,0),p+Vector2(x*.72,15),p+Vector2(-x*.7,16)],stone.lightened(.35))
-	polygon([p+Vector2(-x,0),p+Vector2(-x*.8,-7),p+Vector2(x*.82,-7),p+Vector2(x,0),p+Vector2(x*.68,7),p+Vector2(-x*.72,7)],Color("#9ab481") if arena_skin in [1,4] else Color("#b6b4dc"))
-	draw_line(p+Vector2(-x*.80,-5),p+Vector2(x*.8,-5),CREAM,1.4,true)
-	for i in range(3):
-		var q:=p+Vector2((i-1)*x*.47,14+float(i%2)*7)
-		A.gem(self,q,5.2,(species+index+i)%6,0,.86)
-	if index>best_platform: A.gem(self,p-Vector2(0,19),6.5,(species+index)%6,0,.85)
+	# The grassy surface stays at the physics platform's exact Y coordinate.
+	var tint:=Color.WHITE
+	if arena_skin in [2,5]:tint=Color(1.0,.83,.91)
+	elif arena_skin in [0,3]:tint=Color(.86,.93,1.0)
+	var h:=w*Props.PROP_REGIONS[Props.ISLAND].size.y/Props.PROP_REGIONS[Props.ISLAND].size.x
+	Props.prop(self,Rect2(p-Vector2(w*.5,7),Vector2(w,h)),Props.ISLAND,tint)
+	if index>best_platform:A.gem(self,p-Vector2(0,17),8,(species+index)%6,0,.9)
 
 func draw_gates()->void:
 	for gate in objects:
@@ -458,9 +465,14 @@ func hurdle_project(lane:float,distance:float)->Vector2:
 	var d:=hurdle_depth(distance)
 	return Vector2(W*.5+lane*(14.0+152.0*d),lerpf(83.0,FLOOR,d))
 
+func hurdle_strip_visible(far_z:float,near_z:float)->bool:
+	return far_z>near_z and hurdle_project(0,near_z).y-hurdle_project(0,far_z).y>=.25
+
 func draw_ground()->void:
 	# Same collision simulation, now presented as a forward-running trail.
-	var palette:=Color("#986052") if arena_skin in [2,4] else Color("#576b85")
+	var old_palette:=Color("#986052") if realm_blend.from in [2,4] else Color("#576b85")
+	var new_palette:=Color("#986052") if arena_skin in [2,4] else Color("#576b85")
+	var palette:=old_palette.lerp(new_palette,realm_blend.mix_value())
 	var far:=475.0
 	polygon([hurdle_project(-1,far),hurdle_project(1,far),hurdle_project(1,-30),hurdle_project(-1,-30)],palette.darkened(.48))
 	var stripe:=30.0
@@ -469,7 +481,7 @@ func draw_ground()->void:
 	for n in range(last,first-1,-1):
 		var z0:=clampf(n*stripe-stream_distance,-30,far)
 		var z1:=clampf((n+1)*stripe-stream_distance,-30,far)
-		if z1<=z0: continue
+		if not hurdle_strip_visible(z1,z0): continue
 		var left:=hurdle_project(-.95,z1)
 		var right:=hurdle_project(.95,z1)
 		var lr:=hurdle_project(.95,z0)
@@ -503,7 +515,7 @@ func draw_ground()->void:
 	draw_circle(Vector2.ZERO,32.0*(1-clampf(lift/150,0,.45)),Color(.07,.05,.10,.46))
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
 	var height:float=[72.,82.,90.,99.,108.][growth_stage]
-	RearArt.rear(self,foot-Vector2(0,lift),species,height,gait if grounded else 0.0,.48 if invulnerable>0 and fposmod(clock,.12)<.052 else 1.0)
+	RearArt.rear(self,foot-Vector2(0,lift),species,height,gait,.48 if invulnerable>0 and fposmod(clock,.12)<.052 else 1.0,"run" if grounded else "jump")
 
 func draw_targets()->void:
 	var p:=actor-Vector2(0,13)
@@ -513,9 +525,8 @@ func draw_targets()->void:
 		var q:Vector2=o.p;var r:=float(o.r)
 		draw_line(Vector2(q.x,52),q-Vector2(0,r),Color(.86,.79,.57,.38),1.3,true)
 		draw_circle(q+Vector2(0,4),r+5,Color(.03,.03,.13,.45))
-		draw_circle(q,r+4,Color("#473447") if o.decoy else Color("#263e54"))
-		draw_arc(q,r+3,0,TAU,36,Color("#f3a38d") if o.decoy else GOLD,2.5,true)
-		A.gem(self,q,r*.72,(species+int(o.id))%6,1 if o.decoy else 0)
+		Props.prop(self,Rect2(q-Vector2.ONE*(r+5),Vector2.ONE*(r+5)*2),Props.MEDALLION,Color(1,.60,.65) if o.decoy else Color.WHITE)
+		A.gem(self,q,r*.65,(species+int(o.id))%6,1 if o.decoy else 0)
 		if o.decoy:
 			draw_line(q-Vector2(12,12),q+Vector2(12,12),Color("#ffb5a7"),3,true)
 			draw_line(q+Vector2(-12,12),q+Vector2(12,-12),Color("#ffb5a7"),3,true)
@@ -536,11 +547,10 @@ func draw_targets()->void:
 	draw_string(FONT,Vector2(10,H-13),ELEMENTS[species][4],HORIZONTAL_ALIGNMENT_CENTER,W-20,15,CREAM)
 
 func draw_festival()->void:
-	draw_circle(shrine,47,Color("#294c58"))
-	draw_arc(shrine,47,0,TAU,48,GOLD,3,true)
-	draw_arc(shrine,38,0,TAU,48,Color("#a4e3cc"),1.6,true)
-	for i in range(6):
-		A.gem(self,shrine+Vector2.from_angle(i*TAU/6)*33,8,(species+i)%6)
+	draw_circle(shrine,47,Color("#294c5870"))
+	Props.prop(self,Rect2(shrine-Vector2(55,45),Vector2(110,85)),Props.ALTAR)
+	draw_arc(shrine,47,0,TAU,48,Color("#a4e3cc99"),1.6,true)
+	for i in range(cargo):A.gem(self,shrine+Vector2((i-1)*11,-13),6,species+i,0,.8)
 	for o in objects:
 		var p:Vector2=o.p
 		if o.kind=="lantern":
@@ -558,7 +568,7 @@ func draw_festival()->void:
 func _draw()->void:
 	if size.x<=0 or size.y<=0 or standing_tex==null: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
-	A.scenario(self,Rect2(0,0,W,H),arena_skin)
+	realm_blend.draw(self,Rect2(0,0,W,H),arena_skin)
 	draw_rect(Rect2(0,0,W,H),Color(.05,.07,.13,.18))
 	# Light depth on the board. Direction of drifting scenery depends on
 	# actual scrolling distance, independent from decorative UI.

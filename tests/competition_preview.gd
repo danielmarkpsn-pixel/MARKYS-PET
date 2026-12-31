@@ -52,5 +52,8 @@ func run()->void:
 		healthy(ui);ui.open_competition_cup()
 		if ui.cup.cursor==1:await capture("05-classificacao-parcial")
 	await capture("06-classificacao-final")
-	root.remove_child(ui);ui.queue_free();await process_frame
+	ui.release_presentation_audio()
+	await create_timer(.35).timeout
+	root.remove_child(ui);ui.queue_free();ui=null;await process_frame
+	await create_timer(.25).timeout
 	quit()

@@ -6,6 +6,7 @@ var difficulty:=1
 var arena_skin:=-1
 const State=preload("res://scripts/crystal_match_state.gd")
 const Art=preload("res://scripts/arcade_art.gd")
+const Props=preload("res://scripts/arcade_prop_art.gd")
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
 const TITLE=preload("res://fonts/Fraunces_700Bold.ttf")
 const W:=428.0
@@ -48,7 +49,7 @@ func press_at(p:Vector2)->void:
 	if i<0 or state.phase!="idle" or not active: return
 	if chosen==i: chosen=-1
 	elif state.neighbor(chosen,i):
-		state.request_swap(chosen,i);chosen=-1;cue.emit("jump")
+		state.request_swap(chosen,i);chosen=-1;cue.emit("crystal_swap")
 	else: chosen=i
 	queue_redraw()
 func clear_gesture()->void:
@@ -64,7 +65,7 @@ func move_drag(p:Vector2)->void:
 	# locks once, not by where the finger happens to leave the board.
 	drag_consumed=true
 	var other:=pressed+(1 if d.x>0 else -1) if absf(d.x)>absf(d.y) else pressed+(State.N if d.y>0 else -State.N)
-	if state.neighbor(pressed,other) and state.request_swap(pressed,other): cue.emit("jump")
+	if state.neighbor(pressed,other) and state.request_swap(pressed,other): cue.emit("crystal_swap")
 	chosen=-1
 func end_drag(p:Vector2)->void:
 	if pressed>=0 and not drag_consumed:
@@ -109,7 +110,9 @@ func _draw()->void:
 	for i in range(state.board.size()):
 		var c:=center(i)
 		var selected:=i==chosen or i==pressed
-		box(Rect2(c-Vector2.ONE*(STEP/2-2),Vector2.ONE*(STEP-4)),Color("#28465a") if selected else Color("#24324d") if (i%State.N+i/State.N)%2==0 else Color("#1d2c43"),GOLD if selected else Color("#415773"),7)
+		var socket:=Rect2(c-Vector2.ONE*(STEP/2-2),Vector2.ONE*(STEP-4))
+		Props.prop(self,socket,Props.TILE,Color.WHITE if selected else Color(.73,.81,.92))
+		if selected:draw_rect(socket.grow(-1),GOLD,false,2.0)
 	for i in range(state.board.size()):
 		var p:=center(i)
 		var fade:=1.0

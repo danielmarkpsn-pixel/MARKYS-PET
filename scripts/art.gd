@@ -287,6 +287,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func oval(p: Vector2, r: Vector2, color: Color, border: Color = Color.TRANSPARENT, width := 2.5) -> void:
+	if r.x<=.005 or r.y<=.005:return
 	var pts := PackedVector2Array()
 	for point in circle_points:
 		pts.append(p + point*r)
@@ -693,6 +694,7 @@ func advance_life(delta:float)->void:
 	var meal:Dictionary={}
 	var refusal:=0.0
 	var expression:Dictionary={}
+	var tracking:=false
 	if is_instance_valid(world):
 		resting=world.resting
 		care=world.care_kind
@@ -714,14 +716,11 @@ func advance_life(delta:float)->void:
 			target=world.prop.position
 			attentive=true
 		if attentive and not resting:
+			tracking=true
 			var face:Vector2=world.visual_feet()-Vector2(0,world.body_height*.66*world.visual_scale())
 			var diff:Vector2=target-face
 			look=Vector2(diff.x*world.visual_facing,diff.y)/Vector2(110,115)
-		else:
-			# A quiet curious glance, with long pauses instead of a metronome.
-			var glance:=pow(maxf(0.0,sin(t*.63+species)),5)
-			look=Vector2(sin(t*.89+species)*.38,-.13)*glance
-	life.step(delta,species,stage,mood,resting,look,activity,care,progress,gesture,float(Personality.profile(species).breath),meal,refusal,expression)
+	life.step(delta,species,stage,mood,resting,look,activity,care,progress,gesture,float(Personality.profile(species).breath),meal,refusal,expression,tracking)
 	var raw:=raw_body_pose()
 	# Balance is already choreographed by physical events; its safety and
 	# recovery timings must stay exact. Other body gestures ease in/out.

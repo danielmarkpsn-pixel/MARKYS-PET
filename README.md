@@ -8,7 +8,10 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.46)
+## Estado atual (v0.47)
+
+- Seis personalidades com pausas, movimentos localizados de olhos, cabeça, asas, cauda, barbatanas e cristas; respiração mais orgânica. Novos quadros traseiros de salto e deslizamento, sem encolher o Draco inteiro.
+- Cristais elementais próprios, frascos de vidro, cartas, ilhas, altar e alvos ilustrados. Mudança de cenário gradual por nível em provas de ação, mantendo os objetos e o relógio; correção da pista no horizonte. Efeitos contextuais aproveitam a biblioteca sonora já existente.
 
 - Ovo: 60 s ativos, aquecimento reduz 3 s com intervalo de 5 s; ruptura da parte superior da casca, Draco espiando, salto e pouso no ninho, narração textual e efeitos próprios.
 - Sono no colchão; projeção mágica permite jogar durante o descanso, sem desgaste adicional. 17 tutoriais por toque, três níveis automáticos (durante 10 provas de ação, na próxima partida em desafios de lógica e competição). Corridas com câmera traseira, novas ilustrações e profundidade; inclinação leve mais sensível.
@@ -87,7 +90,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.46-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.47-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

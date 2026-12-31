@@ -104,6 +104,7 @@ jobs:
           godot --headless --path . --script res://tests/test_plaza_journal.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_soundscape_transition.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_v46_polish.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_v47_refinement.gd --fixed-fps 60 | tee -a build/test-results.txt
           node --test online/*.test.mjs | tee -a build/test-results.txt
           node online/coop_playtest_server.mjs "$RUNNER_TEMP/encantics-coop-url" > build/duo-server.log 2>&1 &
           server=$!
@@ -111,36 +112,38 @@ jobs:
           for i in {1..100}; do test -s "$RUNNER_TEMP/encantics-coop-url" && break; sleep .1; done
           ENCANTICS_COOP_TEST_URL="$(cat "$RUNNER_TEMP/encantics-coop-url")" timeout 75 godot --headless --path . --script res://tests/coop_http_playtest.gd | tee build/duo-playtest.log
 
-      - name: Validar arenas e Copa dos Dracos
+      - name: Validar arenas e capturas gráficas
         if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         shell: bash
         run: |
           set -euo pipefail
-          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --script res://tests/competition_preview.gd 2>&1 | tee build/preview43.log
-          test -s build/screenshots/v43-03-rune_claim.png
-          test -s build/screenshots/v43-06-classificacao-final.png
-          ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview43.log
-          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --script res://tests/test_soundscape_transition.gd 2>&1 | tee build/transition45.log
-          ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/transition45.log
-          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --verbose --script res://tests/plaza_preview.gd 2>&1 | tee build/preview44.log
-          test -s build/screenshots/v44-02-praca.png
-          test -s build/screenshots/v44-04-cumprimento.png
-          test -s build/screenshots/v44-05-copa-retomada.png
-          ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview44.log
-          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --script res://tests/polish46_preview.gd 2>&1 | tee build/preview46.log
-          test -s build/screenshots/v46-03-espiando.png
-          test -s build/screenshots/v46-06-cama.png
-          test -s build/screenshots/v46-08-corrida.png
-          ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview46.log
+          result=0
+          preview() {
+            local script="$1" log="$2"
+            shift 2
+            if ! xvfb-run -a timeout 120 godot --path . --resolution 480x900 --audio-driver Dummy --script "res://tests/$script.gd" 2>&1 | tee "build/$log.log"; then result=1; fi
+            if grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' "build/$log.log"; then result=1; fi
+            for capture in "$@"; do
+              if ! test -s "build/screenshots/$capture.png"; then echo "Missing capture $capture"; result=1; fi
+            done
+          }
+          preview competition_preview preview43 v43-03-rune_claim v43-06-classificacao-final
+          preview test_soundscape_transition transition45
+          preview plaza_preview preview44 v44-02-praca v44-04-cumprimento v44-05-copa-retomada
+          preview polish46_preview preview46 v46-03-espiando v46-06-cama v46-08-corrida
+          preview polish47_preview preview47 v47-02-match v47-02-alchemy v47-06-salto v47-07-deslize
+          exit "$result"
       - name: Disponibilizar prévia focada
         if: always() && github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.46-PREVIA
+          name: ENCANTICS-v0.47-PREVIA
           path: |
             build/screenshots/v43-*.png
             build/screenshots/v44-*.png
             build/screenshots/v46-*.png
+            build/screenshots/v47-*.png
+            build/preview47.log
             build/preview46.log
             build/preview43.log
             build/preview44.log
@@ -247,19 +250,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.46-debug.apk"
-          test -s build/Encantics-v0.46-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.46-debug.apk
-          (cd build && sha256sum Encantics-v0.46-debug.apk > SHA256SUMS.txt)
-          printf "Versão: 0.46.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.47-debug.apk"
+          test -s build/Encantics-v0.47-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.47-debug.apk
+          (cd build && sha256sum Encantics-v0.47-debug.apk > SHA256SUMS.txt)
+          printf "Versão: 0.47.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.46-ANDROID
+          name: ENCANTICS-v0.47-ANDROID
           path: |
-            build/Encantics-v0.46-debug.apk
+            build/Encantics-v0.47-debug.apk
             build/SHA256SUMS.txt
             build/BUILD_INFO.txt
             build/test-results.txt

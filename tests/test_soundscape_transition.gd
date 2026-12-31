@@ -75,6 +75,9 @@ func run()->void:
 				check(false,"invalid or consecutively repeated sample: "+kind)
 			last=clip
 	check(count>=20,"independent variation pools cover at least 20 samples")
-	root.remove_child(ui);ui.queue_free();await process_frame;await process_frame
+	ui.release_presentation_audio()
+	await create_timer(.35).timeout
+	root.remove_child(ui);ui.queue_free();ui=null;await process_frame
+	await create_timer(.25).timeout;await process_frame
 	print("SOUNDSCAPE AND LOCATION TESTS: %d failures"%failures)
 	quit(1 if failures else 0)

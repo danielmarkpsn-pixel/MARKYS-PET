@@ -1,6 +1,7 @@
 extends SceneTree
 const Run=preload("res://scripts/dash_run.gd")
 const View=preload("res://scripts/crystal_dash.gd")
+const Rear=preload("res://scripts/runner_art.gd")
 const Pet=preload("res://scripts/pet_state.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 const Cloud=preload("res://scripts/cloud_archive.gd")
@@ -105,14 +106,19 @@ func run_tests()->void:
 	check(r.elapsed>=74 and r.crystals>60 and r.lives==3 and r.biome()>=0,"75s real runner remains playable beyond 20 points: %d crystals, %dm"%[r.crystals,floori(r.distance)])
 	check(r.wave_index>30 and r.objects.size()<100 and r.waves.size()<=20,"infinite generation memory remains bounded")
 	check(r.energy_used>0 and r.food_used>0 and r.dirt_used>0,"running consumes energy, hunger and hygiene")
-	# Actual 30 illustrated playable forms, not a generic placeholder.
+	# The actual rear action frames used by the draw function, at every age scale.
 	for species in range(6):
 		for stage in range(5):
 			var view:=View.new()
 			view.species=species; view.growth_stage=stage; view.fixed_seed=12; view.size=Vector2(436,650)
 			root.add_child(view)
 			view.set_process(false)
-			check(view.walk_regions.size()==20 and view.jump_regions.size()==20 and view.walk_tex.resource_path.contains(View.WALK_NAMES[species]) and view.pose_info(6).region==view.jump_regions[stage*4+(species%2)*2+1],"element %d age %d uses original running and jumping art"%[species,stage])
+			var h:=view.runner_height()
+			var a:=Rear.frame_info(species,h,0.0)
+			var b:=Rear.frame_info(species,h,.5)
+			var jump:=Rear.frame_info(species,h,0.0,"jump")
+			var slide:=Rear.frame_info(species,h,0.0,"slide")
+			check(a.path==Rear.A_PATH and b.path==Rear.B_PATH and jump.path==Rear.JUMP_PATH and slide.path==Rear.CROUCH_PATH and a.scale==b.scale and a.scale==jump.scale and a.scale==slide.scale and slide.rect.size.y<a.rect.size.y,"element %d age %d uses four real rear poses at shared scale"%[species,stage])
 			root.remove_child(view);view.queue_free()
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_dash_test.json"

@@ -3,10 +3,20 @@ signal tapped(index:int)
 const Pointer=preload("res://scripts/touch_pointer.gd")
 var pointer:=Pointer.new()
 const Art=preload("res://scripts/arcade_art.gd")
+const Props=preload("res://scripts/arcade_prop_art.gd")
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
 const Pet=preload("res://scripts/pet_state.gd")
 var species:=0
 var arena_skin:=0
+const RealmBlend=preload("res://scripts/arena_realm_blend.gd")
+const Games=preload("res://scripts/game_catalog.gd")
+var realm_blend:=RealmBlend.new()
+func set_arena_level(level:int)->void:
+	if realm_blend.target<0:realm_blend.reset(arena_skin)
+	arena_skin=Games.realm("stars",level)
+	realm_blend.change(arena_skin)
+	queue_redraw()
+
 var target:=-1
 var remaining:=0.0
 var window:=1.1
@@ -40,6 +50,7 @@ func hit(i:int,good:bool)->void:
 	queue_redraw()
 func advance(delta:float,time_left:float)->void:
 	clock+=delta;remaining=time_left
+	realm_blend.advance(delta)
 	hit_left=maxf(0,hit_left-delta);miss_left=maxf(0,miss_left-delta)
 	queue_redraw()
 func txt(message:String,r:Rect2,c:Color,fs:int)->void:
@@ -47,7 +58,7 @@ func txt(message:String,r:Rect2,c:Color,fs:int)->void:
 func _draw()->void:
 	if size.x<1 or size.y<1: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(428,470))
-	Art.scenario(self,Rect2(0,0,428,470),arena_skin)
+	realm_blend.draw(self,Rect2(0,0,428,470),arena_skin)
 	var accent:=Color(Pet.SPECIES[species].color)
 	draw_rect(Rect2(0,0,428,470),Color(0,.045,.07,.10))
 	txt("Sequência ×%d"%chain if chain>1 else "Encontre o cristal luminoso",Rect2(12,8,404,37),Color("#ffebb0"),17)
@@ -55,12 +66,8 @@ func _draw()->void:
 		var p:=cell_rect(i).get_center()
 		var active:=i==target
 		draw_circle(p+Vector2(0,5),48,Color("#061e28a0"))
-		draw_circle(p,43,Color("#244f51d9") if not active else Color("#6e683ecf"))
-		draw_arc(p,43,0,TAU,48,Color("#648a75") if not active else Color("#ffdf9b"),2,true)
-		draw_arc(p,34,PI*.15,PI*.85,20,Color("#97b39a93"),2,true)
-		for j in range(4):
-			var t:=p+Vector2.from_angle(PI/4+j*PI/2)*39
-			draw_circle(t,2.6,Color("#b4cd9d") if not active else Color("#fff0ac"))
+		Props.prop(self,Rect2(p-Vector2.ONE*48,Vector2.ONE*96),Props.MEDALLION,Color.WHITE if active else Color(.72,.79,.83))
+		if active:draw_arc(p,43,0,TAU,48,Color("#ffdf9b"),2,true)
 		if active:
 			var phase:=clampf(remaining/maxf(.01,window),0,1)
 			draw_circle(p,46,Color(accent.r,accent.g,accent.b,.13+.10*sin(clock*7)))
