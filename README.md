@@ -8,7 +8,10 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.44)
+## Estado atual (v0.45)
+
+- Trilha musical original para casa, arcade e descanso, loops em Ogg com transição contínua e volume adaptativo. 36 arquivos de efeitos, vozes e cuidados procedurais; 20 novos efeitos (incluindo 18 CC0 Kenney com licença e duas mordidas inéditas). Mudo geral e controle independente de música; silêncio na gravação de voz e em segundo plano.
+- Transições entre locais agora preservam a tela anterior inteira durante dissolução de 340 ms, com caminhada de saída/chegada; atualizações internas não reanimam a tela. [Pesquisa e plano de qualidade](docs/QUALIDADE-ENCANTICS.md).
 
 - Praça dos Dracos: ambiente ilustrado original acessível pelo jardim, até quatro criaturas (residentes disponíveis e visitantes locais), caminhada por toque, relações tranquilas, fonte animada, flores, sinos, banco e troca física de passes. A espécie, idade e energia influenciam a locomoção; amigos indispostos ou dormindo não aparecem. Sem moeda ou XP por interação.
 - Copa persistente por residente e geração: ordem das provas, resultados intermediários, colocação final e histórico de títulos são salvos com os cuidados; reiniciar ou trocar de residente não descarta a Copa.
@@ -80,7 +83,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.44-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.45-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

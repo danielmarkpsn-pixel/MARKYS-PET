@@ -1,5 +1,15 @@
 extends Control
 
+const Soundscape=preload("res://scripts/soundscape.gd")
+const SoundBank=preload("res://scripts/sound_bank.gd")
+var soundscape:Node
+var sound_bank=SoundBank.new()
+var music_enabled:=true
+var rendered_screen:=""
+var rendered_room:=-1
+var outgoing_content:Control
+var portal_tween:Tween
+const LOCAL_SCREENS:=["house","garden","plaza","arcade_menu","trails","trail"]
 const MotionTracker=preload("res://scripts/motion_tracker.gd")
 var motion=MotionTracker.new()
 var motion_enabled:=true
@@ -311,18 +321,26 @@ func now() -> float:
 func _ready() -> void:
 	load_motion_preference()
 	load_legacy_growth_preference()
+	load_music_preference()
+	Soundscape.ensure_buses()
+	soundscape=Soundscape.new()
+	add_child(soundscape)
 	# A previously activated restore is always local, even if cloud access is later disabled.
 	if pet.save_path==Pet.SAVE_PATH: pet.save_path=CloudArchive.active_profile()
 	rng.randomize()
 	sound_player = AudioStreamPlayer.new()
+	sound_player.bus="Effects"
 	add_child(sound_player)
 	for i in range(4):
 		var fx:=AudioStreamPlayer.new()
+		fx.bus="Effects"
 		add_child(fx);foley_players.append(fx)
 	voice_player=AudioStreamPlayer.new()
+	voice_player.bus="Creature"
 	voice_player.volume_db=-5
 	add_child(voice_player)
 	meal_player=AudioStreamPlayer.new()
+	meal_player.bus="Creature"
 	meal_player.volume_db=-1.5
 	add_child(meal_player)
 	echo_session=EchoSession.new()
@@ -375,10 +393,12 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_CLOSE_REQUEST]:
 		motion_focused=false
+		sync_soundscape()
 		motion.reset()
 		if is_instance_valid(art) and is_instance_valid(art.world): art.world.cancel_balance()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]:
 		motion_focused=true
+		sync_soundscape()
 		motion.reset()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(echo_session) and echo_session.enabled:
 		echo_session.suspend()
@@ -387,6 +407,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		echo_permission_pause=what==NOTIFICATION_APPLICATION_PAUSED and screen=="echo" and consent_scope=="echo" and parent_unlocked and is_instance_valid(echo_session) and echo_session.permission_handoff()
 		app_active=false
+		sync_soundscape()
+		finish_location_transition()
 		habit_room_key=""
 		habit_room_time=0
 		habit_room_recorded=false
@@ -435,6 +457,7 @@ func _notification(what: int) -> void:
 			pet.save()
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		app_active=true
+		sync_soundscape()
 		var resume_echo:bool=echo_permission_pause and screen=="echo" and is_instance_valid(echo_session) and echo_session.permission_handoff()
 		echo_permission_pause=false
 		if resume_echo:
@@ -457,6 +480,7 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
+	sync_soundscape()
 	if app_active: settle_dash_exertion()
 	if app_active and show_loss(): return
 	tick_growth(delta)
@@ -721,7 +745,10 @@ func button(rect: Rect2, title: String, callback: Callable, fill := TEAL, font_c
 	b.add_theme_color_override("font_shadow_color",Color(0.05,0.02,0.12,0.55))
 	b.add_theme_constant_override("shadow_offset_x",1)
 	b.add_theme_constant_override("shadow_offset_y",2)
-	b.pressed.connect(callback)
+	b.pressed.connect(func():
+		if portal_busy: return
+		play_game_foley("ui",-22)
+		callback.call())
 	b.pivot_offset=rect.size/2.0
 	b.button_down.connect(func():
 		if is_instance_valid(b):
@@ -814,6 +841,15 @@ func redraw() -> void:
 	if is_instance_valid(art) and is_instance_valid(art.world):
 		room_scene_cache[art.room]=art.world.scene_state.duplicate(true)
 	if screen=="house" and pet.sleeping and room!=0: room=0
+	var location_changed:=is_location_change(rendered_screen,rendered_room,screen,room)
+	var screen_changed:=rendered_screen!=screen
+	var leaving_menu:=rendered_screen in ["settings","collection","wardrobe","market","clinic","arcade_detail"]
+	finish_location_transition()
+	sync_soundscape()
+	if screen=="echo":
+		for fx in foley_players: fx.stop()
+		if is_instance_valid(voice_player): voice_player.stop()
+		if is_instance_valid(sound_player): sound_player.stop()
 	if screen!="house": next_room_request=-1;room_request_phase=""
 	stop_timed_voice()
 	if (consent_scope=="echo" and screen!="echo") or (consent_scope=="network" and not screen in NETWORK_SCREENS):
@@ -846,8 +882,15 @@ func redraw() -> void:
 	if is_instance_valid(account_input): account_input.clear()
 	account_input=null
 	if is_instance_valid(content):
-		remove_child(content)
-		content.queue_free()
+		if location_changed and DisplayServer.get_name()!="headless" and app_active:
+			# Retain the whole outgoing scene, not only the Draco illustration.
+			outgoing_content=content
+			outgoing_content.process_mode=Node.PROCESS_MODE_DISABLED
+			outgoing_content.modulate.a=1.0
+			outgoing_content.z_index=70
+		else:
+			remove_child(content)
+			content.queue_free()
 	content = Control.new()
 	content.size=Vector2(480,900)
 	add_child(content)
@@ -955,22 +998,59 @@ func redraw() -> void:
 		"routine": draw_routine()
 		"achievements": draw_achievements()
 		"decor": draw_decor()
-	animate_screen_in()
+	rendered_screen=screen
+	rendered_room=room
+	if is_instance_valid(outgoing_content):
+		animate_location_in()
+	elif screen_changed:
+		animate_screen_in()
+		if rendered_screen in ["settings","collection","wardrobe","market","clinic","arcade_detail"]: play_game_foley("open",-24)
+		elif leaving_menu: play_game_foley("close",-24)
 
-func animate_screen_in() -> void:
-	# Every screen arrives with a short rise and fade instead of a hard cut.
-	# The backdrop stays put; only the foreground content moves.
+static func is_location_change(from_screen:String,from_room:int,to_screen:String,to_room:int)->bool:
+	if from_screen==to_screen:
+		return to_screen=="house" and from_room!=to_room
+	return from_screen in LOCAL_SCREENS and to_screen in LOCAL_SCREENS
+
+func animate_screen_in()->void:
+	# Actual menu navigation only; an inventory or settings refresh stays still.
 	if DisplayServer.get_name()=="headless" or not is_instance_valid(content): return
-	var fg:=content.get_children()
-	for child in fg:
-		if child is EnchantedTheme and child.mode=="backdrop": continue
-		if child is Control:
-			var base_y:float=child.position.y
-			child.position.y=base_y+14.0
-			child.modulate.a=0.0
-			var tw:=create_tween().set_parallel(true)
-			tw.tween_property(child,"position:y",base_y,0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			tw.tween_property(child,"modulate:a",1.0,0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	content.modulate.a=0.0
+	create_tween().bind_node(content).tween_property(content,"modulate:a",1.0,.15).set_trans(Tween.TRANS_SINE)
+
+func animate_location_in()->void:
+	portal_busy=true
+	var shield:=Control.new()
+	shield.size=Vector2(480,900)
+	shield.z_index=95
+	shield.mouse_filter=Control.MOUSE_FILTER_STOP
+	add_child(shield)
+	portal_overlay=shield
+	play_game_foley("door",-20)
+	portal_tween=create_tween()
+	portal_tween.tween_property(outgoing_content,"modulate:a",0.0,.34).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	portal_tween.tween_callback(func():
+		portal_tween=null
+		finish_location_transition())
+
+func finish_location_transition()->void:
+	if is_instance_valid(portal_tween): portal_tween.kill()
+	portal_tween=null
+	if is_instance_valid(outgoing_content):
+		if outgoing_content.get_parent()==self: remove_child(outgoing_content)
+		outgoing_content.queue_free()
+	outgoing_content=null
+	if is_instance_valid(portal_overlay):
+		if portal_overlay.get_parent()==self: remove_child(portal_overlay)
+		portal_overlay.queue_free()
+	portal_overlay=null
+	portal_busy=false
+
+func sync_soundscape()->void:
+	if not is_instance_valid(soundscape): return
+	soundscape.set_scene(screen,pet.sleeping,pet.sound and music_enabled,app_active and motion_focused)
+	soundscape.ducking=(is_instance_valid(voice_player) and voice_player.playing) or (is_instance_valid(meal_player) and meal_player.playing)
+
 
 func brand(subtitle: String) -> void:
 	label(Rect2(26,34,428,72),"Encantics",52,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
@@ -1391,33 +1471,15 @@ func do_room_transition(next_room:int)->void:
 	stop_timed_voice()
 	if DisplayServer.get_name()=="headless" or not is_instance_valid(art):
 		room=next_room;redraw();return
-	portal_busy=true
-	var old_art:=art
-	old_art.reparent(self,true)
-	old_art.process_mode=Node.PROCESS_MODE_DISABLED
-	old_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	old_art.z_index=70
 	room=next_room
 	redraw()
-	if is_instance_valid(art.world):
+	if is_instance_valid(art) and is_instance_valid(art.world):
 		var w=art.world
 		var entry_x:float=w.room_margin if next_room>previous_room else 440.0-w.room_margin
 		w.actor.position.x=entry_x
 		w.facing=1.0 if next_room>previous_room else -1.0
 		w.visual_facing=w.facing;w.turn_to=w.facing;w.turn_from=w.facing
 		w.walk_to(220.0,false)
-	var shield:=Control.new()
-	shield.size=Vector2(480,900);shield.z_index=95
-	shield.mouse_filter=Control.MOUSE_FILTER_STOP
-	add_child(shield);portal_overlay=shield
-	play_game_foley("object",-14)
-	var tw:=create_tween()
-	tw.tween_property(old_art,"modulate:a",0.0,.26).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_callback(func():
-		portal_busy=false
-		if is_instance_valid(old_art): old_art.queue_free()
-		if is_instance_valid(shield): shield.queue_free()
-		portal_overlay=null)
 
 func on_room_action(kind:String)->void:
 	if screen!="house" or not app_active or not is_instance_valid(art.world): return
@@ -1807,12 +1869,19 @@ func on_meal_sound(kind:String,food:String)->void:
 	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(meal_player): return
 	meal_variant=(meal_variant+1)%4
 	meal_player.stream=MealSound.sound(kind,food,meal_variant)
+	meal_player.volume_db=-1.5
+	meal_player.pitch_scale=1.0
+	if kind=="bite" and food in ["forest_fruit","spring_berry","solar_pepper","moon_berry"]:
+		meal_player.stream=sound_bank.choose("bite",meal_player.stream,rng)
+		meal_player.volume_db=-13.0
 	meal_player.play()
 
 func on_ball_impact(power:float)->void:
 	# Reuse the care Foley bus; a ball pass and a meal cannot overlap.
 	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or not is_instance_valid(meal_player): return
 	ball_variant=(ball_variant+1)%4
+	meal_player.volume_db=-1.5
+	meal_player.pitch_scale=1.0
 	meal_player.stream=BallPlay.impact_sound(power,ball_variant)
 	meal_player.play()
 
@@ -2228,7 +2297,7 @@ func on_plaza_interaction(kind:String,who:String,_species:int)->void:
 	if not app_active or screen!="plaza" or not pet.can_play(): return
 	var messages:Dictionary={"greet":pet.pet_name+" cumprimentou "+who+"!","pass":pet.pet_name+" trocou passes com "+who+".","fountain":pet.pet_name+" observou a água da fonte.","flowers":pet.pet_name+" foi sentir o perfume das flores.","chime":pet.pet_name+" fez os sinos mágicos ressoarem.","bench":pet.pet_name+" ficou contemplando a praça."}
 	plaza_status.text=messages.get(kind,"")
-	var cue:String={"greet":"plaza_greet","pass":"object","fountain":"pour","flowers":"flutter","chime":"crystal","bench":""}.get(kind,"")
+	var cue:String={"greet":"plaza_greet","pass":"drop","fountain":"pour","flowers":"flutter","chime":"crystal","bench":""}.get(kind,"")
 	if not cue.is_empty(): play_game_foley(cue,-11)
 	# Social contact is care, not a repeatable currency or XP reward.
 	if kind in ["greet","pass"] and elapsed>=plaza_joy_ready:
@@ -2263,7 +2332,7 @@ func garden_action(slot:int)->void:
 			garden_notice="Colheita na despensa: "+str(Catalog.item(item).get("name",""))+"!" if not item.is_empty() else "Despensa cheia; use alguns itens."
 		_: return
 	pet.save()
-	ping()
+	play_game_foley("pour" if phase=="thirsty" else "confirm" if phase=="ripe" else "select",-12)
 	redraw()
 
 func draw_garden()->void:
@@ -2368,6 +2437,9 @@ func echo_record()->void:
 		return
 	voice_player.stop()
 	sound_player.stop()
+	meal_player.stop()
+	for fx in foley_players: fx.stop()
+	sync_soundscape()
 	echo_session.begin()
 
 func echo_replay()->void:
@@ -3028,30 +3100,60 @@ func copy_score()->void:
 
 func draw_settings() -> void:
 	brand("PREFERÊNCIAS")
-	panel(Rect2(26,178,428,84),PANEL,18)
-	menu_icon(Rect2(38,196,48,48),"echo")
-	label(Rect2(94,190,196,30),"Efeitos sonoros",21,CREAM,BOLD)
-	label(Rect2(94,224,200,24),"Vozes, emoções e jogos",15,MUTED)
-	button(Rect2(303,194,135,52),"Ligado" if pet.sound else "Desligado",func(): pet.sound=not pet.sound; pet.save(); redraw(); ping(),TEAL if pet.sound else PANEL_DARK,BG if pet.sound else CREAM,16)
-	panel(Rect2(26,275,428,194),PANEL,18)
-	menu_icon(Rect2(38,283,44,44),"game")
-	label(Rect2(90,287,210,32),"Movimento do celular",20,CREAM,BOLD)
-	button(Rect2(303,287,135,44),"Ligado" if motion_enabled else "Desligado",toggle_motion,TEAL if motion_enabled else PANEL_DARK,BG if motion_enabled else CREAM,15)
-	motion_status_label=label(Rect2(42,337,396,24),"Verificando sensores..." if mobile_motion() else "Sensores disponíveis somente no celular.",14,MUTED)
-	motion_meter_label=label(Rect2(42,363,396,24),"Aguarde a leitura e incline o aparelho." if mobile_motion() else "Teste a animação abaixo.",14,MUTED)
-	button(Rect2(42,399,396,51),"Testar reação do Draco",demo_balance,GOLD,BG,17)
-	panel(Rect2(26,482,428,121),PANEL,18)
-	menu_icon(Rect2(38,488,42,42),"egg")
-	label(Rect2(88,492,348,30),"Progresso",19,CREAM,BOLD)
-	label(Rect2(88,523,350,25),"Cópia automática guardada no aparelho.",15,MUTED)
-	button(Rect2(42,551,396,44),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,15)
-	panel(Rect2(26,615,428,123),PANEL,18)
-	menu_icon(Rect2(38,620,44,44),"heart")
+	panel(Rect2(26,172,428,130),PANEL,18)
+	menu_icon(Rect2(38,181,38,38),"echo")
+	label(Rect2(88,177,205,29),"Todos os sons",19,CREAM,BOLD)
+	label(Rect2(88,205,206,20),"Vozes, efeitos e música",13,MUTED)
+	button(Rect2(303,182,135,40),"Ligado" if pet.sound else "Desligado",toggle_all_sound,TEAL if pet.sound else PANEL_DARK,BG if pet.sound else CREAM,15)
+	label(Rect2(88,239,211,28),"Música ambiente",19,CREAM,BOLD)
+	label(Rect2(88,267,210,21),"Trilha do lar e dos jogos",13,MUTED)
+	button(Rect2(303,242,135,40),"Ligada" if music_enabled else "Desligada",toggle_music,TEAL if music_enabled else PANEL_DARK,BG if music_enabled else CREAM,15)
+	panel(Rect2(26,314,428,170),PANEL,18)
+	menu_icon(Rect2(38,321,44,44),"game")
+	label(Rect2(90,323,210,32),"Movimento do celular",20,CREAM,BOLD)
+	button(Rect2(303,325,135,40),"Ligado" if motion_enabled else "Desligado",toggle_motion,TEAL if motion_enabled else PANEL_DARK,BG if motion_enabled else CREAM,15)
+	motion_status_label=label(Rect2(42,369,396,24),"Verificando sensores..." if mobile_motion() else "Sensores disponíveis somente no celular.",14,MUTED)
+	motion_meter_label=label(Rect2(42,393,396,24),"Aguarde a leitura e incline o aparelho." if mobile_motion() else "Teste a animação abaixo.",14,MUTED)
+	button(Rect2(42,429,396,44),"Testar reação do Draco",demo_balance,GOLD,BG,17)
+	panel(Rect2(26,496,428,110),PANEL,18)
+	menu_icon(Rect2(38,501,42,42),"egg")
+	label(Rect2(88,502,348,28),"Progresso",19,CREAM,BOLD)
+	label(Rect2(88,530,350,20),"Cópia automática guardada no aparelho.",14,MUTED)
+	button(Rect2(42,554,396,42),"Salvar agora",func(): pet.advance(now()); pet.save(); home(),TEAL,BG,15)
+	panel(Rect2(26,618,428,119),PANEL,18)
+	menu_icon(Rect2(38,622,44,44),"heart")
 	label(Rect2(90,622,348,31),"Progresso e privacidade",20,CREAM,BOLD)
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.44")
+	footer("Encantics • Versão 0.45")
+
+func load_music_preference()->void:
+	var cfg:=ConfigFile.new()
+	cfg.load(preferences_path)
+	music_enabled=bool(cfg.get_value("audio","music",true))
+
+func toggle_music()->void:
+	music_enabled=not music_enabled
+	play_game_foley("toggle",-20)
+	var cfg:=ConfigFile.new()
+	cfg.load(preferences_path)
+	cfg.set_value("audio","music",music_enabled)
+	cfg.save(preferences_path)
+	sync_soundscape()
+	redraw()
+
+func toggle_all_sound()->void:
+	pet.sound=not pet.sound
+	if pet.sound: play_game_foley("toggle",-20)
+	if not pet.sound:
+		for fx in foley_players: fx.stop()
+		voice_player.stop()
+		meal_player.stop()
+		sound_player.stop()
+	pet.save()
+	sync_soundscape()
+	redraw()
 
 func load_legacy_growth_preference()->void:
 	# Read the former choice only to preserve the phase of old v7-v9 saves.
@@ -3936,14 +4038,14 @@ func draw_photo() -> void:
 	button(Rect2(28,846,424,34),"Voltar",home,PANEL,CREAM,14,10)
 
 func play_game_foley(kind:String,volume:float=-9.0)->void:
-	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or foley_players.is_empty() or not GAME_FOLEY.has(kind): return
+	if not app_active or not pet.sound or DisplayServer.get_name()=="headless" or foley_players.is_empty() or not (GAME_FOLEY.has(kind) or SoundBank.VARIANTS.has(kind)) or screen=="echo": return
 	if elapsed-float(foley_clock.get(kind,-100.0))<(.19 if kind=="footstep" else .095): return
 	foley_clock[kind]=elapsed
 	var fx:AudioStreamPlayer=foley_players[foley_cursor%foley_players.size()]
 	foley_cursor+=1
-	fx.stream=GAME_FOLEY[kind]
+	fx.stream=sound_bank.choose(kind,GAME_FOLEY.get(kind),rng)
 	fx.volume_db=volume
-	fx.pitch_scale=[1.0,.97,1.03,1.06,.98,.93][pet.species] if pet.born else 1.0
+	fx.pitch_scale=1.0 if kind in ["ui","confirm","select","door","open","close","toggle","error"] else ([1.0,.97,1.03,1.06,.98,.93][pet.species] if pet.born else 1.0)*rng.randf_range(.96,1.04)
 	fx.play()
 
 func on_game_cue(kind:String)->void:
@@ -3952,19 +4054,19 @@ func on_game_cue(kind:String)->void:
 		vocalize(kind);return
 	match kind:
 		"wing","bolt","burst","landing": play_game_foley(kind,-6)
-		"goal": play_game_foley("burst",-2);vocalize("win")
+		"goal": play_game_foley("confirm",-9);vocalize("win")
 		"capture": play_game_foley("crystal",-5)
 		"kick": play_game_foley("bolt",-8)
-		"warning": play_game_foley("object",-17)
+		"warning": play_game_foley("error",-19)
 		"shield": play_game_foley("bump",-7)
 		"win": play_game_foley("crystal" if game_kind in ["catch","match","portals"] else "tile")
-		"miss": play_game_foley("bump")
+		"miss": play_game_foley("drop",-12)
 		"pour": play_game_foley("pour")
 		"jump": play_game_foley("flutter" if game_kind=="catch" else "tile",-12)
 		_: play_game_foley("tile",-12)
 
 func ping()->void:
-	play_game_foley("tile",-18)
+	play_game_foley("select",-18)
 
 func open_ranking(back:String="network")->void:
 	rank_return=back

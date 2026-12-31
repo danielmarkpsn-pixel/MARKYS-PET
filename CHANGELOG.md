@@ -1,3 +1,10 @@
+# v0.45 — Identidade sonora e transições contínuas
+
+- Três trilhas instrumentais originais, loops Ogg com música do lar, arcade e descanso. Crossfade persistente, volume reduzido durante vocalizações e cuidados, silêncio no estúdio de eco e em segundo plano; mudo independente para música e geral para sons.
+- 18 efeitos CC0 Kenney documentados + duas amostras de mordida autorais; 36 arquivos de efeitos no total, preservando os anteriores e as vozes procedurais. Escolha sem repetição consecutiva, com ações de interface, transição, confirmação e erro específicas.
+- Dissolução de 340 ms preservando a cena anterior inteira, não só a arte do cômodo. Entrada/saída caminhando permanece; tela não reanima durante atualização interna. Escudo de toque só durante transição.
+- Testes de áudio, preferências, continuidade e ciclo de vida; teste gráfico CI. Pesquisa e plano em [docs/QUALIDADE-ENCANTICS.md](docs/QUALIDADE-ENCANTICS.md). APK continua manual.
+
 # v0.44 — Praça dos Dracos e Copa persistente
 
 - Praça ilustrada com visitantes IA e residentes disponíveis, estágios reais, locomoção suave por toque, visitas à fonte, flores, sinos e banco, cumprimentos e troca física de passes. Sem chat, rede, moeda ou XP extra.
