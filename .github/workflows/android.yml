@@ -232,6 +232,7 @@ jobs:
           test -s build/Encantics-v0.44-debug.apk
           "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.44-debug.apk
           (cd build && sha256sum Encantics-v0.44-debug.apk > SHA256SUMS.txt)
+          printf "Versão: 0.44.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
@@ -241,6 +242,7 @@ jobs:
           path: |
             build/Encantics-v0.44-debug.apk
             build/SHA256SUMS.txt
+            build/BUILD_INFO.txt
             build/test-results.txt
             build/screenshots/*.png
             build/encantics-movimento.mp4
