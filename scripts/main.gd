@@ -69,6 +69,26 @@ const EchoDSP=preload("res://scripts/echo_dsp.gd")
 const EchoMeter=preload("res://scripts/echo_meter.gd")
 const ElementSymbol = preload("res://scripts/element_symbol.gd")
 const AdventureArcade=preload("res://scripts/adventure_arcade.gd")
+const TrialRules=preload("res://scripts/dragon_trials_state.gd")
+const TrialBoard=preload("res://scripts/dragon_trials_board.gd")
+const TrialArt=preload("res://scripts/dragon_trials_art.gd")
+const TrialClient=preload("res://scripts/dragon_trials_client.gd")
+const TRIAL_HINTS:=["Suba o pico e desvie das pedras gigantes.","Colete cristais. Pule a corrente quando o guardião acordar.","Pule correntes baixas e abaixe nas altas. Sobreviva!"]
+const TRIAL_RULES:=["Arraste para mover em qualquer direção. Sem salto ou esquiva baixa. Pedras atingem o Draco e o empurram montanha abaixo. Chegue ao cume antes dos rivais.","Arraste para andar e toque em PULAR. O guardião acorda, avisa e gira a corrente. Impactos derrubam e retiram 30% dos cristais. ×2 dura 8 s; armadura dura 7 s. Quem tiver mais cristais no fim vence.","Na sela da mamãe Draco, toque em PULAR para as correntes baixas e ABAIXAR para as altas. Cada Draco tem três vidas. A velocidade aumenta com o tempo. O último sobrevivente vence."]
+var trial_client
+var trial_board
+var trial_mode:="mountain"
+var trial_level:=1
+var trial_online:=false
+var trial_projection:=false
+var trial_result:Dictionary={}
+var trial_reward:=0
+var trial_session:=0
+var trial_local_id:=0
+var trial_notice:=""
+var trial_code_input:LineEdit
+var trial_timer:Label
+var trial_pause_button:Button
 const CompetitionArena=preload("res://scripts/competition_arena.gd")
 const CompetitionArt=preload("res://scripts/competition_art.gd")
 const CompetitionCup=preload("res://scripts/competition_cup.gd")
@@ -290,6 +310,7 @@ var foley_players:Array[AudioStreamPlayer]=[]
 var foley_cursor:=0
 var foley_clock:Dictionary={}
 const GAME_FOLEY={
+	"trial_rock_roll":preload("res://assets/foley/trial_rock_roll.wav"),"trial_wake":preload("res://assets/foley/trial_wake.wav"),"trial_sky_chain":preload("res://assets/foley/trial_sky_chain.wav"),"trial_armor":preload("res://assets/foley/trial_armor.wav"),
 	"cap_crack":preload("res://assets/foley/cap_crack.wav"),"nest_land":preload("res://assets/foley/nest_land.wav"),"level_up":preload("res://assets/foley/level_up.wav"),
 	"plaza_greet":preload("res://assets/foley/plaza_greet.wav"),"crystal":preload("res://assets/foley/crystal.wav"),"bump":preload("res://assets/foley/bump.wav"),
 	"crack":preload("res://assets/foley/crack.wav"),"hatch":preload("res://assets/foley/hatch.wav"),
@@ -380,6 +401,9 @@ func _ready() -> void:
 	coop=CoopClient.new()
 	coop.account=account
 	add_child(coop)
+	trial_client=TrialClient.new();add_child(trial_client)
+	trial_client.changed.connect(on_trial_connection)
+	trial_client.game_started.connect(on_trial_online_started)
 	tune.format = AudioStreamWAV.FORMAT_16_BITS
 	tune.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -450,6 +474,13 @@ func _notification(what: int) -> void:
 			account_mode="menu"
 			account.suspend()
 		if is_instance_valid(echo_session) and echo_session.enabled: echo_session.suspend(echo_permission_pause)
+		if screen=="trials_game":
+			if trial_online:
+				trial_client.close_room();trial_notice="Partida online encerrada ao sair do app.";screen="trials_room";redraw()
+			elif is_instance_valid(trial_board):
+				trial_board.set_paused(true)
+				if is_instance_valid(trial_pause_button):trial_pause_button.text="Continuar"
+		if screen=="trials_room" and is_instance_valid(trial_client):trial_client.close_room()
 		if screen=="game":
 			settle_dash_exertion()
 			pause_game()
@@ -497,6 +528,9 @@ func _process(delta: float) -> void:
 	if app_active and show_loss(): return
 	tick_growth(delta)
 	if app_active and screen=="plaza" and is_instance_valid(plaza): refresh_plaza()
+	if app_active and screen=="trials_game" and is_instance_valid(trial_board) and is_instance_valid(trial_timer):
+		var v:Dictionary=trial_board.snapshot
+		if not v.is_empty():trial_timer.text="%02d s"%ceili(maxf(0,float(v.duration)-float(v.elapsed)))
 	tick_habit_room(delta)
 	update_motion(delta)
 	update_room_request(delta)
@@ -538,7 +572,7 @@ func _process(delta: float) -> void:
 				pet.needs[1]=maxf(0,float(pet.needs[1])-.008)
 				pet.needs[2]=maxf(0,float(pet.needs[2])-.016)
 			refresh_stats()
-	if app_active and pet.born and pet.sleeping and screen in ["arcade_menu","arcade_detail","arcade_tutorial","competition_cup","game","result","medals"]:
+	if app_active and pet.born and pet.sleeping and screen in ["arcade_menu","arcade_detail","arcade_tutorial","competition_cup","game","result","medals","trials_menu","trials_detail","trials_room","trials_game","trials_result"]:
 		arcade_rest_tick+=minf(delta,1.0)
 		if arcade_rest_tick>=1.0:
 			arcade_rest_tick-=1.0
@@ -861,6 +895,7 @@ func redraw() -> void:
 	if screen=="house" and pet.sleeping and room!=0: room=0
 	var location_changed:=is_location_change(rendered_screen,rendered_room,screen,room)
 	var screen_changed:=rendered_screen!=screen
+	if screen not in ["trials_room","trials_game","trials_result"] and is_instance_valid(trial_client):trial_client.close_room()
 	var leaving_menu:=rendered_screen in ["settings","collection","wardrobe","market","clinic","arcade_detail"]
 	finish_location_transition()
 	sync_soundscape()
@@ -929,6 +964,10 @@ func redraw() -> void:
 	fruit_button=null
 	potion_button=null
 	arcade=null
+	trial_board=null
+	trial_timer=null
+	trial_pause_button=null
+	trial_code_input=null
 	plaza=null
 	plaza_status=null
 	plaza_energy=null
@@ -984,6 +1023,11 @@ func redraw() -> void:
 		"arcade_detail": draw_arcade_detail()
 		"arcade_tutorial": draw_arcade_tutorial()
 		"competition_cup": draw_competition_cup()
+		"trials_menu": draw_trials_menu()
+		"trials_detail": draw_trials_detail()
+		"trials_room": draw_trials_room()
+		"trials_game": draw_trials_game()
+		"trials_result": draw_trials_result()
 		"echo": draw_echo()
 		"medals": draw_medals()
 		"garden": draw_garden()
@@ -2631,7 +2675,7 @@ func draw_arcade_menu()->void:
 	var mini=make_art(Rect2(28,147,76,75),pet.species,"pet_icon")
 	mini.stage=pet.growth_stage()
 	label(Rect2(112,145,338,40),"Aventuras de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
-	label(Rect2(112,187,338,27),"%d jogos  •  Draco dormindo"%GAME_ORDER.size() if pet.sleeping else "%d jogos  •  Energia %d%%"%[GAME_ORDER.size(),roundi(pet.needs[2])],15,TEAL,BOLD)
+	label(Rect2(112,187,338,27),"%d jogos  •  Draco dormindo"%(GAME_ORDER.size()+3) if pet.sleeping else "%d jogos  •  Energia %d%%"%[GAME_ORDER.size()+3,roundi(pet.needs[2])],15,TEAL,BOLD)
 	for page in range(Games.PAGES.size()):
 		button(Rect2(28+page*86,229,81,44),["Arcade","Desafios","Aventura","Magia","Arena"][page],func():choose_arcade_page(page),TEAL if arcade_page==page else PANEL,BG if arcade_page==page else CREAM,12,10)
 	var keys:Array=Games.PAGES[arcade_page]
@@ -2670,10 +2714,16 @@ func draw_arcade_menu()->void:
 		label(Rect2(249,651,197,24),"3 provas · adversários IA",12,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		label(Rect2(249,677,197,24),"Continuar copa  ›" if cup.owns(pet.species,pet.generation,pet.slot_id) and not cup.done() else "Entrar na copa  ›",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var daily_key:String=pet.daily_game()
-	button(Rect2(28,731,245,60),"",func():open_station(daily_key),Color("#4c534b"),CREAM,15,13)
-	glyph(Rect2(42,743,36,36),"magic",GOLD)
-	label(Rect2(87,735,181,22),"DESAFIO DO DIA",12,GOLD,BOLD)
-	label(Rect2(87,758,181,27),GAME_INFO[daily_key][0],13,CREAM,BOLD)
+	if arcade_page==4:
+		button(Rect2(28,731,245,60),"",open_trials,Color("#355e6b"),CREAM,15,13)
+		glyph(Rect2(42,743,36,36),"magic",GOLD)
+		label(Rect2(85,735,181,25),"ARENAS MÍTICAS",15,GOLD,BOLD)
+		label(Rect2(85,760,181,22),"3 novas provas · IA / online",12,CREAM,BOLD)
+	else:
+		button(Rect2(28,731,245,60),"",func():open_station(daily_key),Color("#4c534b"),CREAM,15,13)
+		glyph(Rect2(42,743,36,36),"magic",GOLD)
+		label(Rect2(87,735,181,22),"DESAFIO DO DIA",12,GOLD,BOLD)
+		label(Rect2(87,758,181,27),GAME_INFO[daily_key][0],13,CREAM,BOLD)
 	button(Rect2(285,731,167,60),"Ranking  ›",func():open_ranking("arcade_menu"),GOLD,BG,17,13)
 	button(Rect2(28,807,424,51),"Voltar à casa",func(): screen="house";room=4;redraw(),TEAL,BG,17)
 
@@ -4989,3 +5039,169 @@ func draw_dash_result()->void:
 	button(Rect2(28,733,424,57),"Próximo nível · %d"%next_game_level() if next_game_level()>game_initial_difficulty else "Correr novamente",func(): start_game("dash",next_game_level()),GOLD,BG,20,13)
 	button(Rect2(28,804,206,56),"Mais jogos",open_arcade,TEAL,BG,17,12)
 	button(Rect2(246,804,206,56),"Voltar para cuidar",home,PANEL,CREAM,15,12)
+
+# Arenas Míticas: three new original trials. Separate from the old cup
+# and its journal; no migration or overwrite of existing records.
+func trial_index()->int:return maxi(0,TrialRules.MODES.find(trial_mode))
+func trial_thumbnail(rect:Rect2,index:int)->void:
+	var image:=TextureRect.new()
+	image.position=rect.position;image.size=rect.size;image.texture=TrialArt.background(index)
+	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(image)
+func open_trials()->void:
+	if is_instance_valid(trial_client):trial_client.close_room()
+	trial_notice="";screen="trials_menu";redraw()
+func open_trial_detail(index:int)->void:
+	trial_mode=TrialRules.MODES[clampi(index,0,2)];trial_notice="";screen="trials_detail";redraw()
+func draw_trials_menu()->void:
+	label(Rect2(26,18,340,48),"Arenas Míticas",33,GOLD,DISPLAY_FONT)
+	button(Rect2(365,23,88,40),"Voltar",open_arcade,PANEL,CREAM,15,11)
+	label(Rect2(27,74,426,32),"Solo contra 3 Dracos · salas online privadas",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(3):
+		var y:=120.0+i*230
+		button(Rect2(28,y,424,213),"",func():open_trial_detail(i),PANEL_DARK,CREAM,15,15)
+		trial_thumbnail(Rect2(33,y+5,168,203),i)
+		var name:=world_wrap(Rect2(214,y+16,221,68),TrialRules.TITLES[i],23,GOLD,DISPLAY_FONT);name.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		var hint:=world_wrap(Rect2(214,y+85,223,64),TRIAL_HINTS[i],15,CREAM,BOLD);hint.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		label(Rect2(214,y+161,220,37),"Escolher prova  ›",16,TEAL,BOLD)
+	button(Rect2(28,824,424,44),"Voltar ao salão",open_arcade,TEAL,BG,16)
+func draw_trials_detail()->void:
+	var i:=trial_index()
+	label(Rect2(22,16,350,53),TrialRules.TITLES[i],26,GOLD,DISPLAY_FONT)
+	button(Rect2(370,23,83,41),"Voltar",open_trials,PANEL,CREAM,15,10)
+	trial_thumbnail(Rect2(28,78,424,267),i)
+	panel(Rect2(28,310,424,41),PANEL_DARK,10)
+	label(Rect2(32,315,416,32),["Corrida ao cume · 65 s","Coleta competitiva · 60 s","Sobrevivência · 3 vidas"][i],17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,367,424,188),PANEL,15)
+	label(Rect2(45,377,389,28),"Como jogar",20,GOLD,BOLD)
+	var rules:=world_wrap(Rect2(45,407,390,136),TRIAL_RULES[i],17,CREAM,BOLD);rules.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	label(Rect2(28,568,424,31),"Dificuldade apenas da IA",18,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for j in range(3):
+		var level:=j+1
+		button(Rect2(28+j*143,606,137,53),["Fácil","Normal","Difícil"][j],func():trial_level=level;redraw(),GOLD if trial_level==level else PANEL,BG if trial_level==level else CREAM,17,11)
+	label(Rect2(34,663,412,27),"Mesma física e obstáculos para todos.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,704,424,68),"Jogar solo",start_trial_solo,TEAL,BG,21)
+	button(Rect2(28,785,424,66),"Competir online",open_trial_room,GOLD,BG,20)
+func trial_can_play()->bool:
+	if not pet.born:return false
+	pet.advance(now())
+	if show_loss():return false
+	var refusal:String=pet.play_refusal()
+	trial_projection=refusal=="sleep"
+	if refusal!="" and refusal!="sleep":
+		screen="house";room=0 if refusal=="tired" else 1 if refusal=="hungry" else pet.care_room();redraw()
+		if is_instance_valid(art.world):art.world.reject(refusal)
+		return false
+	return true
+func start_trial_solo()->void:
+	if not trial_can_play():return
+	trial_online=false;trial_local_id=0;trial_result={};trial_reward=0;trial_session+=1
+	screen="trials_game";redraw()
+func open_trial_room()->void:
+	trial_client.close_room();trial_notice="";screen="trials_room";redraw()
+func join_trial_room()->void:
+	if not is_instance_valid(trial_code_input):return
+	var code:=trial_code_input.text.strip_edges().to_upper()
+	if code.length()!=8:trial_notice="Informe o código de 8 caracteres.";redraw();return
+	trial_client.connect_room(trial_mode,pet.species,code,false,pet.growth_stage())
+func draw_trials_room()->void:
+	label(Rect2(25,20,337,49),"Arena online",32,GOLD,DISPLAY_FONT)
+	button(Rect2(366,24,86,42),"Voltar",func():trial_client.close_room();screen="trials_detail";redraw(),PANEL,CREAM,15,11)
+	trial_thumbnail(Rect2(28,81,424,219),trial_index())
+	var connected:bool=trial_client.status=="lobby"
+	panel(Rect2(28,317,424,74),PANEL_DARK,15)
+	var title:String="Sala "+trial_client.room_code if connected else "Partidas por código"
+	label(Rect2(35,322,410,35),title,24,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(35,357,410,27),"2 a 4 jogadores · sem chat" if connected else "Jogue com 2 a 4 pessoas em tempo real",15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if connected:
+		for i in range(4):
+			var x:=28+i*107;panel(Rect2(x,404,100,114),PANEL,12)
+			if i<trial_client.species.size():
+				var icon=make_art(Rect2(x+12,408,76,81),trial_client.species[i],"pet_icon")
+				icon.stage=1
+				label(Rect2(x,491,100,24),"Você" if i==trial_client.slot else "P%d"%(i+1),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+			else:label(Rect2(x,437,100,36),"Vaga livre",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		button(Rect2(28,539,424,55),"Copiar código da sala",func():DisplayServer.clipboard_set(trial_client.room_code),PANEL,CREAM,17)
+		var start:=button(Rect2(28,617,424,65),"Começar partida" if trial_client.is_host else "Aguardando anfitrião",func():trial_client.start_room(),TEAL,BG,20)
+		start.disabled=not trial_client.is_host or trial_client.species.size()<2
+		button(Rect2(28,706,424,55),"Sair da sala",func():trial_client.close_room();redraw(),PANEL,CREAM,17)
+	else:
+		var enabled:bool=trial_client.configured()
+		var new_room:=button(Rect2(28,421,424,64),"Criar sala privada",func():trial_client.connect_room(trial_mode,pet.species,"",false,pet.growth_stage()),GOLD,BG,20)
+		new_room.disabled=not enabled or trial_client.status=="connecting"
+		trial_code_input=LineEdit.new();trial_code_input.position=Vector2(28,515);trial_code_input.size=Vector2(424,58);trial_code_input.max_length=8
+		trial_code_input.placeholder_text="Código da sala";trial_code_input.add_theme_font_override("font",BOLD);trial_code_input.add_theme_font_size_override("font_size",21)
+		trial_code_input.alignment=HORIZONTAL_ALIGNMENT_CENTER;content.add_child(trial_code_input)
+		var join:=button(Rect2(28,587,424,60),"Entrar na sala",join_trial_room,TEAL,BG,20);join.disabled=not enabled or trial_client.status=="connecting"
+	var message:String=trial_notice if trial_notice!="" else trial_client.notice
+	if not trial_client.configured():message="Online em homologação. O servidor público ainda não está configurado. O modo solo funciona sem internet."
+	var hint:=world_wrap(Rect2(38,774,404,86),message,15,MUTED,BOLD);hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+func on_trial_connection()->void:
+	if screen=="trials_room":
+		if trial_client.status=="lobby":trial_mode=trial_client.mode
+		redraw()
+	elif screen=="trials_game" and trial_online and trial_client.status in ["offline","error"]:
+		trial_notice="Conexão encerrada. Partida não contabilizada.";screen="trials_room";redraw()
+func on_trial_online_started()->void:
+	if screen!="trials_room":return
+	trial_mode=trial_client.mode;trial_online=true;trial_local_id=trial_client.slot;trial_projection=pet.sleeping;trial_session+=1
+	trial_result={};trial_reward=0;screen="trials_game";redraw()
+func draw_trials_game()->void:
+	var i:=trial_index()
+	var short:String=["Pico das Escamas","Guardião Acorrentado","Voo da Mamãe Draco"][i]
+	label(Rect2(18,15,354,42),short,24,GOLD,DISPLAY_FONT)
+	trial_timer=label(Rect2(365,15,95,42),"%02d s"%int(TrialRules.DURATIONS[i]),20,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(20,61,290,32),"Sala privada · tempo real" if trial_online else "Você × 3 IA · "+["Fácil","Normal","Difícil"][trial_level-1],14,CREAM,BOLD)
+	if not trial_online:
+		trial_pause_button=button(Rect2(329,61,126,32),"Pausar",toggle_trial_pause,PANEL,CREAM,14,9)
+	else:label(Rect2(329,61,126,32),"Sem pausa",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	trial_board=TrialBoard.new();trial_board.position=Vector2(18,100);trial_board.size=Vector2(444,706)
+	trial_board.mode=trial_mode;trial_board.species=pet.species;trial_board.stage=pet.growth_stage();trial_board.difficulty=trial_level
+	trial_board.online=trial_online
+	if trial_online:trial_board.client=trial_client
+	var session:=trial_session
+	trial_board.completed.connect(func(v):call_deferred("finish_trial",session,v))
+	trial_board.cue.connect(on_trial_cue)
+	content.add_child(trial_board)
+	button(Rect2(28,824,424,44),"Abandonar prova",abandon_trial,PANEL,CREAM,16,11)
+func on_trial_cue(kind:String)->void:
+	match kind:
+		"trial_rock_hit":play_game_foley("bump",-5);play_game_foley("trial_rock_roll",-17)
+		"trial_chain":play_game_foley("trial_sky_chain",-5);play_game_foley("wing",-12)
+		"warning":play_game_foley("error",-17)
+		_:play_game_foley(kind,-9 if kind.begins_with("trial_") else -12)
+func toggle_trial_pause()->void:
+	if trial_online or not is_instance_valid(trial_board):return
+	trial_board.set_paused(not trial_board.paused);trial_pause_button.text="Continuar" if trial_board.paused else "Pausar"
+func abandon_trial()->void:
+	if trial_online:trial_client.close_room()
+	trial_session+=1;trial_notice="";screen="trials_detail";redraw()
+func finish_trial(session:int,v:Dictionary)->void:
+	if screen!="trials_game" or session!=trial_session or not bool(v.get("complete",false)):return
+	trial_session+=1;trial_result=v.duplicate(true)
+	if not trial_online:
+		var rank:int=trial_result.ranks[0]
+		trial_reward=pet.reward_trial(rank,float(v.elapsed),not trial_projection)
+		pet.save()
+	if trial_online:trial_client.close_room()
+	vocalize("win" if trial_result.ranks[trial_local_id]==1 else "happy")
+	screen="trials_result";redraw()
+func draw_trials_result()->void:
+	label(Rect2(25,20,430,42),TrialRules.TITLES[trial_index()],28,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	var rank:int=trial_result.ranks[trial_local_id] if not trial_result.is_empty() else 4
+	trial_thumbnail(Rect2(28,79,424,193),trial_index())
+	panel(Rect2(28,237,424,49),PANEL_DARK,10)
+	label(Rect2(34,242,412,41),"Campeão!" if rank==1 else "%dº lugar"%rank,30,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	var ids:=range(trial_result.get("players",[]).size())
+	ids.sort_custom(func(a,b):return int(trial_result.ranks[a])<int(trial_result.ranks[b]) if trial_result.ranks[a]!=trial_result.ranks[b] else a<b)
+	for i in range(ids.size()):
+		var id:int=ids[i];var a:Dictionary=trial_result.players[id];var y:=306+i*80
+		panel(Rect2(28,y,424,72),PANEL if id==trial_local_id else PANEL_DARK,13)
+		label(Rect2(38,y+10,45,48),"%dº"%int(trial_result.ranks[id]),23,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		var icon=make_art(Rect2(86,y+6,64,60),a.species,"pet_icon");icon.stage=int(a.get("stage",1))
+		label(Rect2(162,y+9,148,50),"Você" if id==trial_local_id else "IA %d"%(id+1) if a.bot else "P%d"%(id+1),18,TEAL if id==trial_local_id else CREAM,BOLD)
+		var score:=str(roundi(a.p.y))+" m" if trial_mode=="mountain" else str(a.crystals)+" cristais" if trial_mode=="vault" else "%d vidas · %ds"%[int(a.lives),roundi(a.survival)]
+		label(Rect2(300,y+10,140,48),score,15,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,638,424,42),"Recompensa solo: +%d moedas"%trial_reward if not trial_online else "Partida online de teste · sem prêmios persistentes",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,705,424,70),"Jogar novamente",open_trial_room if trial_online else start_trial_solo,TEAL,BG,21)
+	button(Rect2(28,792,424,60),"Outras arenas",open_trials,PANEL,CREAM,18)

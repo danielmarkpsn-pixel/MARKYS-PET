@@ -1164,3 +1164,20 @@ func reward_dash(crystal_count:int,distance_m:int,companion_played:=true)->Dicti
 	if points>=10 and daily_game()=="dash": note_daily("challenge")
 	sync_current()
 	return {"coins":prize,"xp":earned_xp,"points":points,"record":improved,"best":dash_best(species)}
+
+# New trials have their own placement rewards; do not inject incompatible
+# keys into old competition/ranking/cloud record schemas.
+func reward_trial(rank:int,seconds:float,companion_played:bool)->int:
+	if not born:return 0
+	var points:int=[20,12,7,3][clampi(rank,1,4)-1]
+	var duration:=clampf(seconds,0,100) if is_finite(seconds) else 0.0
+	var award:=points*2
+	coins+=award;xp+=points*3;games_played+=1
+	if companion_played:
+		add_bond(float(points)*.025)
+		note_daily("joy")
+		needs[3]=minf(100.0,float(needs[3])+points*1.8*play_drive())
+		needs[2]=maxf(0,float(needs[2])-points*.7-duration*.08)
+		needs[0]=maxf(0,float(needs[0])-points*.36-duration*.025)
+		needs[1]=maxf(0,float(needs[1])-points*.16-duration*.009)
+	return award

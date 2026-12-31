@@ -115,3 +115,45 @@ Run workflow → artefato `ENCANTICS-v0.47-ANDROID`.
 - Funcionalidade online nova nasce desligada e com autorização pontual.
 - Rode a suíte inteira antes de publicar e confira no aparelho real: teste
   automatizado não prova sensação de toque.
+
+## v0.48 — Arenas Míticas
+
+No salão de jogos, abra **Arena → Arenas Míticas**. Três provas originais,
+solo contra três CPUs ou sessões privadas de 2–4 humanos, com a mesma
+simulação de 60 passos/s. A seleção Fácil/Normal/Difícil afeta apenas decisões
+e reação da CPU: não altera velocidade, duração, colisão nem perigos.
+
+* **Pico das Escamas:** corrida livre em duas direções (sem salto), altitude
+  real, rochas rolantes, colisões, impulso para baixo e recuperação.
+* **O Guardião Acorrentado:** cristais em quantidade, dragão adormecido,
+  aviso de despertar, uma volta completa da corrente, saltos balísticos,
+  perda de 30% ao sofrer impacto, armadura por 7 s e multiplicador ×2 por 8 s.
+* **Voo da Mamãe Draco:** quatro selas, correntes altas e baixas, três vidas,
+  eliminação progressiva; velocidade e cadência crescem com tempo de jogo.
+
+A pontuação e recompensas solo usam a ordem de chegada/classificação. As
+arenas não alteram o diário da Copa nem os esquemas de ranking/nuvem.
+Sessões online de homologação não concedem prêmios persistentes.
+
+### Servidor de arenas (homologação)
+O novo servidor é independente do Worker existente. O APK funciona offline.
+A configuração `encantics/trials_url` permanece vazia até existir um servidor
+WSS publicado e validado; o botão online explica a indisponibilidade.
+
+Executar localmente, na raiz do projeto, com Godot 4.8:
+
+```bash
+godot --headless --path . --script res://online/trials_server.gd -- --port=8791
+godot --headless --path . --script res://tests/trials_network_playtest.gd
+```
+
+O servidor escuta por padrão somente em 127.0.0.1. Para hospedagem, execute
+como serviço persistente com proxy reverso TLS, encaminhando WebSocket para
+essa porta; configure a URL WSS do próprio servidor em `project.godot`.
+Não exponha a porta TCP sem TLS. As salas são efêmeras, por código aleatório,
+sem chat, contas, dados pessoais ou apostas. O servidor é autoritativo sobre
+tempo, comandos, colisões, pontos e vencedores; todos jogam com regras iguais.
+O cliente rejeita URLs sem WSS fora do teste explícito de loopback. Ausência
+de conexão interrompe a partida; não há retomada automática nem matchmaking
+público nesta versão. Faça testes em dois celulares e testes de carga antes
+de publicar um endpoint.

@@ -1,3 +1,12 @@
+# v0.48 — Arenas Míticas
+- Três provas originais: Pico das Escamas, O Guardião Acorrentado, Voo da Mamãe Draco.
+- Artes próprias, animação localizada das asas da mamãe, pedras físicas, poses de salto/abaixar, quatro competidores, sinais antecipados e reações.
+- CPU em três níveis sem alterar a física, relógio ou perigos dos jogadores.
+- Salas privadas WebSocket com simulação Godot autoritativa, máximo de quatro pessoas; endpoint público desativado até homologação.
+- Tutoriais touch, comandos simultâneos para movimento e salto, pausa solo, classificação e recompensas solo sem modificar os registros da antiga Copa.
+- Quatro efeitos sonoros específicos e biblioteca de Foley existente para demais impactos.
+- Testes de regras, integração de interface, partida por dois clientes reais e dez capturas gráficas.
+
 # v0.47 — Personalidade visual e oficinas encantadas
 
 - Microposturas com ritmos não periódicos por espécie, olhares iniciados pelos olhos, inclinação localizada da cabeça, piscadas assimétricas suaves, respiração com inspiração/expiração e inércia de cauda, cristas, barbatanas e asas. Interrompem-se ao tocar, cuidar, caminhar ou dormir; adultos descansam entre gestos. Os 30 mapas anatômicos existentes preservam os pés e os pontos de cuidado.

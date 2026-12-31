@@ -105,12 +105,39 @@ jobs:
           godot --headless --path . --script res://tests/test_soundscape_transition.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_v46_polish.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_v47_refinement.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_dragon_trials.gd --fixed-fps 60 | tee -a build/test-results.txt
           node --test online/*.test.mjs | tee -a build/test-results.txt
           node online/coop_playtest_server.mjs "$RUNNER_TEMP/encantics-coop-url" > build/duo-server.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..100}; do test -s "$RUNNER_TEMP/encantics-coop-url" && break; sleep .1; done
           ENCANTICS_COOP_TEST_URL="$(cat "$RUNNER_TEMP/encantics-coop-url")" timeout 75 godot --headless --path . --script res://tests/coop_http_playtest.gd | tee build/duo-playtest.log
+
+      - name: Validar servidor de arenas em tempo real
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --script res://online/trials_server.gd -- --port=8791 > build/trials-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if grep -q TRIALS_SERVER_READY build/trials-server.log; then break; fi
+            sleep .25
+          done
+          grep -q TRIALS_SERVER_READY build/trials-server.log
+          timeout 75 godot --headless --path . --script res://tests/trials_network_playtest.gd 2>&1 | tee build/trials-network.log
+          grep -q 'TRIALS NETWORK: 0 failures' build/trials-network.log
+          if grep -E 'SCRIPT ERROR|^ERROR:' build/trials-server.log build/trials-network.log; then exit 1; fi
+
+      - name: Validar gráficos das Arenas Míticas
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --script res://tests/trials_preview.gd 2>&1 | tee build/trials-preview.log
+          if grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/trials-preview.log; then exit 1; fi
+          for name in 01-menu 02-rules 03-mountain 04-impact 05-guardian-asleep 06-wakes 07-chain-powers 08-flight 09-flight-actions 10-result; do
+            test -s "build/screenshots/v48-$name.png"
+          done
 
       - name: Validar arenas e capturas gráficas
         if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
@@ -137,12 +164,14 @@ jobs:
         if: always() && github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.47-PREVIA
+          name: ENCANTICS-v0.48-PREVIA
           path: |
             build/screenshots/v43-*.png
             build/screenshots/v44-*.png
             build/screenshots/v46-*.png
             build/screenshots/v47-*.png
+            build/screenshots/v48-*.png
+            build/trials-*.log
             build/preview47.log
             build/preview46.log
             build/preview43.log
@@ -250,21 +279,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.47-debug.apk"
-          test -s build/Encantics-v0.47-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.47-debug.apk
-          (cd build && sha256sum Encantics-v0.47-debug.apk > SHA256SUMS.txt)
-          printf "Versão: 0.47.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.48-debug.apk"
+          test -s build/Encantics-v0.48-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.48-debug.apk
+          (cd build && sha256sum Encantics-v0.48-debug.apk > SHA256SUMS.txt)
+          printf "Versão: 0.48.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.47-ANDROID
+          name: ENCANTICS-v0.48-ANDROID
           path: |
-            build/Encantics-v0.47-debug.apk
+            build/Encantics-v0.48-debug.apk
             build/SHA256SUMS.txt
             build/BUILD_INFO.txt
+            build/trials-*.log
             build/test-results.txt
             build/screenshots/*.png
             build/encantics-movimento.mp4
