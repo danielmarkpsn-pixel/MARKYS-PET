@@ -1,3 +1,10 @@
+# v0.44 — Praça dos Dracos e Copa persistente
+
+- Praça ilustrada com visitantes IA e residentes disponíveis, estágios reais, locomoção suave por toque, visitas à fonte, flores, sinos e banco, cumprimentos e troca física de passes. Sem chat, rede, moeda ou XP extra.
+- Cada visita respeita saúde, fome, sono e cansaço. Caminhada consome energia e fome pela distância real; contato social positivo tem intervalo de 30 segundos. Novo efeito original de cumprimento; outros objetos usam efeitos físicos existentes.
+- Copa salva por residente/geração, preservando a ordem e as provas concluídas; reconstrução da classificação sem novas recompensas, títulos e histórico pessoal. Arquivos v10 antigos permanecem compatíveis.
+- Testes de integração, prévia da praça e da copa retomada. O APK continua manual.
+
 # v0.43 — Copa dos Dracos
 
 - Arena offline com quatro Dracos, locomoção física, adversários IA e três provas originais: Domínio das Runas (território), Orbe do Eclipse (duplas e gols com física), Refúgio da Tempestade (sobrevivência e áreas antecipadas).

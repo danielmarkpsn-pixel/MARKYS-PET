@@ -4,6 +4,7 @@ class_name PetState
 const Trails=preload("res://scripts/trail_catalog.gd")
 const Garden=preload("res://scripts/garden_catalog.gd")
 const Games=preload("res://scripts/game_catalog.gd")
+const CupJournal=preload("res://scripts/cup_journal.gd")
 const Catalog=preload("res://scripts/care_catalog.gd")
 const Guide=preload("res://scripts/care_guide.gd")
 const Personality=preload("res://scripts/draco_personality.gd")
@@ -104,6 +105,7 @@ var achievement_claimed:Array[String]=[]
 # Prototype-only, per save (not a server-authoritative wallet).
 var world_claimed:Array[String]=[]
 var trails:Dictionary=Trails.empty_progress()
+var cup_book:Dictionary={}
 const WORLD_CLAIM_LIMIT:=128
 
 func level() -> int:
@@ -394,6 +396,7 @@ func start(index: int, given_name: String, now: float) -> void:
 	achievement_claimed.clear()
 	world_claimed.clear()
 	trails=Trails.empty_progress()
+	cup_book={}
 	needs = [80.0, 85.0, 85.0, 75.0, 100.0, 40.0]
 	sleeping = false
 	born = true
@@ -801,7 +804,7 @@ func claim_world_reward(event:Dictionary) -> bool:
 func export_snapshot() -> Dictionary:
 	# A standalone copy; no account token, audio, or path is part of this format.
 	sync_current()
-	return {"version":SAVE_VERSION,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"dash_records":dash_records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"habits":habits,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed,"trails":trails}.duplicate(true)
+	return {"version":SAVE_VERSION,"born":born,"slot_id":slot_id,"generation":generation,"discovered":discovered,"legacy":legacy,"pending_legacy":pending_legacy,"pending_loss":pending_loss,"critical_hours":critical_hours,"species":species,"name":pet_name,"coins":coins,"xp":xp,"growth_seconds":growth_seconds,"needs":needs,"sleeping":sleeping,"last_seen":last_seen,"sound":sound,"records":records,"dash_records":dash_records,"element_records":element_records,"medal_claimed":medal_claimed,"garden_plots":garden_plots,"games_played":games_played,"collection":collection,"wardrobe":wardrobe,"worn":worn,"daily_date":daily_date,"daily_progress":daily_progress,"daily_claimed":daily_claimed,"lifetime_care":lifetime_care,"lifetime_meals":lifetime_meals,"best_bond":best_bond,"inventory":inventory,"bond":bond,"condition":condition,"room_decor":room_decor,"habits":habits,"decor_owned":decor_owned,"achievement_claimed":achievement_claimed,"world_claimed":world_claimed,"trails":trails,"cup_book":cup_book}.duplicate(true)
 
 static func save_payload_valid(raw:String)->bool:
 	var parser:=JSON.new()
@@ -991,6 +994,7 @@ func _load_from(path:String, now: float) -> bool:
 			if WorldFeed.valid_id(id) and not id in world_claimed: world_claimed.append(id)
 			if world_claimed.size()>=WORLD_CLAIM_LIMIT: break
 	trails=Trails.sanitize(data.get("trails",{}))
+	cup_book=CupJournal.sanitize(data.get("cup_book",{}))
 	ensure_daily()
 	born = bool(data.get("born",true)) and pending_legacy.is_empty() and pending_loss.is_empty()
 	if not pending_loss.is_empty(): recover_legacy_loss(now)

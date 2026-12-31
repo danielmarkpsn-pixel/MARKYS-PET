@@ -8,10 +8,13 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.43)
+## Estado atual (v0.44)
+
+- Praça dos Dracos: ambiente ilustrado original acessível pelo jardim, até quatro criaturas (residentes disponíveis e visitantes locais), caminhada por toque, relações tranquilas, fonte animada, flores, sinos, banco e troca física de passes. A espécie, idade e energia influenciam a locomoção; amigos indispostos ou dormindo não aparecem. Sem moeda ou XP por interação.
+- Copa persistente por residente e geração: ordem das provas, resultados intermediários, colocação final e histórico de títulos são salvos com os cuidados; reiniciar ou trocar de residente não descarta a Copa.
 
 - Arena competitiva offline: três novas provas com quatro Dracos animados, física de movimento, IA com objetivos e reação distintos, três dificuldades, controles nativos de toque e quatro arenas ilustradas originais. Domínio das Runas (conquista/território contestado), Orbe do Eclipse (duplas, dribles, chutes e gols físicos) e Refúgio da Tempestade (desvio de áreas sinalizadas e escudos recuperáveis).
-- Copa dos Dracos: três provas em ordem variada, mesmo grupo de competidores e classificação acumulada (5/3/2/1 por posição; empates compartilham a posição). Sem aposta, cobrança ou prêmio extra. A copa em andamento fica na sessão, inclusive entre provas; deixar o aplicativo em segundo plano pausa a partida. Medidas de desempenho, moedas e recordes das provas concluídas são salvos normalmente.
+- Copa dos Dracos: três provas em ordem variada, mesmo grupo de competidores e classificação acumulada (5/3/2/1 por posição; empates compartilham a posição). Sem aposta, cobrança ou prêmio extra. A copa em andamento fica no salvamento entre provas; deixar o aplicativo em segundo plano pausa a partida. Medidas de desempenho, moedas e recordes das provas concluídas são salvos normalmente.
 - O salão agora tem 17 minijogos, 51 níveis e cinco categorias. O ranking online anterior continua separado: adversários da copa são locais, não pessoas conectadas. Arte original; exemplos de jogos de festa servem apenas como inspiração de gênero.
 
 - Casa viva: objetos acionáveis, luz, água, lareira, cesta de frutas, cama, banheira, fonte e brinquedos. O Draco caminha até os objetos, entra e sai da banheira e passa por camadas de profundidade. Dormindo, desperta antes de sair do quarto; há caminhada de saída e chegada.
@@ -77,7 +80,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.43-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.44-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

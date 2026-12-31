@@ -62,6 +62,8 @@ const AdventureArcade=preload("res://scripts/adventure_arcade.gd")
 const CompetitionArena=preload("res://scripts/competition_arena.gd")
 const CompetitionArt=preload("res://scripts/competition_art.gd")
 const CompetitionCup=preload("res://scripts/competition_cup.gd")
+const CupJournal=preload("res://scripts/cup_journal.gd")
+const SocialPlaza=preload("res://scripts/social_plaza.gd")
 const ExpandedArcade=preload("res://scripts/arcade_expanded.gd")
 const GameIcon=preload("res://scripts/game_station_icon.gd")
 const Garden=preload("res://scripts/garden_catalog.gd")
@@ -143,6 +145,11 @@ var score_copy_button:Button
 var arcade_page:=0
 var cup=CompetitionCup.new()
 var cup_level:=1
+var plaza:SocialPlaza
+var plaza_status:Label
+var plaza_energy:Label
+var plaza_joy_ready:=0.0
+var plaza_save_distance:=0.0
 var competition_in_cup:=false
 var competition_result:Dictionary={}
 var cup_round_recorded:=false
@@ -268,7 +275,7 @@ var foley_players:Array[AudioStreamPlayer]=[]
 var foley_cursor:=0
 var foley_clock:Dictionary={}
 const GAME_FOLEY={
-	"crystal":preload("res://assets/foley/crystal.wav"),"bump":preload("res://assets/foley/bump.wav"),
+	"plaza_greet":preload("res://assets/foley/plaza_greet.wav"),"crystal":preload("res://assets/foley/crystal.wav"),"bump":preload("res://assets/foley/bump.wav"),
 	"crack":preload("res://assets/foley/crack.wav"),"hatch":preload("res://assets/foley/hatch.wav"),
 	"flutter":preload("res://assets/foley/flutter.wav"),"pour":preload("res://assets/foley/pour.wav"),"tile":preload("res://assets/foley/tile.wav"),
 	"annoyed":preload("res://assets/foley/annoyed.wav"),"waking":preload("res://assets/foley/waking.wav"),"landing":preload("res://assets/foley/landing.wav"),"footstep":preload("res://assets/foley/footstep.wav"),"wing":preload("res://assets/foley/wing.wav"),"bolt":preload("res://assets/foley/bolt.wav"),"burst":preload("res://assets/foley/burst.wav"),"object":preload("res://assets/foley/object.wav")
@@ -413,6 +420,7 @@ func _notification(what: int) -> void:
 			settle_dash_exertion()
 			pause_game()
 		if is_instance_valid(arcade): arcade.set_process(false)
+		if is_instance_valid(plaza): plaza.clear_gesture();plaza.set_process(false)
 		if is_instance_valid(voice_player): voice_player.stop()
 		if is_instance_valid(meal_player): meal_player.stop()
 		if is_instance_valid(sound_player): sound_player.stop()
@@ -441,6 +449,7 @@ func _notification(what: int) -> void:
 			art.set_process(true)
 			if is_instance_valid(art.world): art.world.resume_interaction()
 		if is_instance_valid(arcade): arcade.set_process(not game_paused)
+		if is_instance_valid(plaza): plaza.set_process(true);refresh_plaza()
 		if pet.born or not pet.collection.is_empty() or not pet.pending_loss.is_empty():
 			pet.advance(now(),true)
 			pet.save()
@@ -451,6 +460,7 @@ func _process(delta: float) -> void:
 	if app_active: settle_dash_exertion()
 	if app_active and show_loss(): return
 	tick_growth(delta)
+	if app_active and screen=="plaza" and is_instance_valid(plaza): refresh_plaza()
 	tick_habit_room(delta)
 	update_motion(delta)
 	update_room_request(delta)
@@ -552,7 +562,7 @@ func learn_contact(kind:String)->bool:
 func tick_growth(delta:float) -> void:
 	# Only foreground time spent with the active Draco or in a minigame.
 	# OS suspension/large resume deltas cannot jump developmental stages.
-	if not app_active or not pet.born or not screen in ["house","game","garden","echo","routine","trail"]: return
+	if not app_active or not pet.born or not screen in ["house","game","garden","echo","routine","trail","plaza"]: return
 	if screen=="game" and game_paused: return
 	if delta<=0 or not is_finite(delta): return
 	var journey_was_ready:bool=pet.ready_to_depart()
@@ -858,6 +868,9 @@ func redraw() -> void:
 	fruit_button=null
 	potion_button=null
 	arcade=null
+	plaza=null
+	plaza_status=null
+	plaza_energy=null
 	game_pause_overlay=null
 	journey_button=null
 	trail_board=null
@@ -911,6 +924,7 @@ func redraw() -> void:
 		"echo": draw_echo()
 		"medals": draw_medals()
 		"garden": draw_garden()
+		"plaza": draw_plaza()
 		"settings": draw_settings()
 		"parent_gate": draw_parent_gate()
 		"progress": draw_progress()
@@ -1243,8 +1257,13 @@ func draw_house() -> void:
 		hit.pressed.connect(open_clinic if i==4 else open_routine)
 		content.add_child(hit)
 	label(Rect2(25,242,103,27),ROOM_NAMES[room].to_upper(),15,GOLD,BOLD)
-	button(Rect2(130,236,150,38),"Cuidar ›",open_routine,TEAL,BG,16,12)
-	mood_label=label(Rect2(288,242,167,27),"",15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	if room==3:
+		button(Rect2(124,236,99,38),"Cuidar ›",open_routine,TEAL,BG,15,12)
+		button(Rect2(228,236,98,38),"Praça ›",open_plaza,GOLD,BG,15,12)
+		mood_label=label(Rect2(330,242,125,27),"",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		button(Rect2(130,236,150,38),"Cuidar ›",open_routine,TEAL,BG,16,12)
+		mood_label=label(Rect2(288,242,167,27),"",15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	panel(Rect2(20,275,440,400),PANEL,10,Color("#557277"))
 	art=make_art(Rect2(20,275,440,400),pet.species,"pet",room)
 	art.sleeping=pet.sleeping
@@ -2136,6 +2155,86 @@ func toggle_sleep() -> void:
 	ping()
 
 
+func open_plaza()->void:
+	pet.advance(now())
+	if show_loss() or not pet.born: return
+	var reason:String=pet.play_refusal()
+	if not reason.is_empty():
+		screen="house"
+		room=0 if reason in ["sleep","tired"] else 1 if reason=="hungry" else pet.care_room()
+		redraw()
+		if is_instance_valid(art) and is_instance_valid(art.world): art.world.reject(reason)
+		else: on_care_refusal(reason)
+		return
+	screen="plaza"
+	redraw()
+
+func leave_plaza()->void:
+	pet.save()
+	room=3;home()
+
+func draw_plaza()->void:
+	label(Rect2(24,20,325,44),"Praça dos Dracos",30,GOLD,DISPLAY_FONT)
+	button(Rect2(360,24,96,40),"Voltar",leave_plaza,PANEL,CREAM,15,10)
+	var residents:=SocialPlaza.roster(pet)
+	var local_count:=0
+	for member in residents:
+		if member.resident: local_count+=1
+	label(Rect2(25,67,430,26),"%d da coleção  ·  %d visitantes locais" % [local_count,residents.size()-local_count],14,TEAL,BOLD)
+	label(Rect2(25,94,430,25),"Toque no caminho, em um Draco ou nos objetos.",13,CREAM,BOLD)
+	panel(Rect2(17,122,446,556),PANEL,10,Color("#b09a64"))
+	plaza=SocialPlaza.new()
+	plaza.members=residents
+	plaza.position=Vector2(20,125);plaza.size=Vector2(440,550)
+	plaza.interaction.connect(on_plaza_interaction)
+	plaza.walked.connect(on_plaza_walk)
+	content.add_child(plaza)
+	panel(Rect2(20,688,440,80),PANEL_DARK,13,Color("#496960"))
+	plaza_status=world_wrap(Rect2(34,694,412,46),"Seu Draco pode passear, conhecer amigos e trocar passes com a bola.",15,CREAM,BOLD)
+	plaza_energy=label(Rect2(34,740,412,22),"",13,TEAL,BOLD)
+	button(Rect2(20,780,215,54),"Voltar ao jardim",leave_plaza,TEAL,BG,16)
+	button(Rect2(245,780,215,54),"Copa dos Dracos",func(): pet.save();open_competition_cup(),GOLD,BG,16)
+	label(Rect2(24,845,432,25),"Visitantes controlados pelo jogo · Sem conexão",12,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	refresh_plaza()
+
+func refresh_plaza()->void:
+	if not is_instance_valid(plaza) or not pet.born: return
+	var reason:String=pet.play_refusal()
+	if is_instance_valid(plaza_energy): plaza_energy.text="Energia %d%% · Fome %d%%" % [roundi(pet.needs[2]),roundi(pet.needs[0])]
+	if not reason.is_empty():
+		if plaza.enabled:
+			plaza.clear_gesture()
+			plaza.enabled=false
+			plaza_status.text=refusal_phrase(reason)+" Volte para cuidar dele."
+	else:
+		if not plaza.enabled:
+			plaza.enabled=true
+			if is_instance_valid(plaza_status): plaza_status.text=pet.pet_name+" está pronto para passear novamente."
+		if not plaza.actors.is_empty():
+			plaza.actors[0].pace=pet.movement_factor()
+			if plaza.actors[0].stage!=pet.growth_stage(): plaza.set_appearance(plaza.actors[0],pet.growth_stage())
+
+func on_plaza_walk(distance:float)->void:
+	if not app_active or screen!="plaza" or not pet.can_play(): return
+	pet.needs[2]=maxf(0,float(pet.needs[2])-distance*.002)
+	pet.needs[0]=maxf(0,float(pet.needs[0])-distance*.0009)
+	plaza_save_distance+=distance
+	if plaza_save_distance>=220:
+		plaza_save_distance=0;pet.save()
+
+func on_plaza_interaction(kind:String,who:String,_species:int)->void:
+	if not app_active or screen!="plaza" or not pet.can_play(): return
+	var messages:Dictionary={"greet":pet.pet_name+" cumprimentou "+who+"!","pass":pet.pet_name+" trocou passes com "+who+".","fountain":pet.pet_name+" observou a água da fonte.","flowers":pet.pet_name+" foi sentir o perfume das flores.","chime":pet.pet_name+" fez os sinos mágicos ressoarem.","bench":pet.pet_name+" ficou contemplando a praça."}
+	plaza_status.text=messages.get(kind,"")
+	var cue:String={"greet":"plaza_greet","pass":"object","fountain":"pour","flowers":"flutter","chime":"crystal","bench":""}.get(kind,"")
+	if not cue.is_empty(): play_game_foley(cue,-11)
+	# Social contact is care, not a repeatable currency or XP reward.
+	if kind in ["greet","pass"] and elapsed>=plaza_joy_ready:
+		pet.needs[3]=minf(100,float(pet.needs[3])+1.6)
+		pet.add_bond(.12)
+		plaza_joy_ready=elapsed+30
+		pet.save()
+
 func open_garden()->void:
 	pet.advance(now())
 	if show_loss() or not pet.born: return
@@ -2209,7 +2308,8 @@ func draw_garden()->void:
 		garden_buttons.append(button(Rect2(326,y+60,112,51),"",func(): garden_action(i),GOLD,BG,14,10))
 		label(Rect2(140,y+88,182,23),"Rende 2 itens" if not plot.is_empty() else "Escolha uma semente",12,c)
 	label(Rect2(25,790,430,30),garden_notice if not garden_notice.is_empty() else "Cresce no tempo real. Volte para regar.",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(28,830,424,42),"Voltar ao jardim",func(): room=3; home(),TEAL,BG,16)
+	button(Rect2(28,830,207,42),"Voltar ao jardim",func(): room=3; home(),TEAL,BG,15)
+	button(Rect2(245,830,207,42),"Praça dos Dracos",open_plaza,GOLD,BG,15)
 	refresh_garden()
 
 func refresh_garden()->void:
@@ -2367,6 +2467,7 @@ func update_echo_animation()->void:
 
 func open_arcade() -> void:
 	if show_loss(): return
+	restore_resident_cup()
 	screen="arcade_menu"
 	redraw()
 
@@ -2455,10 +2556,21 @@ func cup_limit()->int:
 	for key in Games.COMPETITIONS: allowed=mini(allowed,Games.max_level(pet.element_record(pet.species,key)))
 	return allowed
 
+func restore_resident_cup()->void:
+	if not pet.born: return
+	# The persistent journal is authoritative after switching residents.
+	cup=CupJournal.restore(pet.cup_book,pet.species,pet.generation,pet.slot_id)
+	cup_level=cup.level if cup.running else clampi(cup_level,1,cup_limit())
+
+func store_resident_cup(finalize:=false)->void:
+	CupJournal.persist(pet.cup_book,cup,finalize)
+
+func end_resident_cup()->void:
+	cup.cancel();store_resident_cup();pet.save()
+	open_competition_cup()
+
 func open_competition_cup()->void:
-	if not cup.owns(pet.species,pet.generation,pet.slot_id):
-		cup.cancel()
-		cup_level=clampi(cup_level,1,cup_limit())
+	restore_resident_cup()
 	arcade_page=4
 	screen="competition_cup"
 	redraw()
@@ -2471,6 +2583,7 @@ func begin_cup()->void:
 	var order:Array=Games.COMPETITIONS.duplicate()
 	order.shuffle()
 	cup.begin(pet.species,pet.generation,pet.slot_id,cup_level,order)
+	store_resident_cup();pet.save()
 	start_cup_round()
 
 func start_cup_round()->void:
@@ -2510,6 +2623,11 @@ func draw_competition_cup()->void:
 	button(Rect2(365,25,87,37),"Voltar",return_from_cup,PANEL,CREAM,14,10)
 	scene_thumbnail(Rect2(28,78,424,180),3,true)
 	competition_trophy(Rect2(167,85,146,146))
+	var history:=CupJournal.current(pet.cup_book,pet.species,pet.generation,pet.slot_id)
+	if int(history.played)>0:
+		panel(Rect2(33,83,125,65),PANEL_DARK,10)
+		label(Rect2(38,87,115,26),"%d copas"%history.played,13,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(38,115,115,26),"%d títulos"%history.wins,14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(28,222,424,38),PANEL_DARK,8)
 	label(Rect2(32,225,416,31),"3 provas · 4 competidores · Offline",17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	if cup.done():
@@ -2518,7 +2636,7 @@ func draw_competition_cup()->void:
 		draw_cup_table(344,cup.totals)
 		label(Rect2(35,620,410,50),"Empates dividem a colocação.
 Recompensas já recebidas nas provas.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-		button(Rect2(28,716,424,64),"Nova copa",func():cup.cancel();open_competition_cup(),GOLD,BG,22)
+		button(Rect2(28,716,424,64),"Nova copa",end_resident_cup,GOLD,BG,22)
 		button(Rect2(28,800,424,55),"Voltar à arena",return_from_cup,TEAL,BG,17)
 		return
 	if cup.running:
@@ -2526,7 +2644,7 @@ Recompensas já recebidas nas provas.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER
 		draw_cup_table(324,cup.totals)
 		label(Rect2(34,606,412,34),"Próxima: "+str(GAME_INFO[cup.next_key()][0]),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		button(Rect2(28,664,424,63),"Continuar copa",start_cup_round,TEAL,BG,21)
-		button(Rect2(28,747,424,54),"Encerrar copa",func():cup.cancel();open_competition_cup(),PANEL,CREAM,17)
+		button(Rect2(28,747,424,54),"Encerrar copa",end_resident_cup,PANEL,CREAM,17)
 		return
 	var ids:=CompetitionArena.lineup(pet.species)
 	for i in range(4):
@@ -2548,7 +2666,7 @@ Recompensas já recebidas nas provas.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER
 		var b:=button(Rect2(28+i*143,630,137,51),Games.LEVEL_NAMES[i],func():choose_cup_level(level),GOLD if cup_level==level else PANEL,BG if cup_level==level else CREAM,14,10)
 		b.disabled=level>cup_limit()
 	label(Rect2(30,689,420,38),"Pontos por colocação: 5 · 3 · 2 · 1
-Sem bônus ou cobrança de inscrição.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+A copa é salva entre as provas.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,747,424,66),"Começar competição",begin_cup,TEAL,BG,22)
 
 func draw_competition_game()->void:
@@ -2843,6 +2961,7 @@ func finish_game() -> void:
 		if competition_in_cup:
 			cup_round_recorded=cup.record_round(game_kind,competition_result)
 			if not cup_round_recorded: cup.cancel()
+			store_resident_cup(cup_round_recorded and cup.done())
 		arcade.active=false
 	elif game_kind=="dash" and is_instance_valid(arcade):
 		dash_result=arcade.run.snapshot()
@@ -2930,7 +3049,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.43")
+	footer("Encantics • Versão 0.44")
 
 func load_legacy_growth_preference()->void:
 	# Read the former choice only to preserve the phase of old v7-v9 saves.
@@ -3022,7 +3141,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.43")
+	footer("Encantics • Versão 0.44")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
