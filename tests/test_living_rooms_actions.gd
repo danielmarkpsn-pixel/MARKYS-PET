@@ -128,7 +128,7 @@ func run()->void:
 	check(not raw.is_empty() and Archive.parse_archive(raw).pet.records.get("islands")==12,"new record is compatible with the local/cloud archive schema")
 	var restored:=Pet.new();restored.save_path=ui.pet.save_path;ui.pet.save()
 	check(restored.load_save(ui.now()) and restored.records.get("islands")==12,"new game records survive save/reload")
-	check(Games.ORDER.size()==14 and Games.PAGES[2].size()==4 and Games.PAGES[3].size()==3,"all 14 unique games visible in four categories")
+	check(Games.ORDER.size()==17 and Games.PAGES[2].size()==4 and Games.PAGES[3].size()==3 and Games.PAGES[4].size()==3,"all 17 unique games visible in five categories")
 	for key in ["annoyed","waking","wing","landing","bolt","burst","object","footstep"]:
 		check(ui.GAME_FOLEY[key].get_length()>.3,"new original cue "+key)
 	var path:String=ui.pet.save_path

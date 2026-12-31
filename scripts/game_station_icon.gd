@@ -8,6 +8,25 @@ var species := 0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 func _draw() -> void:
+	if station in ["rune_claim","orb_match","storm_circle"]:
+		var c:=size/2
+		var r:=minf(size.x,size.y)*.32
+		draw_circle(c,r*1.46,Color("#26364c"))
+		draw_arc(c,r*1.46,0,TAU,44,Color("#ebca83"),1.8,true)
+		match station:
+			"rune_claim":
+				for i in range(3):
+					var q:=c+Vector2.from_angle(i*TAU/3-PI/2)*r*.62
+					draw_arc(q,r*.48,0,TAU,24,Color("#b8edb5"),2,true)
+					MagicArt.gem(self,q,r*.34,species+i)
+			"orb_match":
+				draw_line(c+Vector2(-r,-r*.82),c+Vector2(r,-r*.82),Color("#fbdd8c"),3,true)
+				draw_line(c+Vector2(-r,r*.82),c+Vector2(r,r*.82),Color("#a9edcf"),3,true)
+				MagicArt.gem(self,c,r*.67,species,1)
+			"storm_circle":
+				for i in range(3): draw_arc(c,r*(.40+i*.32),PI*.2,TAU+PI*.2,32,Color("#d7afff"),1.4,true)
+				MagicArt.gem(self,c,r*.38,species+3,3)
+		return
 	if station in ["islands","wings","hurdles","blasts","lanterns"]:
 		var c:=size/2
 		var r:=minf(size.x,size.y)*.31

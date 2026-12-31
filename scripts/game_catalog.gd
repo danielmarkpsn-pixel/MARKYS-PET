@@ -1,13 +1,14 @@
 extends RefCounted
 # All the arcade stations, including the daily rotation and medal album.
-const HISTORICAL := ["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash","match","islands","wings","hurdles","blasts","lanterns"]
-const ORDER := ["stars","catch","memory","rhythm","alchemy","mosaic","portals","dash","match","islands","wings","hurdles","blasts","lanterns"]
+const HISTORICAL := ["stars","catch","runner","memory","rhythm","runes","alchemy","mosaic","fusion","portals","dash","match","islands","wings","hurdles","blasts","lanterns","rune_claim","orb_match","storm_circle"]
+const ORDER := ["stars","catch","memory","rhythm","alchemy","mosaic","portals","dash","match","islands","wings","hurdles","blasts","lanterns","rune_claim","orb_match","storm_circle"]
 const RETIRED := {"runner":"dash","runes":"match","fusion":"match"}
 const LEVEL_NAMES := ["Explorador","Aventureiro","Guardião"]
 const CLASSICS := ["stars","catch","memory","rhythm"]
 const NEW_GAMES := ["alchemy","mosaic","portals"]
 const ADVENTURES:=["islands","wings","hurdles","blasts","lanterns"]
-const PAGES:=[CLASSICS,NEW_GAMES,["dash","islands","wings","hurdles"],["match","blasts","lanterns"]]
+const COMPETITIONS:=["rune_claim","orb_match","storm_circle"]
+const PAGES:=[CLASSICS,NEW_GAMES,["dash","islands","wings","hurdles"],["match","blasts","lanterns"],COMPETITIONS]
 # Name, category & duration, actionable instruction, original icon, time, color.
 const INFO := {
 	"stars":["Caça às Estrelas","Reflexo · 20 s","Toque na essência antes que mude!","★",20,"#efbd65"],
@@ -26,6 +27,9 @@ const INFO := {
 	"hurdles":["Trilha Vulcânica","Obstáculos · 55 s","Toque para saltar pedras, espinhos e fogo.","▲",55,"#f59d6c"],
 	"blasts":["Rajadas Elementais","Mira · 42 s","Toque e solte para lançar magia nos alvos. Evite os marcados.","◎",42,"#efc779"],
 	"lanterns":["Festival das Lanternas","Coleta · 60 s","Guie o Draco, recolha lanternas e leve três ao altar.","✦",60,"#e8a7d4"],
+	"rune_claim":["Domínio das Runas","Território · 4 Dracos","Toque ou arraste para andar. Fique nas runas para dominá-las; rivais interrompem a conquista.","◈",48,"#a3e9bd"],
+	"orb_match":["Orbe do Eclipse","Duplas · 2 × 2","Guie seu Draco. Perto do orbe, deslize para chutar. Marque no gol de cima com sua dupla.","◎",54,"#8edbd5"],
+	"storm_circle":["Refúgio da Tempestade","Desvio · 4 Dracos","Toque no chão para fugir dos círculos de magia. Fique seguro para acumular pontos.","✦",45,"#c9b0f5"],
 	"dash":["Disparada dos Cristais","Corrida infinita","Deslize, pule e recolha cristais!","◇",0,"#8fe3c0"],
 }
 static func medal(points:int)->int:
@@ -49,5 +53,5 @@ static func duration(game:String,level:int)->float:
 	return maxf(15.0,base*[1.0,.91,.82][clampi(level,1,3)-1])
 static func mastery_goal(tier:int)->int: return [0,3,5,ORDER.size()][clampi(tier,0,3)]
 static func realm(game:String,level:int)->int:
-	var routes:Dictionary={"stars":[0,3,5],"catch":[1,4,5],"memory":[3,0,2],"rhythm":[0,5,3],"alchemy":[2,1,5],"mosaic":[3,2,5],"portals":[5,3,0],"match":[5,1,3],"dash":[1,4,5],"islands":[1,0,5],"wings":[0,4,3],"hurdles":[4,2,5],"blasts":[3,5,0],"lanterns":[4,3,1]}
+	var routes:Dictionary={"stars":[0,3,5],"catch":[1,4,5],"memory":[3,0,2],"rhythm":[0,5,3],"alchemy":[2,1,5],"mosaic":[3,2,5],"portals":[5,3,0],"match":[5,1,3],"dash":[1,4,5],"islands":[1,0,5],"wings":[0,4,3],"hurdles":[4,2,5],"blasts":[3,5,0],"lanterns":[4,3,1],"rune_claim":[0,3,2],"orb_match":[1,0,3],"storm_circle":[2,3,0]}
 	return int(routes.get(game,[0,1,2])[clampi(level,1,3)-1])

@@ -45,7 +45,7 @@ func run()->void:
 		ui.pet.growth_seconds=ui.pet.thresholds()[spec%5]
 		ui.open_arcade()
 		ui.choose_arcade_page(0)
-		check(ui.arcade_page==0 and Games.ORDER.size()==14,"element %d has fourteen stations with classic page" % spec)
+		check(ui.arcade_page==0 and Games.ORDER.size()==17,"element %d has seventeen stations with classic page" % spec)
 		ui.choose_arcade_page(1)
 		var g=start(ui,"alchemy")
 		check(g.recipe_map[0]==spec and g.vessels.size()==6 and ui.game_left==0.0,"element %d alchemy uses elemental essences and no timer" % spec)
@@ -147,7 +147,7 @@ func run()->void:
 		# Validate the same rotation formula against full catalog.
 		var index:=posmod(2026*372+12*31+day,Games.ORDER.size())
 		dt[Games.ORDER[index]]=true
-	check(dt.size()==14 and restored.daily_game() in Games.ORDER,"daily rotation spans all fourteen active games")
+	check(dt.size()==17 and restored.daily_game() in Games.ORDER,"daily rotation spans all seventeen active games")
 	var path:String=ui.pet.save_path
 	root.remove_child(ui);ui.queue_free()
 	await process_frame

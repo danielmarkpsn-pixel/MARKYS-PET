@@ -1,3 +1,10 @@
+# v0.43 — Copa dos Dracos
+
+- Arena offline com quatro Dracos, locomoção física, adversários IA e três provas originais: Domínio das Runas (território), Orbe do Eclipse (duplas e gols com física), Refúgio da Tempestade (sobrevivência e áreas antecipadas).
+- Controles touch, três níveis por prova, quatro novas ilustrações de arena, reações sonoras reaproveitando efeitos originais, regras claras de pontuação e empate.
+- Copa de três provas com mesmos competidores, ordem variada e classificação acumulada. Sem taxa, apuração duplicada ou recompensa por abandonar. Provas concluídas mantêm recordes e recompensas normais; progresso intermediário da copa é de sessão.
+- Cinco categorias, 17 minijogos e 51 níveis. Testes de integração da arena e copa, arquivo compatível e prévia gráfica CI. APK continua manual.
+
 # v0.42 — Casa viva e aventuras elementais
 
 - Interação com móveis e objetos, profundidade, banheira com borda em primeiro plano, luz e água persistentes durante a sessão; saída de cômodo com despertar e caminhada antes da transição.

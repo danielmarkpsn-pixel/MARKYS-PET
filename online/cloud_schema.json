@@ -291,7 +291,10 @@
                           "wings",
                           "hurdles",
                           "blasts",
-                          "lanterns"
+                          "lanterns",
+                          "rune_claim",
+                          "orb_match",
+                          "storm_circle"
                         ],
                         [
                           "n",
@@ -571,7 +574,10 @@
                             "wings",
                             "hurdles",
                             "blasts",
-                            "lanterns"
+                            "lanterns",
+                            "rune_claim",
+                            "orb_match",
+                            "storm_circle"
                           ],
                           [
                             "n",
@@ -645,7 +651,10 @@
                 "wings",
                 "hurdles",
                 "blasts",
-                "lanterns"
+                "lanterns",
+                "rune_claim",
+                "orb_match",
+                "storm_circle"
               ],
               [
                 "n",
@@ -683,7 +692,10 @@
                   "wings",
                   "hurdles",
                   "blasts",
-                  "lanterns"
+                  "lanterns",
+                  "rune_claim",
+                  "orb_match",
+                  "storm_circle"
                 ],
                 [
                   "n",
@@ -941,7 +953,10 @@
                           "wings",
                           "hurdles",
                           "blasts",
-                          "lanterns"
+                          "lanterns",
+                          "rune_claim",
+                          "orb_match",
+                          "storm_circle"
                         ],
                         [
                           "n",
@@ -1316,7 +1331,10 @@
                     "wings",
                     "hurdles",
                     "blasts",
-                    "lanterns"
+                    "lanterns",
+                    "rune_claim",
+                    "orb_match",
+                    "storm_circle"
                   ],
                   [
                     "n",

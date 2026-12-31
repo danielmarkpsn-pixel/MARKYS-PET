@@ -100,25 +100,26 @@ jobs:
           godot --headless --path . --script res://tests/test_tactile_care.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_arcade_touch_birth.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_living_rooms_actions.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_competition_cup.gd --fixed-fps 60 | tee -a build/test-results.txt
           node --test online/*.test.mjs | tee -a build/test-results.txt
 
-      - name: Validar casa viva e cinco novas aventuras
+      - name: Validar arenas e Copa dos Dracos
         if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         shell: bash
         run: |
           set -euo pipefail
-          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --script res://tests/living_rooms_preview.gd 2>&1 | tee build/preview42.log
-          test -s build/screenshots/v42-05-banheira.png
-          test -s build/screenshots/v42-09-blasts.png
-          ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview42.log
+          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --script res://tests/competition_preview.gd 2>&1 | tee build/preview43.log
+          test -s build/screenshots/v43-03-rune_claim.png
+          test -s build/screenshots/v43-06-classificacao-final.png
+          ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview43.log
       - name: Disponibilizar prévia focada
         if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.42-PREVIA
+          name: ENCANTICS-v0.43-PREVIA
           path: |
-            build/screenshots/v42-*.png
-            build/preview42.log
+            build/screenshots/v43-*.png
+            build/preview43.log
             build/test-results.txt
           if-no-files-found: error
           retention-days: 14
@@ -219,18 +220,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.42-debug.apk"
-          test -s build/Encantics-v0.42-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.42-debug.apk
-          (cd build && sha256sum Encantics-v0.42-debug.apk > SHA256SUMS.txt)
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.43-debug.apk"
+          test -s build/Encantics-v0.43-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.43-debug.apk
+          (cd build && sha256sum Encantics-v0.43-debug.apk > SHA256SUMS.txt)
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.42-ANDROID
+          name: ENCANTICS-v0.43-ANDROID
           path: |
-            build/Encantics-v0.42-debug.apk
+            build/Encantics-v0.43-debug.apk
             build/SHA256SUMS.txt
             build/test-results.txt
             build/screenshots/*.png

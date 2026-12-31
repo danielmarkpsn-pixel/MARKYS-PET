@@ -59,6 +59,9 @@ const EchoDSP=preload("res://scripts/echo_dsp.gd")
 const EchoMeter=preload("res://scripts/echo_meter.gd")
 const ElementSymbol = preload("res://scripts/element_symbol.gd")
 const AdventureArcade=preload("res://scripts/adventure_arcade.gd")
+const CompetitionArena=preload("res://scripts/competition_arena.gd")
+const CompetitionArt=preload("res://scripts/competition_art.gd")
+const CompetitionCup=preload("res://scripts/competition_cup.gd")
 const ExpandedArcade=preload("res://scripts/arcade_expanded.gd")
 const GameIcon=preload("res://scripts/game_station_icon.gd")
 const Garden=preload("res://scripts/garden_catalog.gd")
@@ -138,6 +141,11 @@ var trail_result:Dictionary={}
 var trail_confirm:=false
 var score_copy_button:Button
 var arcade_page:=0
+var cup=CompetitionCup.new()
+var cup_level:=1
+var competition_in_cup:=false
+var competition_result:Dictionary={}
+var cup_round_recorded:=false
 var arcade_selected:="stars"
 var arcade_level:=1
 var game_difficulty:=1
@@ -496,12 +504,12 @@ func _process(delta: float) -> void:
 			if screen=="collection": redraw()
 			else: refresh_stats()
 	if screen == "game" and app_active and not game_paused:
-		if game_kind in Games.ADVENTURES and is_instance_valid(arcade) and not arcade.started: return
+		if game_kind in Games.ADVENTURES+Games.COMPETITIONS and is_instance_valid(arcade) and not arcade.started: return
 		game_play_seconds+=minf(maxf(delta,0),1.0)
 		var duration:float=Games.duration(game_kind,game_difficulty)
 		if duration>0:
-			game_left=maxf(0.0,game_left-delta)
-			if game_left<=0.0:
+			game_left=maxf(0.0,duration-arcade.elapsed) if game_kind in Games.COMPETITIONS and is_instance_valid(arcade) else maxf(0.0,game_left-delta)
+			if game_left<=0.0 and not game_kind in Games.COMPETITIONS:
 				finish_game()
 				return
 			if is_instance_valid(game_timer_fill): game_timer_fill.size.x=maxf(1,416*game_left/duration)
@@ -899,6 +907,7 @@ func redraw() -> void:
 		"game": draw_game()
 		"arcade_menu": draw_arcade_menu()
 		"arcade_detail": draw_arcade_detail()
+		"competition_cup": draw_competition_cup()
 		"echo": draw_echo()
 		"medals": draw_medals()
 		"garden": draw_garden()
@@ -2362,13 +2371,13 @@ func open_arcade() -> void:
 	redraw()
 
 func choose_arcade_page(which:int)->void:
-	arcade_page=clampi(which,0,3)
+	arcade_page=clampi(which,0,Games.PAGES.size()-1)
 	redraw()
 
-func scene_thumbnail(rect:Rect2,skin:int)->TextureRect:
+func scene_thumbnail(rect:Rect2,skin:int,competition:=false)->TextureRect:
 	var image:=TextureRect.new()
 	image.position=rect.position;image.size=rect.size
-	image.texture=ArcadeArt.preview(skin)
+	image.texture=CompetitionArt.preview(skin) if competition else ArcadeArt.preview(skin)
 	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	image.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -2396,8 +2405,8 @@ func draw_arcade_menu()->void:
 	mini.stage=pet.growth_stage()
 	label(Rect2(112,145,338,40),"Aventuras de "+pet.pet_name,25,CREAM,DISPLAY_FONT)
 	label(Rect2(112,187,338,27),"%d jogos  •  Energia %d%%"%[GAME_ORDER.size(),roundi(pet.needs[2])],15,TEAL,BOLD)
-	for page in range(4):
-		button(Rect2(28+page*107,229,101,44),["Arcade","Desafios","Aventura","Magia"][page],func():choose_arcade_page(page),TEAL if arcade_page==page else PANEL,BG if arcade_page==page else CREAM,14,10)
+	for page in range(Games.PAGES.size()):
+		button(Rect2(28+page*86,229,81,44),["Arcade","Desafios","Aventura","Magia","Arena"][page],func():choose_arcade_page(page),TEAL if arcade_page==page else PANEL,BG if arcade_page==page else CREAM,12,10)
 	var keys:Array=Games.PAGES[arcade_page]
 	for i in range(keys.size()):
 		var key:String=keys[i]
@@ -2409,7 +2418,7 @@ func draw_arcade_menu()->void:
 		var w:=424 if wide else 209
 		var h:=430 if wide else 207
 		button(Rect2(x,y,w,h),"",func():open_station(key),PANEL_DARK,CREAM,15,15)
-		scene_thumbnail(Rect2(x+5,y+5,w-10,265 if wide else 105),Games.realm(key,1))
+		scene_thumbnail(Rect2(x+5,y+5,w-10,265 if wide else 105),Games.realm(key,1),key in Games.COMPETITIONS)
 		# Recognizable game emblem, independent of the selected landscape.
 		var icon=GameIcon.new()
 		icon.station=key;icon.species=pet.species
@@ -2426,13 +2435,158 @@ func draw_arcade_menu()->void:
 		name_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		label(Rect2(x+9,name_y+46,w-18,27),"Nível %d/3  •  %s"%[Games.max_level(best),Games.medal_name(best)],14 if wide else 12,Games.medal_color(best),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		label(Rect2(x+9,name_y+(76 if wide else 68),w-18,24),"Escolher nível  ›",17 if wide else 13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if arcade_page==4:
+		button(Rect2(243,499,209,207),"",open_competition_cup,PANEL_DARK,CREAM,15,15)
+		scene_thumbnail(Rect2(248,504,199,105),3,true)
+		glyph(Rect2(313,516,68,68),"trophy",GOLD)
+		label(Rect2(249,617,197,29),"Copa dos Dracos",20,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(249,651,197,24),"3 provas · adversários IA",12,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(249,677,197,24),"Continuar copa  ›" if cup.owns(pet.species,pet.generation,pet.slot_id) and not cup.done() else "Entrar na copa  ›",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var daily_key:String=pet.daily_game()
 	button(Rect2(28,731,245,60),"",func():open_station(daily_key),Color("#4c534b"),CREAM,15,13)
 	glyph(Rect2(42,743,36,36),"magic",GOLD)
 	label(Rect2(87,735,181,22),"DESAFIO DO DIA",12,GOLD,BOLD)
 	label(Rect2(87,758,181,27),GAME_INFO[daily_key][0],13,CREAM,BOLD)
-	button(Rect2(285,731,167,60),"Arena  ›",func():open_ranking("arcade_menu"),GOLD,BG,17,13)
+	button(Rect2(285,731,167,60),"Ranking  ›",func():open_ranking("arcade_menu"),GOLD,BG,17,13)
 	button(Rect2(28,807,424,51),"Voltar à casa",func(): screen="house";room=4;redraw(),TEAL,BG,17)
+
+func cup_limit()->int:
+	var allowed:=3
+	for key in Games.COMPETITIONS: allowed=mini(allowed,Games.max_level(pet.element_record(pet.species,key)))
+	return allowed
+
+func open_competition_cup()->void:
+	if not cup.owns(pet.species,pet.generation,pet.slot_id):
+		cup.cancel()
+		cup_level=clampi(cup_level,1,cup_limit())
+	arcade_page=4
+	screen="competition_cup"
+	redraw()
+
+func choose_cup_level(level:int)->void:
+	if not cup.running and level<=cup_limit():
+		cup_level=clampi(level,1,3);redraw()
+
+func begin_cup()->void:
+	var order:Array=Games.COMPETITIONS.duplicate()
+	order.shuffle()
+	cup.begin(pet.species,pet.generation,pet.slot_id,cup_level,order)
+	start_cup_round()
+
+func start_cup_round()->void:
+	if not cup.owns(pet.species,pet.generation,pet.slot_id) or cup.next_key().is_empty(): return
+	start_game(cup.next_key(),cup.level,true)
+
+func return_from_cup()->void:
+	arcade_page=4;open_arcade()
+
+func competition_name(id:int)->String:
+	return pet.pet_name+" (você)" if id==0 else CompetitionArena.RIVAL_NAMES[id]
+
+func draw_cup_table(top_y:float,values:Array)->void:
+	var ranks:=CompetitionCup.placements(values)
+	var ids:=[0,1,2,3]
+	ids.sort_custom(func(a,b): return int(ranks[a])<int(ranks[b]) if ranks[a]!=ranks[b] else a<b)
+	var species_ids:=CompetitionArena.lineup(pet.species)
+	for j in range(4):
+		var i:int=ids[j]
+		var y:=top_y+j*64
+		var c:=TEAL if i==0 else Color(Pet.SPECIES[species_ids[i]].color)
+		panel(Rect2(28,y,424,59),PANEL if i==0 else PANEL_DARK,13,c.darkened(.42))
+		label(Rect2(39,y+8,48,43),"%dº"%ranks[i],23,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		var icon=make_art(Rect2(88,y+3,58,53),species_ids[i],"pet_icon")
+		icon.stage=pet.growth_stage()
+		label(Rect2(155,y+9,198,41),competition_name(i),18,c,BOLD)
+		label(Rect2(365,y+9,76,41),str(values[i]),23,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+
+func draw_competition_cup()->void:
+	label(Rect2(27,20,335,44),"Copa dos Dracos",31,GOLD,DISPLAY_FONT)
+	button(Rect2(365,25,87,37),"Voltar",return_from_cup,PANEL,CREAM,14,10)
+	scene_thumbnail(Rect2(28,78,424,180),3,true)
+	glyph(Rect2(187,109,106,106),"trophy",GOLD)
+	panel(Rect2(28,222,424,38),PANEL_DARK,8)
+	label(Rect2(32,225,416,31),"3 provas · 4 competidores · Offline",17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if cup.done():
+		var rank:int=CompetitionCup.placements(cup.totals)[0]
+		label(Rect2(28,278,424,44),"Campeão!" if rank==1 else "%dº lugar na copa"%rank,31,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		draw_cup_table(344,cup.totals)
+		label(Rect2(35,620,410,50),"Empates dividem a colocação.
+Recompensas já recebidas nas provas.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		button(Rect2(28,716,424,64),"Nova copa",func():cup.cancel();open_competition_cup(),GOLD,BG,22)
+		button(Rect2(28,800,424,55),"Voltar à arena",return_from_cup,TEAL,BG,17)
+		return
+	if cup.running:
+		label(Rect2(28,276,424,36),"Provas concluídas: %d / 3"%cup.cursor,23,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		draw_cup_table(324,cup.totals)
+		label(Rect2(34,606,412,34),"Próxima: "+str(GAME_INFO[cup.next_key()][0]),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		button(Rect2(28,664,424,63),"Continuar copa",start_cup_round,TEAL,BG,21)
+		button(Rect2(28,747,424,54),"Encerrar copa",func():cup.cancel();open_competition_cup(),PANEL,CREAM,17)
+		return
+	var ids:=CompetitionArena.lineup(pet.species)
+	for i in range(4):
+		var x:=28+i*107
+		var icon=make_art(Rect2(x+16,276,72,65),ids[i],"pet_icon")
+		icon.stage=pet.growth_stage()
+		label(Rect2(x,343,103,24),"Você" if i==0 else CompetitionArena.RIVAL_NAMES[i]+" · IA",14,TEAL if i==0 else CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(3):
+		var key:String=Games.COMPETITIONS[i]
+		var y:=385+i*66
+		panel(Rect2(28,y,424,60),PANEL_DARK,11)
+		scene_thumbnail(Rect2(33,y+5,78,50),Games.realm(key,cup_level),true)
+		var icon=GameIcon.new();icon.station=key;icon.species=pet.species;icon.position=Vector2(52,y+11);icon.size=Vector2(39,39);content.add_child(icon)
+		label(Rect2(124,y+4,319,29),GAME_INFO[key][0],18,CREAM,BOLD)
+		label(Rect2(124,y+31,319,23),GAME_INFO[key][1],13,MUTED)
+	label(Rect2(28,594,424,29),"Dificuldade da copa",17,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for i in range(3):
+		var level:=i+1
+		var b:=button(Rect2(28+i*143,630,137,51),Games.LEVEL_NAMES[i],func():choose_cup_level(level),GOLD if cup_level==level else PANEL,BG if cup_level==level else CREAM,14,10)
+		b.disabled=level>cup_limit()
+	label(Rect2(30,689,420,38),"Pontos por colocação: 5 · 3 · 2 · 1
+Sem bônus ou cobrança de inscrição.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,747,424,66),"Começar competição",begin_cup,TEAL,BG,22)
+
+func draw_competition_game()->void:
+	label(Rect2(23,18,335,39),GAME_INFO[game_kind][0],26,GOLD,DISPLAY_FONT)
+	button(Rect2(366,20,91,39),"Pausa",pause_game,PANEL,CREAM,14,11)
+	var detail:=world_wrap(Rect2(25,65,430,49),GAME_INFO[game_kind][2],14,CREAM,BOLD)
+	detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	label(Rect2(27,122,218,30),"Copa · Prova %d/3" % (cup.cursor+1) if competition_in_cup else "Você + 3 Dracos IA",15,TEAL,BOLD)
+	game_timer_label=label(Rect2(248,118,90,39),"%02d s"%ceili(game_left),21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	game_score_label=label(Rect2(340,118,116,39),"0 pts",21,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(32,161,416,5),PANEL_DARK,2)
+	game_timer_fill=panel(Rect2(32,161,416,5),TEAL,2)
+	arcade=CompetitionArena.new()
+	arcade.position=Vector2(18,174);arcade.size=Vector2(444,612)
+	arcade.mode=game_kind;arcade.species=pet.species;arcade.growth_stage=pet.growth_stage()
+	arcade.player_name=pet.pet_name;arcade.difficulty=game_difficulty
+	arcade.arena_skin=Games.realm(game_kind,game_difficulty)
+	arcade.scored.connect(on_arcade_score);arcade.cue.connect(on_game_cue)
+	var session:=game_session
+	arcade.completed.connect(func():call_deferred("finish_session",session))
+	content.add_child(arcade)
+	button(Rect2(28,807,424,49),"Abandonar prova",finish_game,PANEL,CREAM,16,13)
+
+func draw_competition_result()->void:
+	var done:bool=competition_result.get("complete",false)
+	label(Rect2(27,19,426,39),GAME_INFO[game_kind][0],26,GOLD,DISPLAY_FONT)
+	label(Rect2(28,70,424,35),"Resultado da prova" if done else "Prova encerrada",21,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var values:Array=competition_result.get("scores",[0,0,0,0])
+	var rank:int=CompetitionCup.placements(values)[0]
+	scene_thumbnail(Rect2(28,122,424,168),Games.realm(game_kind,game_difficulty),true)
+	var hero=make_art(Rect2(164,135,152,150),pet.species,"pet_icon")
+	hero.stage=pet.growth_stage()
+	glyph(Rect2(340,147,82,82),"trophy",GOLD if rank==1 and done else MUTED)
+	label(Rect2(28,299,424,46),("1º lugar!" if rank==1 else "%dº lugar"%rank) if done else "Até a próxima!",31,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	draw_cup_table(355,values)
+	var extra:="Medalha: %s · +%d moedas"%[Games.medal_name(game_hits),game_reward] if done else "Sem medalhas por uma prova abandonada."
+	label(Rect2(28,620,424,31),extra,17,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	if cup_round_recorded:
+		label(Rect2(28,659,424,28),"Placar da copa: %d pts · %d/3 provas"%[cup.totals[0],cup.cursor],17,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		button(Rect2(28,713,424,65),"Ver classificação final" if cup.done() else "Ver classificação da copa",open_competition_cup,TEAL,BG,20)
+		button(Rect2(28,794,424,53),"Voltar aos jogos",return_from_cup,PANEL,CREAM,16)
+	else:
+		button(Rect2(28,713,424,65),"Jogar novamente",func():start_game(game_kind,game_difficulty),TEAL,BG,20)
+		button(Rect2(28,794,424,53),"Voltar à arena",return_from_cup,PANEL,CREAM,16)
 
 func draw_arcade_detail()->void:
 	var key:=arcade_selected
@@ -2442,7 +2596,7 @@ func draw_arcade_detail()->void:
 	arcade_level=mini(arcade_level,max_level)
 	label(Rect2(27,21,326,46),info[0],26,CREAM,DISPLAY_FONT)
 	button(Rect2(363,25,90,39),"Voltar",open_arcade,PANEL,CREAM,14,10)
-	scene_thumbnail(Rect2(28,84,424,365),Games.realm(key,arcade_level))
+	scene_thumbnail(Rect2(28,84,424,365),Games.realm(key,arcade_level),key in Games.COMPETITIONS)
 	var icon=GameIcon.new()
 	icon.station=key;icon.species=pet.species
 	icon.position=Vector2(168,170);icon.size=Vector2(144,144)
@@ -2501,19 +2655,19 @@ func draw_medals()->void:
 	label(Rect2(25,250,430,26),Pet.SPECIES[medal_species].element+"  ·  "+str(pet.medal_count(medal_species,3))+"/"+str(GAME_ORDER.size())+" ouros",17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(GAME_ORDER.size()):
 		var x:=28+(i%2)*214
-		var y:=281+floori(float(i)/2)*54
+		var y:=281+floori(float(i)/2)*42
 		var key:String=GAME_ORDER[i]
 		var pts:int=pet.element_record(medal_species,key)
 		var color:=Games.medal_color(pts)
-		panel(Rect2(x,y,207,51),PANEL,10,color.darkened(.5))
+		panel(Rect2(x,y,207,40),PANEL,8,color.darkened(.5))
 		var gi=GameIcon.new()
 		gi.station=key
 		gi.species=medal_species
-		gi.position=Vector2(x+5,y+8)
-		gi.size=Vector2(39,39)
+		gi.position=Vector2(x+4,y+3)
+		gi.size=Vector2(34,34)
 		content.add_child(gi)
-		label(Rect2(x+47,y+2,155,24),GAME_INFO[key][0],12,CREAM,BOLD)
-		label(Rect2(x+47,y+25,155,23),"%d pts · %s" % [pts,Games.medal_name(pts)] if pts>0 else "Ainda sem medalha",12,color,BOLD)
+		label(Rect2(x+40,y+1,162,20),GAME_INFO[key][0],11,CREAM,BOLD)
+		label(Rect2(x+40,y+20,162,19),"%d pts · %s" % [pts,Games.medal_name(pts)] if pts>0 else "Ainda sem medalha",12,color,BOLD)
 	for i in range(3):
 		var tier:=i+1
 		var goal:int=Games.mastery_goal(tier)
@@ -2530,7 +2684,7 @@ func draw_medals()->void:
 	label(Rect2(28,803,424,24),medal_notice if not medal_notice.is_empty() else "Medalhas ficam na coleção elemental.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,832,424,40),"Voltar aos jogos",open_arcade,TEAL,BG,16)
 
-func start_game(kind:String="stars",requested_level:int=1)->void:
+func start_game(kind:String="stars",requested_level:int=1,cup_round:=false)->void:
 	kind=str(Games.RETIRED.get(kind,kind))
 	growth_announcement=""
 	pet.advance(now())
@@ -2547,6 +2701,9 @@ func start_game(kind:String="stars",requested_level:int=1)->void:
 		else: on_care_refusal(refusal)
 		return
 	game_session+=1
+	competition_in_cup=cup_round and cup.owns(pet.species,pet.generation,pet.slot_id) and kind==cup.next_key()
+	cup_round_recorded=false
+	competition_result={}
 	game_paused=false
 	game_kind=kind if kind in GAME_ORDER else "stars"
 	game_difficulty=clampi(requested_level,1,Games.max_level(pet.element_record(pet.species,game_kind)))
@@ -2568,6 +2725,9 @@ func start_game(kind:String="stars",requested_level:int=1)->void:
 	if game_kind=="stars": choose_target()
 
 func draw_game() -> void:
+	if game_kind in Games.COMPETITIONS:
+		draw_competition_game()
+		return
 	if game_kind=="dash":
 		draw_dash_game()
 		return
@@ -2667,7 +2827,18 @@ func finish_game() -> void:
 	game_paused=false
 	pet.advance(now())
 	if show_loss(): return
-	if game_kind=="dash" and is_instance_valid(arcade):
+	if game_kind in Games.COMPETITIONS and is_instance_valid(arcade):
+		competition_result=arcade.result()
+		var finished:bool=competition_result.complete
+		game_hits=int(competition_result.medals) if finished else 0
+		game_record_new=game_hits>game_record_before
+		if competition_result.started: pet.reward_game(game_hits,game_kind,arcade.elapsed)
+		game_reward=game_hits*2
+		if competition_in_cup:
+			cup_round_recorded=cup.record_round(game_kind,competition_result)
+			if not cup_round_recorded: cup.cancel()
+		arcade.active=false
+	elif game_kind=="dash" and is_instance_valid(arcade):
 		dash_result=arcade.run.snapshot()
 		game_hits=int(dash_result.crystals)
 		var paid:Dictionary=pet.reward_dash(game_hits,int(dash_result.meters))
@@ -2688,6 +2859,9 @@ func finish_game() -> void:
 	redraw()
 
 func draw_result() -> void:
+	if game_kind in Games.COMPETITIONS:
+		draw_competition_result()
+		return
 	if game_kind=="dash":
 		draw_dash_result()
 		return
@@ -2750,7 +2924,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.42")
+	footer("Encantics • Versão 0.43")
 
 func load_legacy_growth_preference()->void:
 	# Read the former choice only to preserve the phase of old v7-v9 saves.
@@ -2842,7 +3016,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.42")
+	footer("Encantics • Versão 0.43")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -3651,6 +3825,11 @@ func on_game_cue(kind:String)->void:
 		vocalize(kind);return
 	match kind:
 		"wing","bolt","burst","landing": play_game_foley(kind,-6)
+		"goal": play_game_foley("burst",-2);vocalize("win")
+		"capture": play_game_foley("crystal",-5)
+		"kick": play_game_foley("bolt",-8)
+		"warning": play_game_foley("object",-17)
+		"shield": play_game_foley("bump",-7)
 		"win": play_game_foley("crystal" if game_kind in ["catch","match","portals"] else "tile")
 		"miss": play_game_foley("bump")
 		"pour": play_game_foley("pour")
@@ -4352,7 +4531,7 @@ func pause_game()->void:
 	label(Rect2(52,351,376,30),"%s · %d %s"%[GAME_INFO[game_kind][0],game_hits,"cristais" if game_kind=="dash" else "pontos"],17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(52,391,376,30),"Tempo e tabuleiro pausados.",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(62,445,356,65),"Continuar partida",resume_game,GOLD,BG,20,15)
-	button(Rect2(62,528,356,62),"Encerrar e receber pontos",finish_game,PANEL_DARK,CREAM,17,13)
+	button(Rect2(62,528,356,62),"Abandonar prova" if game_kind in Games.COMPETITIONS else "Encerrar e receber pontos",finish_game,PANEL_DARK,CREAM,17,13)
 	content=previous
 
 func resume_game()->void:
