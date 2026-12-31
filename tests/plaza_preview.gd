@@ -43,5 +43,17 @@ func run()->void:
 	Journal.persist(ui.pet.cup_book,ui.cup)
 	ui.pet.save();ui.pet.load_save(ui.now())
 	ui.open_competition_cup();await capture("05-copa-retomada")
-	root.remove_child(ui);ui.queue_free();await process_frame
+	# The greeting plays several seconds of actual Foley. Let the audio
+	# server release the playback before shutting down the graphical runner.
+	for fx in ui.foley_players:
+		fx.stop()
+		fx.stream=null
+	rival={}
+	g=null
+	await create_timer(.5).timeout
+	root.remove_child(ui);ui.queue_free()
+	ui=null
+	await process_frame
+	await process_frame
+	await create_timer(.25).timeout
 	quit()

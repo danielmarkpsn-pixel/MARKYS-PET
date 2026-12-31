@@ -113,13 +113,13 @@ jobs:
           test -s build/screenshots/v43-03-rune_claim.png
           test -s build/screenshots/v43-06-classificacao-final.png
           ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview43.log
-          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --script res://tests/plaza_preview.gd 2>&1 | tee build/preview44.log
+          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --audio-driver Dummy --verbose --script res://tests/plaza_preview.gd 2>&1 | tee build/preview44.log
           test -s build/screenshots/v44-02-praca.png
           test -s build/screenshots/v44-04-cumprimento.png
           test -s build/screenshots/v44-05-copa-retomada.png
           ! grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/preview44.log
       - name: Disponibilizar prévia focada
-        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
+        if: always() && github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
           name: ENCANTICS-v0.44-PREVIA
