@@ -2438,7 +2438,7 @@ func draw_arcade_menu()->void:
 	if arcade_page==4:
 		button(Rect2(243,499,209,207),"",open_competition_cup,PANEL_DARK,CREAM,15,15)
 		scene_thumbnail(Rect2(248,504,199,105),3,true)
-		glyph(Rect2(313,516,68,68),"trophy",GOLD)
+		competition_trophy(Rect2(313,510,78,78))
 		label(Rect2(249,617,197,29),"Copa dos Dracos",20,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 		label(Rect2(249,651,197,24),"3 provas · adversários IA",12,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		label(Rect2(249,677,197,24),"Continuar copa  ›" if cup.owns(pet.species,pet.generation,pet.slot_id) and not cup.done() else "Entrar na copa  ›",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -2483,6 +2483,12 @@ func return_from_cup()->void:
 func competition_name(id:int)->String:
 	return pet.pet_name+" (você)" if id==0 else CompetitionArena.RIVAL_NAMES[id]
 
+func competition_trophy(rect:Rect2)->void:
+	var icon=GameIcon.new()
+	icon.station="cup";icon.species=pet.species
+	icon.position=rect.position;icon.size=rect.size
+	content.add_child(icon)
+
 func draw_cup_table(top_y:float,values:Array)->void:
 	var ranks:=CompetitionCup.placements(values)
 	var ids:=[0,1,2,3]
@@ -2503,12 +2509,12 @@ func draw_competition_cup()->void:
 	label(Rect2(27,20,335,44),"Copa dos Dracos",31,GOLD,DISPLAY_FONT)
 	button(Rect2(365,25,87,37),"Voltar",return_from_cup,PANEL,CREAM,14,10)
 	scene_thumbnail(Rect2(28,78,424,180),3,true)
-	glyph(Rect2(187,109,106,106),"trophy",GOLD)
+	competition_trophy(Rect2(167,85,146,146))
 	panel(Rect2(28,222,424,38),PANEL_DARK,8)
 	label(Rect2(32,225,416,31),"3 provas · 4 competidores · Offline",17,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	if cup.done():
 		var rank:int=CompetitionCup.placements(cup.totals)[0]
-		label(Rect2(28,278,424,44),"Campeão!" if rank==1 else "%dº lugar na copa"%rank,31,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(28,278,424,44),("Campeões empatados!" if cup.totals.count(cup.totals[0])>1 else "Campeão!") if rank==1 else "%dº lugar na copa"%rank,31,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 		draw_cup_table(344,cup.totals)
 		label(Rect2(35,620,410,50),"Empates dividem a colocação.
 Recompensas já recebidas nas provas.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -2575,7 +2581,7 @@ func draw_competition_result()->void:
 	scene_thumbnail(Rect2(28,122,424,168),Games.realm(game_kind,game_difficulty),true)
 	var hero=make_art(Rect2(164,135,152,150),pet.species,"pet_icon")
 	hero.stage=pet.growth_stage()
-	glyph(Rect2(340,147,82,82),"trophy",GOLD if rank==1 and done else MUTED)
+	competition_trophy(Rect2(337,143,94,94))
 	label(Rect2(28,299,424,46),("1º lugar!" if rank==1 else "%dº lugar"%rank) if done else "Até a próxima!",31,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_cup_table(355,values)
 	var extra:="Medalha: %s · +%d moedas"%[Games.medal_name(game_hits),game_reward] if done else "Sem medalhas por uma prova abandonada."

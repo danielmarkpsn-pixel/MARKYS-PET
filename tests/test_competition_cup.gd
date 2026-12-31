@@ -47,7 +47,7 @@ func run()->void:
 	g.actors[0].p=g.zones[0].p
 	for i in range(1,4): g.actors[i].p=Vector2(370,460+i*15)
 	still(g);sim(g,2.6)
-	check(g.zones[0].owner==0 and g.actors[0].points>=1,"rune capture requires sustained occupancy and real elapsed scoring")
+	check(g.zones[0].owner==0 and g.actors[0].points>=3,"rune capture requires sustained occupancy and real elapsed scoring")
 	g.actors[2].p=Vector2(g.zones[0].p)+Vector2(27,0);still(g)
 	var prior:int=g.actors[0].points
 	sim(g,2.8)
@@ -71,6 +71,9 @@ func run()->void:
 	sim(g,1.7);check(g.goal_pause==0 and g.ball.distance_to(Vector2(214,313))<12,"goal celebration returns ball to center")
 	g.ball=Vector2(50,TOP_SAFE());g.ball_v=Vector2(0,-350);still(g);sim(g,.12)
 	check(g.ball_v.y>0 and g.team_scores[0]==1,"wall outside goal mouth rebounds the orb")
+	g.ball=Vector2(30,313);g.ball_v=Vector2.ZERO;g.ball_stall=1.74
+	for i in range(4):g.actors[i].p=Vector2(330,170+i*70)
+	still(g);g.advance(.02);check(g.ball_v.x>0 and g.team_scores[0]==1,"stalled ball clears wall with physical impulse and no automatic goal")
 	# Simulate both AI teams and verify autonomous interactions under actual rules.
 	g.reset_kickoff()
 	for a in g.actors: a.ai=0.
@@ -86,9 +89,10 @@ func run()->void:
 	sim(g,.7);check(g.actors[0].shield==3,"telegraphed storm does not hit before warning finishes")
 	sim(g,.25);check(g.actors[0].shield==2 and g.actors[0].stun>0,"missed dodge triggers brief magical shield response")
 	sim(g,1.0);check(g.actors[0].shield==2 and g.actors[0].stun<=0,"same storm cannot hit repeatedly; Draco recovers")
-	g.hazards.assign([{"p":p,"r":52.0,"age":0.0,"warn":1.2,"hit":[]}])
+	g.hazards.assign([{"p":p,"r":52.0,"age":0.0,"warn":1.2,"hit":[],"threatened":[0],"resolved":false}])
+	var before_dodge:int=g.actors[0].points
 	tap(g,p+Vector2(-120,-75));sim(g,1.35)
-	check(g.actors[0].shield==2,"steering out of telegraph avoids collision")
+	check(g.actors[0].shield==2 and g.actors[0].points>=before_dodge+2,"steering out of telegraph avoids collision and earns active dodge bonus")
 	ui.finish_game()
 	# All species use actual animated textures; difficulty affects time and room.
 	for spec in range(6):

@@ -5,6 +5,7 @@ const Arena=preload("res://scripts/competition_arena.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 func _initialize()->void: call_deferred("run")
 func capture(name:String)->void:
+	await create_timer(.32).timeout
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var frame:=root.get_texture().get_image()

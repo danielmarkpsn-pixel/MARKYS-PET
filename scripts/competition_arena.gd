@@ -51,6 +51,9 @@ var aim:=Vector2.ZERO
 var ball:=Vector2(214,313)
 var ball_v:=Vector2.ZERO
 var last_touch:=-1
+var ball_contact_grace:=0.0
+var ball_striker:=-1
+var ball_stall:=0.0
 var team_scores:Array[int]=[0,0]
 var goal_scorer:=-1
 var player_goals:=0
@@ -95,10 +98,10 @@ func setup_round()->void:
 		var region:=Rect2(cell.position+used.position,used.size) if used.has_area() else Rect2(cell)
 		var path:String="res://assets/motion_walk_"+WALK_NAMES[spec]+".webp"
 		var walk:Texture2D=load(path)
-		actors.append({"id":i,"spec":spec,"p":starts[i],"home":starts[i],"v":Vector2.ZERO,"target":starts[i],"face":1.0,"gait":0.0,"ai":0.2+i*.12,"kick":0.0,"stun":0.0,"shield":3,"points":0,"safe":0.0,"stand":stand,"region":region,"walk":walk,"frames":Frames.for_path(path)})
+		actors.append({"id":i,"spec":spec,"p":starts[i],"home":starts[i],"v":Vector2.ZERO,"target":starts[i],"face":1.0,"gait":0.0,"ai":0.2+i*.12,"avoid_zone":-1,"avoid_until":0.0,"kick":0.0,"stun":0.0,"shield":3,"points":0,"safe":0.0,"stand":stand,"region":region,"walk":walk,"frames":Frames.for_path(path)})
 	if mode=="rune_claim":
 		var layouts:Array=[ [Vector2(105,237),Vector2(323,237),Vector2(214,447)], [Vector2(214,168),Vector2(107,402),Vector2(321,402)], [Vector2(106,174),Vector2(320,313),Vector2(106,450)] ]
-		for p in layouts[difficulty-1]: zones.append({"p":p,"owner":-1,"candidate":-1,"hold":0.0,"tick":0.0,"contested":false})
+		for p in layouts[difficulty-1]: zones.append({"p":p,"owner":-1,"candidate":-1,"hold":0.0,"tick":0.0,"contested":false,"contest_age":0.0})
 	ball=Vector2(214,313);ball_v=Vector2.ZERO
 	reset_gesture()
 
@@ -169,14 +172,16 @@ func advance(dt:float)->void:
 		notices[i].life=float(notices[i].life)-dt
 		if notices[i].life<=0: notices.remove_at(i)
 	refresh_score()
-	if elapsed>=duration: finish_round()
+	if elapsed>=duration-.00001:
+		elapsed=duration
+		finish_round()
 
 func refresh_score()->void:
 	var next:=0
 	match mode:
 		"rune_claim": next=floori(float(actors[0].points)/2.0)
 		"orb_match": next=orb_medals
-		"storm_circle": next=floori(float(actors[0].points)/1.6)
+		"storm_circle": next=floori(float(actors[0].points)/2.0)
 	next=clampi(next,0,20)
 	if next!=score:
 		score=next;scored.emit(score)
@@ -202,15 +207,19 @@ func update_ai(dt:float)->void:
 			"rune_claim":
 				var best:=-INF
 				var dest:Vector2=a.p
-				for z in zones:
+				for zi in range(zones.size()):
+					var z:=zones[zi]
+					if z.contested and float(z.get("contest_age",0.0))>1.25 and a.target.distance_to(z.p)<45:
+						a.avoid_zone=zi;a.avoid_until=elapsed+3.5+i*.25
 					var dist:float=a.p.distance_to(z.p)
 					var value:float=105-dist*.43
 					if z.owner==i: value-=40 if i!=1 else 12
 					if z.owner<0: value+=25
-					if z.owner==0 and i==3: value+=22
+					if z.owner>=0 and z.owner!=i: value+=8
+					if a.avoid_zone==zi and elapsed<float(a.avoid_until): value-=160
 					for j in range(1,4):
-						if j!=i and actors[j].target.distance_to(z.p)<45: value-=52
-					if z.contested: value-=12
+						if j!=i and actors[j].target.distance_to(z.p)<45: value-=24
+					if z.contested: value-=12+minf(85,float(z.get("contest_age",0))*25)
 					value+=rng.randf_range(-14,14)
 					if value>best: best=value;dest=z.p+Vector2.from_angle(i*TAU/3)*17
 				a.target=clamp_field(dest)
@@ -221,17 +230,21 @@ func update_ai(dt:float)->void:
 				var attack_y:=TOP if team==0 else BOTTOM
 				var defend_y:=BOTTOM if team==0 else TOP
 				var goal:=Vector2(214+rng.randf_range(-35,35),attack_y)
-				var nearer:bool=a.p.distance_to(ball)<=actors[partner].p.distance_to(ball)+18
+				var my_dist:float=a.p.distance_to(ball)
+				var partner_dist:float=actors[partner].p.distance_to(ball)
+				var nearer:bool=my_dist<partner_dist-3 or (absf(my_dist-partner_dist)<=3 and i<partner)
 				if a.p.distance_to(ball)<39 and a.kick<=0:
 					var direction:Vector2=(goal-ball).normalized()
+					if ball_stall>1.0 or absf(ball.x-214)>158:
+						direction=(Vector2(214,lerpf(ball.y,float(attack_y),.52))-ball).normalized()
 					# Dracos who face their own net take a safer sideways clearance.
 					if absf(ball.y-defend_y)<95 and absf(direction.x)<.26: direction=(goal+Vector2(70 if ball.x<214 else -70,0)-ball).normalized()
-					kick_ball(i,direction,[300.,365.,420.][difficulty-1])
+					kick_ball(i,direction,[350.,395.,445.][difficulty-1])
 				if nearer:
 					a.target=predicted-(goal-predicted).normalized()*17
 				else:
-					var defend_x:=clampf(ball.x+(55 if i%2==0 else -55),80,348)
-					a.target=Vector2(defend_x,lerpf(float(defend_y),ball.y,.50))
+					var defend_x:=clampf(ball.x,GOAL_X.x+9,GOAL_X.y-9)
+					a.target=Vector2(defend_x,lerpf(float(defend_y),ball.y,.22))
 			"storm_circle":
 				# Reaction time and imperfect sampling differ by difficulty.
 				var best:=-INF
@@ -241,7 +254,8 @@ func update_ai(dt:float)->void:
 					var utility:float=-p.distance_to(a.p)*.095+rng.randf_range(-8,8)
 					for h in hazards:
 						var due:float=h.warn-h.age
-						if due<1.15 and h.age<h.warn+.6:
+						var awareness:float=[.66,.82,1.12][difficulty-1] + float(i-2)*.10
+						if due<awareness and h.age<h.warn+.6:
 							utility-=maxf(0,float(h.r)+38-p.distance_to(h.p))*2.8
 					for other in actors:
 						if other.id!=i: utility-=maxf(0,43-p.distance_to(other.p))*.38
@@ -279,13 +293,15 @@ func step_zones(dt:float)->void:
 		for i in range(4):
 			if actors[i].p.distance_to(z.p)<=42: present.append(i)
 		z.contested=present.size()>1
+		z.contest_age=float(z.get("contest_age",0.0))+dt if z.contested else 0.0
 		if present.size()==1 and z.owner!=present[0]:
 			if z.candidate!=present[0]: z.candidate=present[0];z.hold=0.0
 			z.hold=float(z.hold)+dt
 			if z.hold>=[.75,.90,1.05][difficulty-1]:
 				z.owner=z.candidate;z.hold=0.0;z.tick=0.0
+				actors[z.owner].points=int(actors[z.owner].points)+2
 				sparks(z.p,actor_color(int(z.owner)),14)
-				notice(z.p-Vector2(0,18),"Conquistada!",actor_color(int(z.owner)))
+				notice(z.p-Vector2(0,18),"Conquistada! +2",actor_color(int(z.owner)))
 				if z.owner==0: cue.emit("capture")
 		else: z.hold=0.0;z.candidate=-1
 		if z.owner>=0 and not z.contested:
@@ -299,6 +315,7 @@ func kick_ball(i:int,direction:Vector2,speed:float)->void:
 	if goal_pause>0 or direction.length_squared()<.25 or actors[i].kick>0 or actors[i].p.distance_to(ball)>51: return
 	ball_v=direction.normalized()*speed
 	last_touch=i
+	ball_striker=i;ball_contact_grace=.17;ball_stall=0
 	if i==0: last_player_setup=true
 	elif i>=2: last_player_setup=false
 	actors[i].kick=.70
@@ -308,6 +325,8 @@ func kick_ball(i:int,direction:Vector2,speed:float)->void:
 
 func step_orb(dt:float)->void:
 	var before:=ball
+	ball_contact_grace=maxf(0.0,ball_contact_grace-dt)
+	ball_stall=ball_stall+dt if ball_v.length()<20 else 0.0
 	ball+=ball_v*dt
 	ball_v=ball_v.move_toward(Vector2.ZERO,dt*165)
 	# Wide goal mouths are the only openings. Side walls reflect momentum.
@@ -320,6 +339,7 @@ func step_orb(dt:float)->void:
 		ball.y=clampf(ball.y,TOP+8,BOTTOM-8);ball_v.y*=-.68
 	# Body dribbles use real contact impulse, not a proximity goal.
 	for i in range(4):
+		if i==ball_striker and ball_contact_grace>0: continue
 		var a:=actors[i];var d:Vector2=ball-a.p;var dist:=d.length()
 		if dist<27:
 			var normal:=d/dist if dist>.01 else (ball-before).normalized()
@@ -331,6 +351,17 @@ func step_orb(dt:float)->void:
 				if impulse>45:
 					last_touch=i
 					if i>=2: last_player_setup=false
+	# A stalled ball against a wall or a crowd is released toward the middle
+	# with a modest impulse, never placed directly in a goal.
+	if ball_stall>1.75:
+		var trapped:=ball.x<49 or ball.x>W-49 or ball.y<TOP+30 or ball.y>BOTTOM-30
+		var crowded:=0
+		for a in actors:
+			if a.p.distance_to(ball)<38: crowded+=1
+		if trapped or crowded>=2:
+			var outward:=Vector2(214,313)-ball
+			if outward.length()<35: outward=Vector2(90 if ball.x<214 else -90,50)
+			ball_v=outward.normalized()*155;ball_stall=0.0
 	ball_v=ball_v.limit_length(520)
 
 func add_goal(team:int)->void:
@@ -349,7 +380,7 @@ func add_goal(team:int)->void:
 	notice(Vector2(214,315),"GOL DA SUA DUPLA!" if team==0 else "GOL DOS RIVAIS",PLAYER if team==0 else TEAM_B,1.55)
 
 func reset_kickoff()->void:
-	ball=Vector2(214,313);ball_v=Vector2.ZERO;last_touch=-1;last_player_setup=false
+	ball=Vector2(214,313);ball_v=Vector2.ZERO;last_touch=-1;last_player_setup=false;ball_contact_grace=0;ball_stall=0;ball_striker=-1
 	for a in actors:
 		a.p=a.home;a.target=a.home;a.v=Vector2.ZERO;a.kick=.25
 	kick_candidate=false;held=false
@@ -360,7 +391,11 @@ func spawn_storm()->void:
 		var a:=actors[rng.randi_range(0,3)]
 		p=Vector2(a.p)+Vector2(rng.randf_range(-45,45),rng.randf_range(-45,45))
 	p=p.clamp(Vector2(62,128),Vector2(W-62,BOTTOM-42))
-	hazards.append({"p":p,"r":rng.randf_range(37,55)+float(difficulty-1)*8,"age":0.0,"warn":[1.35,1.06,.86][difficulty-1],"hit":[]})
+	var radius:=rng.randf_range(37,55)+float(difficulty-1)*8
+	var threatened:Array[int]=[]
+	for a in actors:
+		if a.p.distance_to(p)<radius+8: threatened.append(int(a.id))
+	hazards.append({"p":p,"r":radius,"age":0.0,"warn":[1.35,1.06,.86][difficulty-1],"hit":[],"threatened":threatened,"resolved":false})
 	if p.distance_to(actors[0].p)<145: cue.emit("warning")
 
 func step_storm(dt:float)->void:
@@ -377,6 +412,13 @@ func step_storm(dt:float)->void:
 		var h:=hazards[i]
 		h.age=float(h.age)+dt
 		if h.age>=h.warn and h.age<=h.warn+.40:
+			if not bool(h.get("resolved",false)):
+				h.resolved=true
+				for id in h.get("threatened",[]):
+					if actors[id].p.distance_to(h.p)>h.r+8 and actors[id].stun<=0:
+						actors[id].points=int(actors[id].points)+2
+						if id==0:
+							sparks(actors[id].p,PLAYER,8);notice(actors[id].p-Vector2(0,18),"+2 Desvio!",PLAYER);cue.emit("capture")
 			for a in actors:
 				if a.id in h.hit or a.p.distance_to(h.p)>h.r: continue
 				h.hit.append(a.id)
@@ -436,7 +478,7 @@ func draw_zone(z:Dictionary)->void:
 		var q:=p+Vector2.from_angle(i*TAU/6)*37
 		Art.gem(self,q,5,i)
 	Art.gem(self,p,18,int(z.owner)+species+1,1 if z.owner>=0 else 0,.93)
-	if z.owner>=0: text_at("VOCÊ" if z.owner==0 else RIVAL_NAMES[z.owner],p+Vector2(-46,56),12,col,92,HORIZONTAL_ALIGNMENT_CENTER)
+	if z.owner>=0 and actors[int(z.owner)].p.distance_to(p)>42: text_at("VOCÊ" if z.owner==0 else RIVAL_NAMES[z.owner],p+Vector2(-46,56),12,col,92,HORIZONTAL_ALIGNMENT_CENTER)
 	if z.contested:
 		draw_arc(p,47,clock*2,clock*2+TAU*.76,48,TEAM_B,4,true)
 		text_at("DISPUTA",p+Vector2(-38,-49),12,CREAM,76,HORIZONTAL_ALIGNMENT_CENTER)
@@ -457,7 +499,8 @@ func draw_court()->void:
 		for i in range(8):
 			var x:=lerpf(GOAL_X.x,GOAL_X.y,float(i)/7)
 			draw_line(Vector2(x,y),Vector2(x,y-sign_y*17),Color(c.r,c.g,c.b,.55),1.8)
-		draw_line(Vector2(GOAL_X.x,y),Vector2(GOAL_X.y,y),c,4,true)
+		draw_line(Vector2(GOAL_X.x,y),Vector2(GOAL_X.y,y),Color("#332a47"),7,true)
+		draw_line(Vector2(GOAL_X.x,y),Vector2(GOAL_X.y,y),c,3.8,true)
 		draw_circle(Vector2(GOAL_X.x,y),5,c);draw_circle(Vector2(GOAL_X.y,y),5,c)
 	draw_circle(ball+Vector2(0,4),13,Color(.04,.04,.08,.44))
 	draw_circle(ball,12,Color("#358f91"))
@@ -522,7 +565,7 @@ func _draw()->void:
 		if mode=="storm_circle":
 			for j in range(3): draw_circle(Vector2(x+33+j*20,50),2.7,col if j<actors[i].shield else Color("#4b4359"))
 	draw_rect(Rect2(0,H-30,W,30),Color("#211b39e8"))
-	var message:="Conquiste e mantenha runas" if mode=="rune_claim" else "Sua dupla (verde) ataca para cima" if mode=="orb_match" else "Saia dos círculos antes da explosão"
+	var message:="Conquiste e mantenha runas" if mode=="rune_claim" else "Sua dupla (verde) ataca para cima" if mode=="orb_match" else "Desvie das áreas sinalizadas · +2 por esquiva"
 	text_at(message,Vector2(4,H-10),13,CREAM,W-8,HORIZONTAL_ALIGNMENT_CENTER)
 	if not started:
 		draw_rect(Rect2(32,248,364,91),Color("#211b39ee"))

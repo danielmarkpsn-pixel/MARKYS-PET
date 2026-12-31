@@ -8,6 +8,30 @@ var species := 0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 func _draw() -> void:
+	if station=="cup":
+		var center:=size/2
+		var r:=minf(size.x,size.y)*.37
+		var gold:=Color("#f4c86d")
+		var bronze:=Color("#9d622d")
+		var highlight:=Color("#fff1ac")
+		draw_circle(center,r*1.28,Color(.08,.06,.18,.40))
+		# Two curved handles, a faceted chalice, stem, plinth and elemental jewel.
+		for side in [-1,1]:
+			var pts:=PackedVector2Array()
+			for k in range(30):
+				var a:=lerpf(-PI*.70,PI*.78,float(k)/29)
+				pts.append(center+Vector2(side*(r*.53+cos(a)*r*.42),-r*.45+sin(a)*r*.40))
+			draw_polyline(pts,bronze,r*.15,true)
+			draw_polyline(pts,gold,r*.09,true)
+		var bowl:=PackedVector2Array([center+Vector2(-r*.68,-r*.67),center+Vector2(r*.68,-r*.67),center+Vector2(r*.49,r*.13),center+Vector2(r*.22,r*.38),center+Vector2(-r*.22,r*.38),center+Vector2(-r*.49,r*.13)])
+		draw_colored_polygon(bowl,gold)
+		draw_colored_polygon(PackedVector2Array([center+Vector2(0,-r*.67),center+Vector2(r*.68,-r*.67),center+Vector2(r*.49,r*.13),center+Vector2(r*.22,r*.38),center+Vector2(0,r*.38)]),Color("#d58d3d"))
+		draw_line(center+Vector2(-r*.66,-r*.67),center+Vector2(r*.66,-r*.67),highlight,r*.10,true)
+		draw_colored_polygon(PackedVector2Array([center+Vector2(-r*.17,r*.31),center+Vector2(r*.17,r*.31),center+Vector2(r*.25,r*.72),center+Vector2(-r*.25,r*.72)]),gold)
+		draw_colored_polygon(PackedVector2Array([center+Vector2(-r*.42,r*.65),center+Vector2(r*.42,r*.65),center+Vector2(r*.54,r*.94),center+Vector2(-r*.54,r*.94)]),bronze)
+		draw_line(center+Vector2(-r*.4,r*.67),center+Vector2(r*.4,r*.67),highlight,r*.08,true)
+		MagicArt.gem(self,center+Vector2(0,-r*.14),r*.29,species,1)
+		return
 	if station in ["rune_claim","orb_match","storm_circle"]:
 		var c:=size/2
 		var r:=minf(size.x,size.y)*.32
