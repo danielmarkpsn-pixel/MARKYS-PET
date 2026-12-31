@@ -118,7 +118,16 @@ func run()->void:
 		ui.finish_game()
 	check(styles.size()==6,"all six elements have distinct attack profiles")
 	g=start(ui,"lanterns",3);tap(g,Vector2(214,255))
-	g.objects.assign([{"kind":"lantern","p":g.actor,"phase":0.0}]);advance(g,.05)
+	# Explore many random seeds rather than relying on the spawn happening
+	# to land outside the actor's collection radius.
+	var safe_spawns:=true
+	for seed_id in range(256):
+		g.rng.seed=seed_id
+		g.objects.clear();g.actor=Vector2(214,355);g.target=g.actor;g.cargo=0
+		g.objects.assign([{"kind":"lantern","p":g.actor,"phase":0.0}]);advance(g,.05)
+		if g.cargo!=1 or g.score!=0 or g.objects.size()!=1 or g.actor.distance_to(g.objects[0].p)<58.0:
+			safe_spawns=false;break
+	check(safe_spawns,"festival reinforcements spawn safely across 256 seeds")
 	check(g.cargo==1 and g.score==0,"festival collects but does not score until deposit")
 	g.actor=g.shrine;g.target=g.shrine;advance(g,.05)
 	check(g.cargo==0 and g.score==1 and g.bank==1,"festival delivers lantern to actual altar")

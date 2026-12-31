@@ -354,8 +354,31 @@ func step_blasts(dt:float)->void:
 
 # Festival: gather individual lanterns, return to the sanctuary to bank
 # points. Touch directs the Draco; moving wisps scatter unbanked lanterns.
+func lantern_clearance(p:Vector2)->float:
+	# Collecting a lantern must not generate another beneath the player's
+	# feet, within instant deposit distance, or on an existing lantern.
+	var gap:=minf(p.distance_to(actor)-58.0,p.distance_to(shrine)-65.0)
+	for o in objects:
+		if o.kind=="lantern": gap=minf(gap,p.distance_to(o.p)-36.0)
+		elif o.kind=="wisp": gap=minf(gap,p.distance_to(o.p)-35.0)
+	return gap
+
 func spawn_lantern()->void:
-	var p:=Vector2(rng.randf_range(44,W-44),rng.randf_range(180,H-69))
+	var p:=Vector2(44,180)
+	var best:=-INF
+	for attempt in range(48):
+		var candidate:=Vector2(rng.randf_range(44,W-44),rng.randf_range(180,H-69))
+		var gap:=lantern_clearance(candidate)
+		if gap>best: p=candidate;best=gap
+		if gap>=0: break
+	# Guaranteed bounded fallback on a dense board, without changing the
+	# number of lanterns or introducing an unbounded random retry.
+	if best<0:
+		for y in range(180,402,18):
+			for x in range(44,385,18):
+				var candidate:=Vector2(x,y)
+				var gap:=lantern_clearance(candidate)
+				if gap>best: p=candidate;best=gap
 	objects.append({"kind":"lantern","p":p,"phase":rng.randf()*TAU})
 
 func step_lanterns(dt:float)->void:
