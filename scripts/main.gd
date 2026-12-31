@@ -2190,7 +2190,9 @@ func draw_plaza()->void:
 	plaza.walked.connect(on_plaza_walk)
 	content.add_child(plaza)
 	panel(Rect2(20,688,440,80),PANEL_DARK,13,Color("#496960"))
-	plaza_status=world_wrap(Rect2(34,694,412,46),"Seu Draco pode passear, conhecer amigos e trocar passes com a bola.",15,CREAM,BOLD)
+	plaza_status=world_wrap(Rect2(34,694,412,46),"Toque na bola para trocar passes.",15,CREAM,BOLD)
+	plaza_status.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
+	plaza_status.max_lines_visible=2
 	plaza_energy=label(Rect2(34,740,412,22),"",13,TEAL,BOLD)
 	button(Rect2(20,780,215,54),"Voltar ao jardim",leave_plaza,TEAL,BG,16)
 	button(Rect2(245,780,215,54),"Copa dos Dracos",func(): pet.save();open_competition_cup(),GOLD,BG,16)
@@ -2200,7 +2202,7 @@ func draw_plaza()->void:
 func refresh_plaza()->void:
 	if not is_instance_valid(plaza) or not pet.born: return
 	var reason:String=pet.play_refusal()
-	if is_instance_valid(plaza_energy): plaza_energy.text="Energia %d%% · Fome %d%%" % [roundi(pet.needs[2]),roundi(pet.needs[0])]
+	if is_instance_valid(plaza_energy): plaza_energy.text="Energia %d%% · Comida %d%%" % [roundi(pet.needs[2]),roundi(pet.needs[0])]
 	if not reason.is_empty():
 		if plaza.enabled:
 			plaza.clear_gesture()
