@@ -129,7 +129,7 @@ e reação da CPU: não altera velocidade, duração, colisão nem perigos.
   aviso de despertar, uma volta completa da corrente, saltos balísticos,
   perda de 30% ao sofrer impacto, armadura por 7 s e multiplicador ×2 por 8 s.
 * **Voo da Mamãe Draco:** quatro selas, correntes altas e baixas, três vidas,
-  eliminação progressiva; velocidade e cadência crescem com tempo de jogo.
+  eliminação progressiva sem cronômetro de encerramento; velocidade e cadência crescem com tempo de jogo, até o limite de legibilidade.
 
 A pontuação e recompensas solo usam a ordem de chegada/classificação. As
 arenas não alteram o diário da Copa nem os esquemas de ranking/nuvem.
@@ -157,3 +157,12 @@ O cliente rejeita URLs sem WSS fora do teste explícito de loopback. Ausência
 de conexão interrompe a partida; não há retomada automática nem matchmaking
 público nesta versão. Faça testes em dois celulares e testes de carga antes
 de publicar um endpoint.
+
+Para uma prova mais longa com doze clientes de teste (três salas simultâneas de
+quatro, até o resultado natural de cada modo), inicie uma segunda instância
+local na porta 8793 e execute:
+
+```bash
+godot --headless --path . --script res://online/trials_server.gd -- --port=8793
+godot --headless --path . --script res://tests/trials_full_network_matches.gd
+```

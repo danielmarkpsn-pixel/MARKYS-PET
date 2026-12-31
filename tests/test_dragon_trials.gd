@@ -56,6 +56,8 @@ func run()->void:
 	check(s.complete and s.players[3].alive and s.ranks()[3]==1,"last survivor wins")
 	s=fresh("sky");var low:float=s.chain_speed();s.elapsed=75
 	check(s.chain_speed()>low*2,"sky speed increases with elapsed play, independent of CPU")
+	s.elapsed=100.0;s.spawn_due=99;s.tick()
+	check(not s.complete and s.elapsed>100.0,"sky continues without time limit until last survivor")
 	# Full CPU simulations must remain finite and complete; stronger CPUs
 	# must use same speed, duration and action timers as a human.
 	for mode in Rules.MODES:

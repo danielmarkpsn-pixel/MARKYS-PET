@@ -3,7 +3,7 @@ extends RefCounted
 # multiplayer. No rendering, device input, rewards, network or wall clock.
 const MODES:=["mountain","vault","sky"]
 const TITLES:=["Pico das Escamas","O Guardião Acorrentado","Voo da Mamãe Draco"]
-const DURATIONS:=[65.0,60.0,100.0]
+const DURATIONS:=[65.0,60.0,0.0]
 const SUMMIT:=2000.0
 const CENTER:=Vector2(214,309)
 const RADIUS:=178.0
@@ -76,7 +76,7 @@ func floor_position(p:Vector2)->Vector2:
 	return CENTER+(p-CENTER).limit_length(RADIUS-12) if mode=="vault" else Vector2(clampf(p.x,31,397),clampf(p.y,0,SUMMIT))
 func tick()->void:
 	if not started or complete:return
-	elapsed=minf(duration,elapsed+STEP)
+	elapsed=elapsed+STEP if mode=="sky" else minf(duration,elapsed+STEP)
 	for a in players:
 		if not a.alive:continue
 		for key in ["stun","safe","armor","double","duck","jump"]:a[key]=maxf(0,float(a[key])-STEP)
@@ -112,7 +112,7 @@ func tick()->void:
 		"sky":step_sky()
 	var alive:=0
 	for a in players:if a.alive:alive+=1
-	if elapsed>=duration-.001 or alive<=1:complete=true
+	if (mode!="sky" and elapsed>=duration-.001) or alive<=1:complete=true
 	if mode=="mountain":
 		for a in players:
 			if a.alive and a.p.y>=SUMMIT-.01:complete=true

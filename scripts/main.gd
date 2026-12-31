@@ -530,7 +530,7 @@ func _process(delta: float) -> void:
 	if app_active and screen=="plaza" and is_instance_valid(plaza): refresh_plaza()
 	if app_active and screen=="trials_game" and is_instance_valid(trial_board) and is_instance_valid(trial_timer):
 		var v:Dictionary=trial_board.snapshot
-		if not v.is_empty():trial_timer.text="%02d s"%ceili(maxf(0,float(v.duration)-float(v.elapsed)))
+		if not v.is_empty():trial_timer.text="%02d s"%floori(float(v.elapsed)) if trial_mode=="sky" else "%02d s"%ceili(maxf(0,float(v.duration)-float(v.elapsed)))
 	tick_habit_room(delta)
 	update_motion(delta)
 	update_room_request(delta)
@@ -5098,6 +5098,7 @@ func start_trial_solo()->void:
 	trial_online=false;trial_local_id=0;trial_result={};trial_reward=0;trial_session+=1
 	screen="trials_game";redraw()
 func open_trial_room()->void:
+	if not trial_can_play():return
 	trial_client.close_room();trial_notice="";screen="trials_room";redraw()
 func join_trial_room()->void:
 	if not is_instance_valid(trial_code_input):return
