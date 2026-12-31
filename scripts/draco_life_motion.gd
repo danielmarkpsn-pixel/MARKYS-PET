@@ -115,7 +115,9 @@ func step(delta:float,species:int,stage:int,mood:String,rest:bool,look:Vector2,a
 		squint=maxf(squint,float(expression.get("eyes",0.0)))
 	if expression.is_empty() and care in ["soap","stock_wash","feather"]: squint=maxf(squint,.28)
 	squint=maxf(squint,absf(asym_target)*.72)
-	eyes=approach(eyes,1.0 if rest else maxf(blink,squint),dt,28 if blink>.1 else 17)
+	# Follow the blink curve closely enough for short blinks to make
+	# actual eyelid contact, while keeping the slower emotional reopening.
+	eyes=approach(eyes,1.0 if rest else maxf(blink,squint),dt,48 if blink>.1 else 17)
 	var bias_limit:=minf(eyes,1.0-eyes)
 	eye_bias=clampf(eye_bias,-bias_limit,bias_limit)
 	var wanted:=look.limit_length(1.0) if not rest else Vector2.ZERO

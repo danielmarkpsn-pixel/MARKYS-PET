@@ -147,12 +147,22 @@ func run()->void:
 	last_world.set_sleeping(true)
 	check(last_world.care_kind=="" and last_world.care_t==0,"sleep cancels a pending care animation")
 	last_world.set_sleeping(false)
-	rig.reset(0,1); rig.blink_wait=.05
-	var seen:=false
-	for i in range(120):
-		rig.step(1.0/60,0,1,"happy",false,Vector2.ZERO,0,"",0,0,3)
-		seen=seen or rig.eyes>.75
-	check(seen and rig.eyes<.05,"timed eyes blink spontaneously and reopen")
+	# Evaluate the complete blink sequence, not an arbitrary final frame
+	# which can coincide with a separate random sideways glance.
+	for spec in range(6):
+		var valid:=true
+		for seed_value in range(24):
+			rig.rng.seed=seed_value+100*spec
+			rig.reset(spec,1);rig.micro.reset(spec,1,seed_value+400)
+			rig.blink_wait=.05
+			var seen:=false
+			var reopened:=false
+			for i in range(44):
+				rig.step(1.0/60,spec,1,"happy",false,Vector2.ZERO,0,"",0,0,3)
+				seen=seen or rig.eyes>.88
+				if seen and rig.blink_time<0 and rig.eyes<.05:reopened=true
+			valid=valid and seen and reopened
+		check(valid,"species %d closes and reopens timed eyes across 24 seeded blink sequences"%spec)
 	rig.reset(0,1)
 	for i in range(30): rig.step(1.0/60,0,1,"tired",true,Vector2.ONE,0,"",0,0,3)
 	check(rig.eyes>.95 and rig.gaze.length()<.01,"rest suppresses gaze and closes eyelids")
