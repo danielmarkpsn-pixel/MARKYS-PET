@@ -1,3 +1,13 @@
+# v0.55 — Nascimento, dispensa, banho, som de verdade, compartilhar, layout
+- Lote 2: glifo losango em código fora das telas (brasão e ícones ilustrados esmalte/ouro), medalhas Bronze/Prata/Ouro ilustradas, troféu alado da Copa, Jornada com mapa/bússola, símbolos elementais viram cristais ilustrados.
+- Nascimento encenado: rachaduras ilustradas em 3 estágios, casca abre em duas metades sem buraco negro, Draco empurra, pisca, boceja/espreguiça com primeiro som e salta pra fora olhando pra câmera.
+- Comida sai da dispensa ilustrada ao lado do Draco: portas abrem, item voa em arco até a boca, refeição de sempre. Banho: pula pra dentro da banheira com splash, chuveiro sobre ele lá dentro, sai e balança se secando com gotas voando.
+- Som refeito com gravações CC0 (OpenGameArt/Freesound, fontes em docs/SONS-FONTES-E-LICENCAS.md): voz de criatura fofa por espécie/fase/emoção, Foley e UI sem apito nem estoque Kenney.
+- Compartilhar conquistas/resultados/foto/Eco: cartão ilustrado 1080x1350 sem nome nem dado da criança, confirmação com prévia; ponte pra folha nativa Android pronta em fonte, falta compilar plugin e testar no aparelho (fallback salva arquivo e copia legenda).
+- Layout refinado tela a tela: patinha de saudação no lugar da mão cartoon, Jornada legível, chips fora do título, alvos de toque maiores, textos sem corte.
+- Online das Arenas: caminho de teste local/Wi-Fi pronto e capacidade medida (~50 salas simultâneas saudáveis por instância; relatório no pacote). Público continua desligado até decisão de hospedagem.
+- Mantém dados, recompensas e gameplay da v0.54.
+
 # v0.54 — Objetos ilustrados nos minijogos (lote 1)
 - Seis objetos principais que eram desenho em código viram arte ilustrada do reino: anel do Asas de Aurora, pista vulcânica da Trilha, campo/gols/orbe do Orbe do Eclipse (placar sem emoji), zona e explosão do Refúgio da Tempestade com escudo ilustrado no HUD, círculo rúnico do Domínio das Runas e portal vórtice da Dança dos Portais com coração de cristal nas vidas.
 - Só desenho trocado: gameplay, hitbox, tempos e controles intactos. Mantém dados, recompensas e demais modos da v0.53.

@@ -8,7 +8,7 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.54)
+## Estado atual (v0.55)
 - Capas ilustradas próprias nos 17 minijogos ativos (as 8 restantes entraram nesta versão; as 9 da v0.51 permanecem) e passada de controles com folga de toque, buffer e sem punição desproporcional em 10 jogos. As melhorias seguintes da v0.50 permanecem:
 - Disparada dos Cristais reconstruída com três cenários e materiais exclusivos, câmera em perspectiva 2.5D, curvas, obstáculos e adereços originais, sombras e transição em profundidade.
 - Toque mais preciso, deslize após mergulho (sem teletransporte), recuperação no impacto, alertas de desafio e trilha de cristais com rotas alternativas; estrada e itens seguem a mesma projeção.
@@ -19,7 +19,7 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 - Banho em quatro regiões com espuma localizada, enxágue separado, jatos, água e limpeza completa. Sabão floral também aumenta a alegria. Inventário debitado somente após a conclusão.
 - Eco da voz: até 30 segundos, processamento e reprodução local sem guardar nem enviar a gravação.
 - Melhor resposta dos controles, tolerância de salto, ajuste de plataformas e voo, gestos sequenciais e áudio contextual com a biblioteca existente.
-- APK de teste: artefato `ENCANTICS-v0.54-ANDROID`. Multiplayer das Arenas necessita de endpoint WSS público antes de ficar disponível pela internet.
+- APK de teste: artefato `ENCANTICS-v0.55-ANDROID`. Multiplayer das Arenas necessita de endpoint WSS público antes de ficar disponível pela internet.
 
 ## Histórico anterior (até v0.48)
 
@@ -103,7 +103,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.54-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.55-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,
