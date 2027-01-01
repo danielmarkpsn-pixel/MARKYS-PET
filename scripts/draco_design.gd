@@ -1,6 +1,7 @@
 extends RefCounted
 # Encantics original elementaldragon anatomy. The same body is used in home,
 # birth, portraits and games; animation bends individual regions, not the photo.
+const Rig=preload("res://scripts/draco_motion_library.gd")
 const YOUNG:="res://assets/dracos_young_51.webp"
 const MATURE:="res://assets/dracos_mature_51.webp"
 const REST:="res://assets/dracos_rest_51.webp"
@@ -32,11 +33,15 @@ static func landmark(info:Dictionary,spec:int,stage:int,mouth:bool)->Vector2:
 	var cell:Rect2=info.cell
 	var region:Rect2=info.region
 	return (cell.position+u*cell.size-region.position)/region.size
-static func draw(canvas:CanvasItem,info:Dictionary,rect:Rect2,clock:float,gait:float,activity:float,tint:=Color.WHITE,jaw:=0.0,eyes:=0.0,head:=Vector2.ZERO,spec:=0,stage:=1,pose:="front")->void:
+static func draw(canvas:CanvasItem,info:Dictionary,rect:Rect2,clock:float,gait:float,activity:float,tint:=Color.WHITE,jaw:=0.0,eyes:=0.0,head:=Vector2.ZERO,spec:=0,stage:=1,pose:="front",motion:="auto",motion_phase:=-1.0)->void:
 	var tex:Texture2D=info.tex
 	var region:Rect2=info.region
 	var mouth:=landmark(info,spec,stage,true)
 	var center:=landmark(info,spec,stage,false)
+	var blend:=clampf(activity,0.0,1.0)
+	var motion_name:=motion if motion!="auto" else "walk" if blend>.08 else "idle"
+	var phase:=motion_phase if motion_phase>=0 else gait if motion_name=="walk" else clock*.63 if motion_name=="flight" else clock*.29
+	var curve:=Rig.sample(motion_name,phase)
 	var mesh:=ArrayMesh.new()
 	var vertices:=PackedVector2Array()
 	var uv:=PackedVector2Array()
@@ -49,15 +54,18 @@ static func draw(canvas:CanvasItem,info:Dictionary,rect:Rect2,clock:float,gait:f
 			var q:=n
 			var wing:=smoothstep(.13,.47,absf(n.x-.5))*smoothstep(.28,.47,n.y)*(1.0-smoothstep(.74,.97,n.y))
 			var paw:=smoothstep(.75,.99,n.y)
-			var stride:=sin(gait*TAU+n.x*10)
-			q.y+=wing*sin(clock*3.3+n.x*3)*(.016+.035*activity)
-			q.x+=wing*sin(clock*2.3+n.y*4)*.014
-			q.y-=paw*maxf(0.0,stride)*.048*activity
-			q.x+=paw*stride*.032*activity
-			q.y+=sin(clock*2.0)*.009*sin(PI*n.y)
+			var stride:=lerpf(curve[5],curve[6],smoothstep(.35,.65,n.x))
+			var wing_angle:=curve[3] if n.x<.5 else curve[4]
+			var strength:=1.0 if motion_name in ["flight","jump"] else blend
+			q.y+=wing*wing_angle*.095*strength
+			q.x+=wing*wing_angle*.030*signf(n.x-.5)*strength
+			q.y-=paw*maxf(0.0,stride)*.092*strength
+			q.x+=paw*stride*.053*strength
+			q.y+=curve[0]*.14*sin(PI*n.y)+sin(clock*2.0)*.004*sin(PI*n.y)
+			q.x+=smoothstep(.66,.98,n.x)*smoothstep(.52,.83,n.y)*curve[2]*.08
 			if pose=="front":
 				var weight:=exp(-Vector2((n.x-center.x)/.24,(n.y-center.y)/.25).length_squared()*2.0)
-				q+=head*.028*weight
+				q+=(head*.028+Vector2(0,curve[1]*.035))*weight
 				var oral:=exp(-Vector2((n.x-mouth.x)/.15,(n.y-mouth.y)/.095).length_squared()*1.5)
 				q.y+=signf(n.y-mouth.y)*jaw*oral*.040
 				var eye:=center+Vector2(0,.035)

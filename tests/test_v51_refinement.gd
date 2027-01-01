@@ -3,6 +3,7 @@ const Rules=preload("res://scripts/dragon_trials_state.gd")
 const Design=preload("res://scripts/draco_design.gd")
 const Voice=preload("res://scripts/draco_voice.gd")
 const Birth=preload("res://scripts/draco_birth_motion.gd")
+const Rig=preload("res://scripts/draco_motion_library.gd")
 const Scene=preload("res://main.tscn")
 var fails:=0
 func _initialize()->void:call_deferred("run")
@@ -10,6 +11,8 @@ func check(ok:bool,what:String)->void:
 	if ok:print("PASS: "+what)
 	else:fails+=1;printerr("FAIL: "+what)
 func run()->void:
+	check(Rig.sample("flight",0)[3]<-.5 and Rig.sample("flight",.5)[3]>.7,"Blender baked wing cycle")
+	check(Rig.sample("walk",0)[5]!=Rig.sample("walk",0)[6] and Rig.sample("walk",0)==Rig.sample("walk",1),"baked alternating and seamless gait")
 	for spec in range(6):
 		for f in [Design.form(spec,0),Design.form(spec,4),Design.form(spec,1,"rest"),Design.form(spec,1,"rear")]:
 			check(f.tex!=null and f.region.size.x>100 and f.region.size.y>100,"original sprite %d"%spec)

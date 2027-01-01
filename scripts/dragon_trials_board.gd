@@ -281,7 +281,7 @@ func actor_draw(a:Dictionary)->void:
 	var wh:=region.size*(hh/maxf(1.0,region.size.y))
 	var facing:=1.0 if mode in ["mountain","sky"] else float(a.face)
 	draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio*Vector2(facing,1))
-	Design.draw(self,info,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),clock,float(a.gait),clampf(Vector2(a.v).length()/Rules.SPEED,0,1),Color(1,1,1,alpha),0,0,Vector2.ZERO,int(a.species),form,pose)
+	Design.draw(self,info,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),clock,float(a.gait),clampf(Vector2(a.v).length()/Rules.SPEED,0,1),Color(1,1,1,alpha),0,0,Vector2.ZERO,int(a.species),form,pose,"jump" if a.jump>0 else "flight" if mode=="sky" and a.duck<=0 else "auto",1.0-float(a.jump)/Rules.JUMP_TIME if a.jump>0 else -1.0)
 	draw_set_transform(Vector2.ZERO,0,ratio)
 	if a.armor>0:
 		draw_circle(foot-Vector2(0,h*.45+z),h*.55,Color(.44,.94,1,.15))

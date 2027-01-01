@@ -1,4 +1,5 @@
 extends RefCounted
+const Rig=preload("res://scripts/draco_motion_library.gd")
 const BG_PATH:="res://assets/trials_realms.webp"
 const PROP_PATH:="res://assets/trials_props.webp"
 const REGIONS:=[Rect2(9,31,652,462),Rect2(700,1,588,520),Rect2(5,524,695,673),Rect2(710,616,581,501)]
@@ -44,12 +45,13 @@ static func mother(canvas:CanvasItem,at:Rect2,clock:float)->void:
 	var pos:=at.get_center()-wh*.5
 	var points:Array[Vector2]=[]
 	var uv:Array[Vector2]=[]
+	var pose:=Rig.sample("flight",clock*.63)
 	for j in range(9):
 		for i in range(7):
 			var n:=Vector2(i/6.0,j/8.0)
 			var wing:=smoothstep(.13,.44,absf(n.x-.5))*(1.0-smoothstep(.64,.82,n.y))*smoothstep(.06,.23,n.y)
 			var tail:=smoothstep(.63,1.0,n.y)*(1.0-smoothstep(.04,.19,absf(n.x-.5)))
-			var deflection:=Vector2(sin(clock*2.4+n.y*3.0)*tail*6.0, sin(clock*3.9+absf(n.x-.5)*2.5)*wing*15.0)
+			var deflection:=Vector2(pose[2]*tail*32.0, (pose[3] if n.x<.5 else pose[4])*wing*24.0)
 			points.append(pos+n*wh+deflection)
 			uv.append((region.position+n*region.size)/atlas.get_size())
 	for j in range(8):

@@ -10,3 +10,6 @@
 - Fases nomeadas por minijogo, objetivos de pontos e trechos de corrida. Mantém três níveis de dificuldade e regras existentes de recompensas.
 - Testes locais: 47 grupos Godot (três testes com duração fixa foram atualizados para usar a duração da nova coreografia), 41 testes Node e verificação visual com renderização OpenGL.
 - Não validado em aparelho físico. Versão experimental isolada; preservar a linha principal mais recente e portar as mudanças por integração seletiva.
+
+## Ferramenta de animação
+A fonte `tools/bake_draco_motion.py` cria um armature articulado no Blender 4.3.2, grava quatro ações e exporta 49 amostras de cada ação para `assets/draco_motion_library.json`. O Godot usa as curvas de caminhada, repouso, voo e salto para deslocar a malha ilustrada; a mamãe Draco usa a curva de asas. É uma primeira biblioteca de movimentos, não um modelo 3D final.

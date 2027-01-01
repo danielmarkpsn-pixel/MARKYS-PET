@@ -1053,7 +1053,7 @@ func sprite_pet() -> void:
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
 	var activity:float=world.walk_presence if is_instance_valid(world) and pose=="front" else 0.0
 	var gait:float=world.gait if is_instance_valid(world) else t*.18
-	Design.draw(self,form,rect,t,gait,activity,modulate_color,life.jaw if life!=null and pose=="front" else 0.0,life.eyes if life!=null else 0.0,life.head if life!=null else Vector2.ZERO,species,stage,pose)
+	Design.draw(self,form,rect,t,gait,activity,modulate_color,life.jaw if life!=null and pose=="front" else 0.0,life.eyes if life!=null else 0.0,life.head if life!=null else Vector2.ZERO,species,stage,pose,"jump" if selected.source in ["airborne","crouch"] else "auto",clampf(world.air_time/.8,0,1) if is_instance_valid(world) and selected.source=="airborne" else -1.0)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
 	var grime:=clampi(ceili((88-hygiene)/7.0),0,13)
