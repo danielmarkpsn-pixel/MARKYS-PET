@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- user:// do Godot no Android = files/ interno do app. O jogo salva
+     cartao/audio em user://compartilhar/ (scripts/share_bridge.gd);
+     so essa pasta pode ser compartilhada, nada mais do aparelho. -->
+<paths>
+    <files-path name="compartilhar" path="compartilhar/" />
+</paths>
