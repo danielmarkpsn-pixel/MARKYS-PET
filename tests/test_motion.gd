@@ -75,7 +75,7 @@ func run()->void:
 	ui.pet.start(0,"Flamy",ui.now())
 	ui.pet.needs=[85.0,85.0,85.0,75.0,100.0,60.0]
 	ui.screen="settings"; ui.redraw()
-	check(ui.motion_enabled,"phone motion defaults to enabled")
+	check(not ui.motion_enabled,"device motion is disabled")
 	ui.toggle_motion()
 	ui.motion_enabled=true; ui.load_motion_preference()
 	check(not ui.motion_enabled,"explicit sensor opt-out persists after migration")
@@ -110,7 +110,7 @@ func run()->void:
 	for i in range(60):
 		var force:=Vector3(5.5*(1 if (i/7)%2==0 else -1),0,0)
 		ui.feed_motion(gravity+force,Vector3.ZERO,gravity,.02)
-	check(w.balance.state=="fall","accelerometer samples travel from UI to body and trigger stumble")
+	check(w.balance.state=="idle","accelerometer and gyroscope can no longer tumble the pet")
 	ui._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	check(w.balance.state=="idle" and not w.pending_tumble and not w.foreground,"pause cancels choreography and input")
 	ui._notification(Node.NOTIFICATION_APPLICATION_RESUMED)

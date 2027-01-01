@@ -8,7 +8,8 @@ const CLASSICS := ["stars","catch","memory","rhythm"]
 const NEW_GAMES := ["alchemy","mosaic","portals"]
 const ADVENTURES:=["islands","wings","hurdles","blasts","lanterns"]
 const COMPETITIONS:=["rune_claim","orb_match","storm_circle"]
-const PAGES:=[CLASSICS,NEW_GAMES,["dash","islands","wings","hurdles"],["match","blasts","lanterns"],COMPETITIONS]
+const FEATURED:=["dash","match","memory","alchemy","mosaic","islands","wings","blasts","rhythm"]
+const PAGES:=[["dash","match"],["memory","alchemy","mosaic"],["islands","wings"],["blasts","rhythm"],[]]
 # Name, category & duration, actionable instruction, original icon, time, color.
 const INFO := {
 	"stars":["Caça às Estrelas","Reflexo · 20 s","Toque na essência antes que mude!","★",20,"#efbd65"],
@@ -51,7 +52,7 @@ static func duration(game:String,level:int)->float:
 	var base:float=float(INFO[game][4])
 	if base<=0: return 0.0
 	return maxf(15.0,base*[1.0,.91,.82][clampi(level,1,3)-1])
-static func mastery_goal(tier:int)->int: return [0,3,5,ORDER.size()][clampi(tier,0,3)]
+static func mastery_goal(tier:int)->int: return [0,3,5,FEATURED.size()+COMPETITIONS.size()][clampi(tier,0,3)]
 static func realm(game:String,level:int)->int:
 	var routes:Dictionary={"stars":[0,3,5],"catch":[1,4,5],"memory":[3,0,2],"rhythm":[0,5,3],"alchemy":[2,1,5],"mosaic":[3,2,5],"portals":[5,3,0],"match":[5,1,3],"dash":[1,4,5],"islands":[1,0,5],"wings":[0,4,3],"hurdles":[4,2,5],"blasts":[3,5,0],"lanterns":[4,3,1],"rune_claim":[0,3,2],"orb_match":[1,0,3],"storm_circle":[2,3,0]}
 	return int(routes.get(game,[0,1,2])[clampi(level,1,3)-1])

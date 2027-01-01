@@ -28,6 +28,7 @@ const PALETTES:=[
 var mode:="dash"
 var species:=0
 var growth_stage:=0
+var independent_stamina:=false
 var energy_start:=100.0
 var food_start:=100.0
 var fixed_seed:=-1
@@ -55,6 +56,7 @@ func _ready()->void:
 	clip_contents=true
 	var seed_value:int=fixed_seed if fixed_seed>=0 else int(Time.get_ticks_usec())+randi()
 	run.difficulty=difficulty
+	run.independent_stamina=independent_stamina
 	run.start(seed_value,energy_start,food_start)
 	queue_redraw()
 
@@ -76,7 +78,7 @@ func _gui_input(event:InputEvent)->void:
 		"down":
 			gesture_origin=ev.position;gesture_down=true;gesture_consumed=false
 		"move":
-			if gesture_down and not gesture_consumed: swipe(ev.position-gesture_origin)
+			if gesture_down and swipe(ev.position-gesture_origin): gesture_origin=ev.position
 		"up":
 			if gesture_down and not gesture_consumed:
 				swipe(ev.position-gesture_origin)
@@ -85,12 +87,13 @@ func _gui_input(event:InputEvent)->void:
 		"cancel": clear_gesture()
 	accept_event()
 
-func swipe(delta:Vector2)->void:
-	if maxf(absf(delta.x),absf(delta.y))<27.0: return
+func swipe(delta:Vector2)->bool:
+	if maxf(absf(delta.x),absf(delta.y))<29.0: return false
 	gesture_consumed=true
 	if absf(delta.x)>absf(delta.y):
 		command("left" if delta.x<0 else "right")
 	else: command("jump" if delta.y<0 else "slide")
+	return true
 
 func _unhandled_key_input(event:InputEvent)->void:
 	if not active or not is_processing() or not event is InputEventKey or not event.pressed or event.echo: return
@@ -126,7 +129,7 @@ func _process(delta:float)->void:
 				scored.emit(run.crystals)
 				cue.emit("crystal")
 				burst(Vector2(project_x(run.lane_pos,0),NEAR-45),GOLD,7)
-			"jump","slide":
+			"jump","slide","lane":
 				cue.emit(event.kind)
 			"hit":
 				flash=.33
@@ -386,11 +389,11 @@ func draw_hud()->void:
 	txt("%dm"%floori(run.distance),Rect2(154,17,126,35),PAPER,24,DISPLAY_FONT)
 	for i in range(3): heart(Vector2(317+i*36,32),Color("#f09aaa") if i<run.lives else Color("#59455f"))
 	txt(Run.BIOMES[run.biome()],Rect2(15,55,406,28),PAPER,15)
-	# True stamina, not a time limit. It belongs to the same virtual pet.
-	var energy:=maxf(0,run.energy_start-run.energy_used)
-	box(Rect2(12,101,412,13),Color("#20182fe0"),Color("#806951"),6)
-	var fill:=maxf(1.0,406.0*energy/100.0)
-	box(Rect2(15,104,fill,7),Color("#8fdfb7") if energy>=40 else Color("#f4ac8d"),Color.TRANSPARENT,3,0)
+	if not independent_stamina:
+		var energy:=maxf(0,run.energy_start-run.energy_used)
+		box(Rect2(12,101,412,13),Color("#20182fe0"),Color("#806951"),6)
+		var fill:=maxf(1.0,406.0*energy/100.0)
+		box(Rect2(15,104,fill,7),Color("#8fdfb7") if energy>=40 else Color("#f4ac8d"),Color.TRANSPARENT,3,0)
 	var effect_text:=""
 	if run.shield_left>0: effect_text="Escudo %ds"%ceili(run.shield_left)
 	if run.magnet_left>0: effect_text+=("  •  " if effect_text!="" else "")+"Ímã %ds"%ceili(run.magnet_left)

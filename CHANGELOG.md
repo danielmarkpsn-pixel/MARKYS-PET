@@ -1,3 +1,12 @@
+# v0.49 — Cuidados e jogabilidade tátil
+- Aceleração, giroscópio e gravidade desligados; quedas cômicas acionadas por cutucadas consecutivas, com aviso, recuperação e cooldown.
+- Banho interativo em quatro zonas, espuma persistente, enxágue explícito, jatos de água e higiene completa; sabão floral acrescenta alegria.
+- Gravação de 30 segundos, drenagem do buffer de captura e limite de processamento ampliados. Privacidade local preservada.
+- Salão com nove estações selecionadas e três Arenas Míticas destacadas; modos redundantes fora da vitrine e rotação diária, sem perda de recordes. Copa clássica preservada.
+- Minijogos e Eco acessíveis independentemente das necessidades. Projeção sem desgaste; corrida não termina por fome/cansaço. Ações reais na casa continuam condicionadas aos cuidados.
+- Controle da corrida com gestos encadeados, salto em buffer, direção imediata em arenas, comandos em metade da tela no voo e janela de ação compartilhada com o servidor.
+- Ajustes de alcance dos saltos, voo, feedback sonoro contextual e interface. Testes de regressão atualizados e suíte dedicada de interação.
+
 # v0.48 — Arenas Míticas
 - Três provas originais: Pico das Escamas, O Guardião Acorrentado, Voo da Mamãe Draco.
 - Artes próprias, animação localizada das asas da mamãe, pedras físicas, poses de salto/abaixar, quatro competidores, sinais antecipados e reações.

@@ -32,7 +32,7 @@ func run()->void:
 	root.add_child(ui);await process_frame
 	ui.pet.start(1,"Maré",ui.now());healthy(ui);ui.screen="house";ui.redraw()
 	ui.open_arcade();ui.choose_arcade_page(4)
-	check(ui.arcade_page==4 and Games.ORDER.size()==17 and Games.PAGES[4]==Games.COMPETITIONS,"arena is available as fifth category beside distinct games")
+	check(ui.arcade_page==4 and Games.ORDER.size()==17 and Games.PAGES[4].is_empty() and Games.FEATURED.size()==9,"mythic trials occupy the fifth category; classic cup remains accessible")
 	check(Cup.placements([5,5,2,0])==[1,1,3,4],"ties share deterministic placement; no random tiebreak")
 	# Native touch begins a physical round. Second finger cannot hijack movement.
 	var g=start(ui,"rune_claim",2)

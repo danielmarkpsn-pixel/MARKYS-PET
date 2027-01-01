@@ -131,11 +131,13 @@ func run()->void:
 	w=ui.art.world
 	check(ui.room==2 and w.prop_kind=="stock_wash","inventory soap opens bathroom")
 	w.pointer_down(w.prop.position)
-	for i in range(14):
-		if not w.pressed: break
-		w.pointer_move(w.coat_world(Vector2(-.28 if i%2==0 else .28,.61)))
+	for y in [.60,.84]:
+		for i in range(14):
+			w.pointer_move(w.coat_world(Vector2(-.28 if i%2==0 else .28,y)))
+	w.pointer_up(w.prop.position)
+	w.begin_manual_rinse()
 	check(w.wash_manual_finish and ui.pet.quantity("flower_soap")==1,"stock soap stays in inventory until rinse finishes")
-	for i in range(65): await physics_frame
+	for i in range(170): await physics_frame
 	check(ui.pet.quantity("flower_soap")==0 and ui.pet.needs[1]>65 and w.prop_kind=="soap","scrubbing stock soap consumes exactly one and cleans")
 	ui.pet.needs=[5.0,80.0,80.0,80.0,45.0,30.0]
 	ui.open_clinic()

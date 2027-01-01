@@ -35,7 +35,7 @@ func run()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.motion_path))
 	var legacy:=ConfigFile.new();legacy.set_value("device","motion",false);legacy.save(ui.motion_path)
 	root.add_child(ui);await process_frame
-	check(ui.motion_enabled,"v1 opt-in disabled preference is migrated to enabled v2 once")
+	check(not ui.motion_enabled,"legacy sensor preferences remain disabled")
 	ui.pet.start(1,"Maré",ui.now());healthy(ui);ui.screen="house";ui.room=0;ui.redraw()
 	var w=ui.art.world
 	w.walk_timer=100
@@ -49,11 +49,13 @@ func run()->void:
 	var taps:=0
 	while taps<6:
 		tap(ui.art,w.head_pos(),Vector2(440,400));taps+=1
-	check(w.irritation_left>0 and ui.art.sprite_selection().source=="angry" and ui.status.contains("irritado"),"rapid touches create stage-correct anger with localized feedback")
+	check(w.balance.state=="sway","rapid touches start the actual tumble instead of only anger")
+	await frames(195)
+	check(w.balance.state in ["rise","angry"],"the Draco gets up and complains")
 	# Do not let the autonomous creature leave its idle position while
 	# the test is waiting specifically for irritation to expire.
 	w.walk_timer=100.0
-	await frames(260)
+	await frames(180)
 	check(w.irritation_left<=0,"irritation decays instead of permanent punishment")
 	tap(ui.art,Vector2(412,160),Vector2(440,400))
 	check(w.scene_state.has("lamp") and not w.scene_state.lamp,"lamp tap switches illustrated room light")
@@ -151,7 +153,7 @@ func run()->void:
 	check(not raw.is_empty() and Archive.parse_archive(raw).pet.records.get("islands")==12,"new record is compatible with the local/cloud archive schema")
 	var restored:=Pet.new();restored.save_path=ui.pet.save_path;ui.pet.save()
 	check(restored.load_save(ui.now()) and restored.records.get("islands")==12,"new game records survive save/reload")
-	check(Games.ORDER.size()==17 and Games.PAGES[2].size()==4 and Games.PAGES[3].size()==3 and Games.PAGES[4].size()==3,"all 17 unique games visible in five categories")
+	check(Games.ORDER.size()==17 and Games.FEATURED.size()==9 and Games.PAGES[2].size()==2 and Games.PAGES[4].is_empty(),"old records preserved and curated stations grouped by actual gameplay")
 	for key in ["annoyed","waking","wing","landing","bolt","burst","object","footstep"]:
 		check(ui.GAME_FOLEY[key].get_length()>.3,"new original cue "+key)
 	var path:String=ui.pet.save_path

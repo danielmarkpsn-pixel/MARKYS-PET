@@ -1,7 +1,7 @@
 extends RefCounted
 # Offline, bounded PCM processing. Original character effects; no AI service,
 # files, recordings in saves, or third-party voice models.
-const MAX_SECONDS:=6.0
+const MAX_SECONDS:=30.0
 const RATE:=24000
 const STYLES:=["draco","fairy","robot"]
 const STYLE_NAMES:=["Draco","Fadinha","Robozinho"]
@@ -51,7 +51,7 @@ static func render(source:PackedFloat32Array,rate:int,species:int,stage:int,styl
 	if last-first<rate*.14: return null
 	var p:=profile(species,stage,style)
 	var increment:float=float(rate)/RATE*float(p.pitch)
-	var output_size:=mini(ceili((last-first+1)/(increment*(1.0-float(p.wobble))))+int(RATE*.18),RATE*9)
+	var output_size:=mini(ceili((last-first+1)/(increment*(1.0-float(p.wobble))))+int(RATE*.18),RATE*60)
 	var dry:=PackedFloat32Array()
 	dry.resize(output_size)
 	var cursor:=float(first)

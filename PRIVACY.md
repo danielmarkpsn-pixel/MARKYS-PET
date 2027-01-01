@@ -11,7 +11,7 @@ num endereço público e informe esse endereço na ficha do aplicativo.
   nenhum servidor no uso normal do jogo.
 - As preferências (som e movimento do celular) também ficam no
   aparelho.
-- A voz gravada no Eco da voz é processada **no aparelho** para o Draco
+- A voz gravada no Eco da voz (até 30 segundos por gravação) é processada **no aparelho** para o Draco
   repetir com voz de fantasia. Não é enviada para servidor nenhum e é apagada
   ao sair da brincadeira ou fechar o jogo.
 

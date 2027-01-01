@@ -112,8 +112,8 @@ func dispatch(action:String)->void:
 func control_down(id:int,p:Vector2)->void:
 	if paused or finished:return
 	if mode=="sky":
-		if DUCK_RECT.has_point(p):action_fingers[id]="duck";dispatch("duck")
-		elif SKY_JUMP.has_point(p):action_fingers[id]="jump";dispatch("jump")
+		if DUCK_RECT.has_point(p) or FIELD.has_point(p) and p.x<W*.5:action_fingers[id]="duck";dispatch("duck")
+		elif SKY_JUMP.has_point(p) or FIELD.has_point(p):action_fingers[id]="jump";dispatch("jump")
 	elif mode=="vault" and JUMP_RECT.has_point(p):
 		action_fingers[id]="jump";dispatch("jump")
 	elif move_finger==-1 and (FIELD.has_point(p) or MOVE_RECT.has_point(p) or mode=="mountain" and p.y>=566):
@@ -121,6 +121,12 @@ func control_down(id:int,p:Vector2)->void:
 		# Immediate directional response on the fixed pad, or freely drag on the field.
 		if p.y>=566:
 			anchor=Vector2(104,618) if mode=="vault" else Vector2(214,618)
+			update_move(p)
+		elif not snapshot.is_empty() and local_id<snapshot.players.size():
+			var player:Dictionary=snapshot.players[local_id]
+			var hero:=project_point(render_positions.get(local_id,player.p))
+			var impulse:Vector2=(p-hero).limit_length(38.0)
+			anchor=p-impulse
 			update_move(p)
 func update_move(p:Vector2)->void:
 	thumb=p;direction=(thumb-anchor).limit_length(38.0)/38.0

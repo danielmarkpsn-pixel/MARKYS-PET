@@ -64,7 +64,7 @@ func run()->void:
 	check(ui.pet.born and ui.pet.needs[4]>=Pet.HEALTH_FLOOR and ui.pet.coins==0,"zero-health legacy value becomes recoverable without loss")
 	ui.pet.needs[4]=Pet.HEALTH_FLOOR
 	ui.start_game("runner")
-	check(ui.screen=="house" and ui.pet.born,"unwell Draco refuses game but can be cared for")
+	check(ui.screen=="game" and ui.game_projection and ui.pet.born,"unwell Draco rests while player uses arcade projection")
 	ui.pet.needs=[80.0,85.0,80.0,80.0,100.0,40.0]
 	ui.pet.condition="healthy"
 	ui.start_game("stars")

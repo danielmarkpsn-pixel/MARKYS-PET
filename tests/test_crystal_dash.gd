@@ -173,7 +173,7 @@ func run_tests()->void:
 	check(Cloud.valid_archive({"format":1,"pet":saved.export_snapshot(),"egg":null}),"cloud allowlist recognizes new station/records without enabling network")
 	ui.pet.needs[2]=35
 	ui.start_game("dash")
-	check(ui.screen=="house" and ui.room==0,"tired Draco sent to care before long run")
+	check(ui.screen=="game" and ui.arcade.run.independent_stamina,"low energy cannot block a long run")
 	healthy(ui.pet)
 	ui.start_game("dash")
 	var game=ui.arcade

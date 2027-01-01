@@ -263,6 +263,9 @@ func reset_touch()->void:
 
 func _gui_input(event:InputEvent)->void:
 	if not is_instance_valid(world): return
+	if event is InputEventScreenTouch and event.pressed and touch_pointer.finger!=-1 and event.index!=touch_pointer.finger:
+		world.extra_tap(event.position*Vector2(440,400)/size)
+		accept_event();return
 	var ev:=touch_pointer.read(event,size,Vector2(440,400))
 	if ev.is_empty(): return
 	match ev.phase:
@@ -1045,7 +1048,7 @@ func sprite_pet() -> void:
 		var c:=Color(.37,.24,.16,clampf((88-hygiene)/90.0,.17,.57))
 		if is_instance_valid(world) and world.prop_kind in ["soap","stock_wash"]:
 			var zone:=CareMotion.coat_zone(Vector2(p.x/w,(p.y-91+h)/h))
-			if zone>=0: c.a*=1.0-.85*float(world.wash_zones[zone])
+			if zone>=0: c.a*=1.0-.94*float(world.wash_zones[zone])*world.wash_rinse_progress()
 		oval(p,Vector2(7+(i%3)*2,5+(i%2)*2),c)
 		oval(p+Vector2(5,-5),Vector2(3,3),c)
 	if hygiene<24:
@@ -1240,16 +1243,31 @@ func draw_care_effects(sc: Vector2) -> void:
 				draw_circle(p,rad,Color(.84,.95,1,.50*alpha))
 				draw_arc(p,rad,0,TAU,24,Color(.93,1,1,.80*alpha),1.2,true)
 				draw_circle(p+Vector2(-rad*.28,-rad*.33),rad*.25,Color(1,1,1,.92*alpha))
-		if rinse>0 and rinse<.92:
-			for i in range(11):
-				var f:=fposmod(rinse*2.0+i*.13,1.0)
-				var point:Vector2=world.coat_world(Vector2(-.34+i*.067,.50+f*.45))
-				oval(point,Vector2(1.9,3.8),Color(.67,.93,1,sin(PI*f)*(1-rinse)*.8))
+		if rinse>0 and rinse<1:
+			# A handheld magical shower follows the coat. Streams originate at the
+			# nozzle, strike the fur and become droplets and expanding floor rings.
+			var width:float=world.body_width*world.visual_scale()
+			var top:Vector2=world.head_pos()-Vector2(0,world.head_radii().y+14)
+			var nozzle:Vector2=top+Vector2(sin(rinse*TAU)*width*.28,0)
+			var wet:=sin(PI*rinse)
+			var end_y:float=foot.y-6
+			for i in range(15):
+				var f:=fposmod(t*3.6+i*.173,1.0)
+				var start:=nozzle+Vector2((i%5-2)*3.0,5)
+				var landing:=Vector2(foot.x+(i%7-3)*width*.105,end_y)
+				var p:=start.lerp(landing,f)
+				draw_line(p,p+Vector2((landing.x-start.x)*.045,9+f*8),Color(.70,.94,1.0,.65*wet),1.8,true)
+				if f>.82: oval(landing,Vector2(4+8*f,1.8),Color(.72,.95,1,.43*wet))
+			var hose:=PackedVector2Array([nozzle+Vector2(0,-5),nozzle+Vector2(-10,-20),nozzle+Vector2(-26,-24),nozzle+Vector2(-38,-11)])
+			draw_polyline(hose,Color("#4e8595"),5.0,true)
+			oval(nozzle,Vector2(16,8),Color("#dbeae9"),Color("#578a98"),2)
+			for i in range(5): draw_circle(nozzle+Vector2((i-2)*4,2),1.5,Color("#4e8595"))
 		else:
-			var progress:float=world.scrub/CareMotion.SCRUB_GOAL
-			var p:=Vector2(clampf(foot.x-49,12,328),maxf(13,world.head_pos().y-world.head_radii().y-17))
-			rounded(Rect2(p,Vector2(98,8)),Color("#183c4a"),Color("#e4fcf4"),4,1)
-			rounded(Rect2(p+Vector2.ONE,Vector2(maxf(2,96*progress),6)),Color("#a6f0dc"),Color.TRANSPARENT,3)
+			var p:=Vector2(clampf(foot.x-62,12,304),maxf(13,world.head_pos().y-world.head_radii().y-18))
+			for zone in range(4):
+				var r:=Rect2(p+Vector2(zone*31,0),Vector2(28,9))
+				rounded(r,Color("#183c4a"),Color("#e4fcf4"),4,1)
+				rounded(Rect2(r.position+Vector2.ONE,Vector2(maxf(1,26*float(world.wash_zones[zone])),7)),Color("#b6f2e6"),Color.TRANSPARENT,3)
 	if world.meal_active() and not world.meal_liquid:
 		var crumb:float=world.meal_pose.get("crumb",0.0)
 		if crumb>0.0:

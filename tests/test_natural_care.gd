@@ -117,7 +117,8 @@ func run()->void:
 	ui.choose_object("ball")
 	check(w.refusal_reason=="sick" and w.chase_left==0,"sick pet refuses the ball")
 	ui.start_game("stars")
-	check(ui.screen=="house","ill pet refuses entering minigame")
+	check(ui.screen=="game" and ui.game_projection,"ill companion rests while arcade remains available")
+	ui.home()
 	ui.pet.needs=[65.0,95.0,14.0,55.0,100.0,50.0]
 	ui.pet.condition="healthy"
 	ui.room=3; ui.redraw()

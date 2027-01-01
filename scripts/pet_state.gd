@@ -566,8 +566,11 @@ func ensure_daily(date:String="") -> void:
 
 func daily_game() -> String:
 	ensure_daily()
-	var order:=Games.ORDER
-	var d:=daily_date.split("-")
+	return daily_game_for(daily_date)
+
+static func daily_game_for(date:String)->String:
+	var order:=Games.FEATURED
+	var d:=date.split("-")
 	var n:=int(d[0])*372+int(d[1])*31+int(d[2]) if d.size()==3 else 0
 	return order[posmod(n,order.size())]
 

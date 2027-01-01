@@ -38,6 +38,13 @@ func feed(sample:Dictionary)->void:
 		direction=signf(lean) if absf(lean)>.15 else 1.0
 		transition("sway")
 
+func request_touch(side:float)->bool:
+	if state!="idle" or cooldown>0: return false
+	demo=true;direction=1.0 if side>=0.0 else -1.0
+	lean=direction*.66;wobble=.88
+	transition("sway")
+	return true
+
 func request_demo()->bool:
 	if state!="idle" or cooldown>0: return false
 	demo=true; direction=1; lean=.65; wobble=.85

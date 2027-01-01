@@ -75,7 +75,8 @@ func run()->void:
 	check(ui.pet.coins==wallet-5 and is_equal_approx(ui.pet.needs[0],before+22),"touch fruit has original price and benefit")
 	before=ui.pet.needs[1]
 	ui.routine_buttons[1].pressed.emit()
-	check(is_equal_approx(ui.pet.needs[1],before+32) and ui.pet.coins==wallet-5,"touch bath matches physical action")
+	check(ui.screen=="house" and ui.room==2 and is_equal_approx(ui.pet.needs[1],before) and ui.pet.coins==wallet-5,"quick care leads to interactive bath without free hygiene")
+	ui.open_routine()
 	ui.pet.coins=0
 	ui.pet.needs[0]=25
 	ui.pet.needs[4]=40
@@ -139,13 +140,14 @@ func run()->void:
 	ui.clinic_back()
 	check(ui.screen=="routine","clinic back restores quick care")
 	ui.routine_back()
-	check(ui.screen=="house" and ui.room==3,"return restores the room where routine opened")
+	check(ui.screen=="house" and ui.room==2,"return restores the bathroom where routine reopened")
 	ui.pet.needs=[80.0,80.0,8.0,80.0,100.0,40.0]
 	ui.start_game("stars")
-	check(ui.screen=="house" and ui.room==0,"blocked minigame now goes to rest")
+	check(ui.screen=="game" and ui.game_projection,"tired Draco uses arcade projection")
 	ui.pet.needs=[4.0,80.0,80.0,80.0,100.0,40.0]
 	ui.start_game("stars")
-	check(ui.screen=="house" and ui.room==1,"blocked minigame now goes to food")
+	check(ui.screen=="game" and ui.game_projection,"hungry Draco uses arcade projection")
+	ui.home()
 	ui.pet.sleeping=true
 	ui.refresh_stats()
 	ui.warning_button.pressed.emit()

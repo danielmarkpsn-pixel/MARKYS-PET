@@ -1,7 +1,7 @@
 extends RefCounted
 # Care uses room positions relative to the actual creature, not screen pixels.
 const SCRUB_GOAL:=160.0
-const RINSE_SECONDS:=.92
+const RINSE_SECONDS:=2.45
 const WASH_PATH:=[Vector2(-.29,.48),Vector2(.26,.60),Vector2(-.26,.68),Vector2(.30,.72),Vector2(-.18,.88),Vector2(.22,.86),Vector2(0,.53)]
 const ZONES:=[Vector2(-.24,.57),Vector2(.24,.57),Vector2(-.21,.84),Vector2(.21,.84)]
 const AGE:=[.90,1.0,.93,.76,.60]
@@ -42,6 +42,9 @@ static func touch_pose(kind:String,local:Vector2,strength:float,species:int,stag
 		"wash":
 			r.eyes=.46*cozy;r.oral=.32*cozy;r.open=.05*cozy
 			r.body={"bob":1.3*s,"tilt":side*.055*s*energy,"scale":Vector2(1+.024*s,1-.031*s)}
+		"rinse":
+			r.eyes=.88*s;r.oral=.34*s;r.open=.16*s;r.look=Vector2(side*.6,-.82)
+			r.body={"bob":1.5*s,"tilt":side*.055*s*energy,"scale":Vector2.ONE}
 		"feather":
 			var giggle:=pow(absf(sin(clock*8.0)),2)*s*energy
 			r.eyes=.6*s;r.oral=s;r.open=.72*giggle

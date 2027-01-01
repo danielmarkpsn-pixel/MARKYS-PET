@@ -150,6 +150,8 @@ var wash_contact:=Vector2.ZERO
 var touch_strength:=0.0
 var touch_kind:=""
 var wash_manual_finish:=false
+var wash_ready_announced:=false
+var tap_side:=1.0
 var care_foley_at:=-10.0
 var feather_travel:=0.0
 var prop_grab_offset:=Vector2.ZERO
@@ -273,6 +275,7 @@ func select_prop(kind: String) -> void:
 	touch_kind=""
 	feather_travel=0
 	wash_manual_finish=false
+	wash_ready_announced=false
 	wash_zones=[0.0,0.0,0.0,0.0]
 	cancel_ball_round()
 	inspection_pending=false
@@ -1193,24 +1196,44 @@ func start_care(kind:String,from_drag:=false)->bool:
 	return true
 
 func wash_stroke(a:Vector2,b:Vector2)->void:
+	var a_uv:=coat_uv(a)
 	var uv:=coat_uv(b)
 	var zone:=CareMotion.coat_zone(uv)
 	if zone<0: return
-	var distance:=CareMotion.stroke_distance(coat_uv(a),uv,body_width*visual_scale(),body_height*visual_scale())
+	var distance:=CareMotion.stroke_distance(a_uv,uv,body_width*visual_scale(),body_height*visual_scale())
 	if distance<1.0: return
-	scrub=minf(CareMotion.SCRUB_GOAL,scrub+distance)
-	wash_zones[zone]=minf(1,float(wash_zones[zone])+distance/45.0)
+	# Split a short stroke over both contacted zones, never reward motion in air.
+	var from_zone:=CareMotion.coat_zone(a_uv)
+	if from_zone==zone: wash_zones[zone]=minf(1.0,float(wash_zones[zone])+distance/44.0)
+	else:
+		wash_zones[zone]=minf(1.0,float(wash_zones[zone])+distance/88.0)
+		wash_zones[from_zone]=minf(1.0,float(wash_zones[from_zone])+distance/88.0)
+	scrub=0.0
+	for value in wash_zones: scrub+=float(value)*CareMotion.SCRUB_GOAL/4.0
 	touch_contact("wash",uv,minf(.95,.30+distance/35))
 	foley("scrub")
-	if scrub>=CareMotion.SCRUB_GOAL:
-		# Completion is a short visible rinse; the item / cost is committed
-		# only after it finishes and the authorizer still accepts the action.
-		var reason:=care_reason(prop_kind)
-		if not reason.is_empty(): reject(reason);return_prop();pressed=false;drag="";scrub=0;wash_zones=[0.,0.,0.,0.];return
-		care_kind=prop_kind;care_t=0;care_dur=CareMotion.RINSE_SECONDS
-		care_from=prop.position;wash_manual_finish=true
-		pressed=false;drag=""
-		instruction.emit("Enxaguando a espuma...")
+	if wash_ready() and not wash_ready_announced:
+		wash_ready_announced=true
+		instruction.emit("Espuma completa! Toque em Enxaguar.")
+		expression_sound.emit("bath")
+
+func wash_ready()->bool:
+	if prop_kind not in ["soap","stock_wash"] or care_kind!="" or sleep_goal: return false
+	for value in wash_zones:
+		if float(value)<.76: return false
+	return true
+
+func begin_manual_rinse()->bool:
+	if not wash_ready() or not foreground or balance.holds_body() or is_airborne(): return false
+	var reason:=care_reason(prop_kind)
+	if not reason.is_empty(): reject(reason);select_prop(prop_kind);return false
+	cancel_expression();interrupt_gesture()
+	care_kind=prop_kind;care_t=0;care_dur=CareMotion.RINSE_SECONDS
+	care_from=prop.position;wash_manual_finish=true
+	pressed=false;drag="";prop.freeze=true;target_x=actor.position.x
+	active_move=false;chase_left=0;walk_timer=care_dur+1.5
+	instruction.emit("Enxaguando a espuma...");care_sound.emit("rinse",prop_kind)
+	return true
 
 func wash_rinse_progress()->float:
 	if care_kind not in ["soap","stock_wash"]: return 0.0
@@ -1254,8 +1277,8 @@ func update_care(delta: float) -> void:
 				var from:=care_from if wash_manual_finish else coat_world(CareMotion.WASH_PATH.back())
 				prop.position=CareMotion.item_return(from,prop_home,rinse)
 				prop.rotation=lerpf(prop.rotation,0.0,delta*12.0)
-				touch_contact("wash",Vector2(0,.60),.30*(1-rinse))
-				if rinse>.03 and (wash_manual_finish and previous/care_dur<=.03 or not wash_manual_finish and previous/care_dur<=.77): care_sound.emit("rinse",prop_kind)
+				touch_contact("rinse",Vector2(sin(rinse*PI*2)*.26,.60),sin(PI*rinse)*.9)
+				if not wash_manual_finish and rinse>.03 and previous/care_dur<=.77: care_sound.emit("rinse",prop_kind)
 			else:
 				var scrub_u:=clampf((u-.10)/.66,0,1)
 				var uv:=CareMotion.wash_uv(scrub_u)
@@ -1306,12 +1329,13 @@ func activate_room(key:String)->void:
 	scene_pulses[key]=2.2
 	match key:
 		"lamp","hearth","faucet","window":
+			if key=="faucet" and wash_ready(): begin_manual_rinse();return
 			scene_state[key]=not bool(scene_state.get(key,key in ["lamp","hearth"]))
 		"basket":
 			menu_index=(menu_index+1)%menu_foods.size()
 			select_prop("fruit")
 		"tub":
-			select_prop("soap")
+			if prop_kind not in ["soap","stock_wash"]: select_prop("soap")
 			perch_goal=1.0
 			target_x=actor.position.x
 			walk_timer=99.0
@@ -1331,27 +1355,40 @@ func request_room_object(key:String)->void:
 	instruction.emit("O Draco vai até o objeto...")
 
 func poke()->bool:
-	# A sequence of deliberate, short taps is different from a soft stroke.
-	while not poke_times.is_empty() and motion_clock-poke_times[0]>1.65: poke_times.pop_front()
+	# Short taps build irritation. At the threshold, a physical tumble is
+	# played once and the creature recovers. No reward or damage is granted.
+	if balance.holds_body() or balance.cooldown>0: return false
+	while not poke_times.is_empty() and motion_clock-poke_times[0]>2.0: poke_times.pop_front()
 	poke_times.append(motion_clock)
-	var threshold:int=[5,5,5,4,5,4][temperament_stage]
-	if irritation_left>0 or poke_times.size()>=threshold:
-		if irritation_left<=0:
-			irritation_duration=3.6 if temperament_stage==3 else 2.8
-			irritation_left=irritation_duration
-			cancel_expression();interrupt_gesture()
-			active_move=false;target_x=actor.position.x
-			scene_action.emit("annoyed")
+	var threshold:int=[6,6,6,5,7][temperament_stage]
+	if poke_times.size()>=threshold:
 		poke_times.clear()
+		if balance_allowed() and care_kind=="":
+			balance.request_touch(tap_side)
+		else:
+			irritation_duration=2.2;irritation_left=irritation_duration
+			scene_action.emit("annoyed")
 		return false
-	return true
+	if poke_times.size()==3:
+		irritation_duration=.65;irritation_left=irritation_duration
+		scene_action.emit("annoyed")
+		return false
+	return poke_times.size()==1
+
+func extra_tap(p:Vector2)->void:
+	# A second finger may count only as a body tap, never as a second drag.
+	if not foreground or sleep_goal or care_kind!="" or not body_near(p) or is_airborne() or balance.holds_body() or drag!="pet_pending": return
+	tap_side=1.0 if p.x>=visual_feet().x else -1.0
+	if poke_times.size()>=([6,6,6,5,7][temperament_stage]-1):
+		pressed=false;drag="";head_touch=false
+	poke()
 
 func upward_swipe(p:Vector2)->bool:
 	var travel:=p-origin_pointer
 	return travel.y<=-38.0 and -travel.y>absf(travel.x)*1.15
 
 func pointer_down(p: Vector2) -> void:
-	if departing or pressed or care_kind!="" or not foreground or not is_instance_valid(actor) or balance.blocked() or (rest_progress>.02 and not sleep_goal) or jump_queued or is_airborne(): return
+	if departing or pressed or care_kind!="" or not foreground or not is_instance_valid(actor) or balance.holds_body() or (rest_progress>.02 and not sleep_goal) or jump_queued or is_airborne(): return
 	cancel_ball_round()
 	if balance.holds_body(): cancel_balance()
 	cancel_jump()
@@ -1475,9 +1512,13 @@ func pointer_up(p: Vector2) -> void:
 		# One grounded impulse only after the finger is released.
 		jump()
 	elif held in ["pet_pending","stroke"]:
-		if not held_tickled and irritation_left<=0:
-			if held=="stroke" and stroke_distance>=12: interaction.emit("cuddle")
-			elif gesture_travel<17 and hold_time<.7 and poke(): interaction.emit("cuddle")
+		if not held_tickled:
+			if held=="stroke" and stroke_distance>=12:
+				poke_times.clear()
+				if irritation_left<=0: interaction.emit("cuddle")
+			elif gesture_travel<17 and hold_time<.7:
+				tap_side=1.0 if p.x>=visual_feet().x else -1.0
+				if poke(): interaction.emit("cuddle")
 	elif held=="pet_gesture":
 		if irritation_left<=0: instruction.emit("Deslize para cima para saltar; toque no chão para caminhar.")
 	elif held=="scene":
@@ -1491,8 +1532,9 @@ func pointer_up(p: Vector2) -> void:
 		elif kind=="feather":
 			return_prop()
 		elif kind in ["soap","stock_wash"]:
-			if scrub<160:
-				instruction.emit("Faltou esfregar! Pegue o sabonete e continue.")
+			if not wash_ready():
+				instruction.emit("Esfregue todos os quatro lados; a espuma mostra onde falta.")
+			else: instruction.emit("Espuma completa! Toque em Enxaguar.")
 			return_prop()
 		else:
 			prop.freeze=false
@@ -1523,9 +1565,9 @@ func track_touch_swing(x:float,clock:float)->void:
 func balance_allowed()->bool:
 	return foreground and not sleep_goal and perch_progress<=.02 and not unwell and energy>=20 and is_instance_valid(actor) and not pressed and drag=="" and not is_airborne() and not jump_queued and land_pulse<=.18
 
-func motion_sample(sample:Dictionary)->void:
-	if balance_allowed(): balance.feed(sample)
-	elif balance.state=="sway": cancel_balance()
+func motion_sample(_sample:Dictionary)->void:
+	# Device sensors are deliberately disconnected.
+	pass
 
 func request_balance_demo()->bool:
 	if not balance_allowed(): return false

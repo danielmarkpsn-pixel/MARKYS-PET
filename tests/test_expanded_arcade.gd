@@ -145,9 +145,8 @@ func run()->void:
 	for day in range(1,31):
 		restored.daily_date="2026-12-%02d" % day
 		# Validate the same rotation formula against full catalog.
-		var index:=posmod(2026*372+12*31+day,Games.ORDER.size())
-		dt[Games.ORDER[index]]=true
-	check(dt.size()==17 and restored.daily_game() in Games.ORDER,"daily rotation spans all seventeen active games")
+		dt[restored.daily_game_for(restored.daily_date)]=true
+	check(dt.size()==Games.FEATURED.size() and restored.daily_game() in Games.FEATURED,"daily rotation spans the curated active stations")
 	var path:String=ui.pet.save_path
 	root.remove_child(ui);ui.queue_free()
 	await process_frame

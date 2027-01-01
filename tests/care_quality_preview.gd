@@ -30,9 +30,15 @@ func run()->void:
 	await wait_time(.95);await capture("03-tigela")
 	ui.room=2;ui.redraw();await wait_time(.2)
 	w=ui.art.world;w.walk_timer=99
-	ui.choose_object("soap");await wait_time(1.65);await capture("04-espuma")
-	await wait_time(1.20);await capture("05-enxague")
-	await wait_time(.85);await capture("06-limpo")
+	ui.choose_object("soap")
+	w.pointer_down(w.prop.position)
+	for y in [.60,.84]:
+		for i in range(14):
+			w.pointer_move(w.coat_world(Vector2(-.27 if i%2==0 else .27,y)))
+			await wait_time(.045)
+	w.pointer_up(w.prop.position);await wait_time(.25);await capture("04-espuma")
+	w.begin_manual_rinse();await wait_time(1.10);await capture("05-enxague")
+	await wait_time(1.65);await capture("06-limpo")
 	ui.room=3;ui.redraw();await wait_time(.2)
 	ui.choose_object("feather");await wait_time(.78);await capture("07-pluma")
 	await wait_time(1.25)

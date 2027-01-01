@@ -55,10 +55,10 @@ func run()->void:
 	check(DSP.render(sound,0,0,1)==null and DSP.render(sound,RATE,0,1,"bad")==null,"invalid rates and styles rejected")
 	var short:=sound.slice(0,int(RATE*.08))
 	check(DSP.render(short,RATE,0,1)==null,"too-short capture rejected")
-	var long:=fixture(48000,8)
+	var long:=fixture(8000,32)
 	long[30]=NAN
-	var limited:=DSP.render(long,48000,5,4,"draco")
-	check(limited!=null and limited.get_length()<=9 and limited.data.size()<=9*DSP.RATE*2,"long input and invalid samples are bounded")
+	var limited:=DSP.render(long,8000,5,4,"draco")
+	check(limited!=null and limited.get_length()>30 and limited.get_length()<=60 and limited.data.size()<=60*DSP.RATE*2,"long input and invalid samples are bounded")
 	var session=Session.new()
 	root.add_child(session)
 	session.enter(3,1)
@@ -84,8 +84,8 @@ func run()->void:
 	check(session.state=="idle" and not session.input_active,"permission denial leaves all recording off")
 	session.rate=RATE
 	session.state="recording"
-	session.accept_frames(stereo(fixture(RATE,7)))
-	check(session.source.size()==RATE*6 and session.recorded_seconds==6,"capture cannot exceed six seconds")
+	session.accept_frames(stereo(fixture(RATE,31)))
+	check(session.source.size()==RATE*30 and session.recorded_seconds==30,"capture cannot exceed thirty seconds")
 	session.clear()
 	session.queue_free()
 	await process_frame
@@ -132,7 +132,7 @@ func run()->void:
 	ui.pet.sleeping=true
 	ui.parent_unlocked=true
 	ui.open_echo()
-	check(ui.screen=="house" and not ui.echo_session.enabled,"sleeping Draco cannot begin recreation")
+	check(ui.screen=="echo" and ui.echo_session.enabled and ui.pet.sleeping,"voice recreation stays available without waking the pet")
 	var path:String=ui.pet.save_path
 	root.remove_child(ui);ui.queue_free()
 	await process_frame

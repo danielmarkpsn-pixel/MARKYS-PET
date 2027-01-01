@@ -48,6 +48,8 @@ var score:=0
 var lives:=3
 var elapsed:=0.0
 var start_delay:=.7
+var jump_buffer:=0.0
+var wing_grace:=0.0
 var clock:=0.0
 var rng:=RandomNumberGenerator.new()
 var actor:=Vector2(214,FLOOR)
@@ -176,6 +178,7 @@ func tick(dt:float)->void:
 	flash=maxf(0,flash-dt)
 	invulnerable=maxf(0,invulnerable-dt)
 	cooldown=maxf(0,cooldown-dt)
+	jump_buffer=maxf(0,jump_buffer-dt)
 	for i in range(particles.size()-1,-1,-1):
 		var p:=particles[i]
 		p.life-=dt;p.p+=p.v*dt;p.v.y+=80*dt
@@ -218,19 +221,19 @@ func burst(p:Vector2,color:Color,count:int)->void:
 # Floating islands: a real landing is the only event that advances the score.
 func spawn_platform()->void:
 	var prev:Dictionary=objects.back()
-	var x:=clampf(float(prev.base)+rng.randf_range(-95-difficulty*5,95+difficulty*5),59,W-59)
-	objects.append({"id":next_platform,"x":x,"base":x,"y":float(prev.y)-rng.randf_range(59+4*difficulty,76+5*difficulty),"w":117.0-difficulty*14,"phase":rng.randf()*TAU})
+	var x:=clampf(float(prev.base)+rng.randf_range(-76-difficulty*5,76+difficulty*5),59,W-59)
+	objects.append({"id":next_platform,"x":x,"base":x,"y":float(prev.y)-rng.randf_range(57+3*difficulty,70+4*difficulty),"w":117.0-difficulty*14,"phase":rng.randf()*TAU})
 	next_platform+=1
 
 func jump_island()->void:
-	grounded=false;velocity.y=-360.0;cue.emit("wing")
+	grounded=false;velocity.y=-390.0;cue.emit("wing")
 
 func island_screen(p:Vector2)->Vector2:
 	return p-Vector2(0,camera_y)
 
 func step_islands(dt:float)->void:
 	var old_y:=actor.y
-	velocity.x=move_toward(velocity.x,clampf((target.x-actor.x)*5.3,-215,215),dt*680)
+	velocity.x=move_toward(velocity.x,clampf((target.x-actor.x)*5.3,-255,255),dt*940)
 	actor.x=clampf(actor.x+velocity.x*dt,24,W-24)
 	if absf(velocity.x)>9: facing=signf(velocity.x)
 	velocity.y+=620*dt;actor.y+=velocity.y*dt
@@ -240,7 +243,7 @@ func step_islands(dt:float)->void:
 			actor.y=platform.y
 			if int(platform.id)>best_platform:
 				best_platform=int(platform.id);gain(1,island_screen(actor)-Vector2(0,20))
-			velocity.y=-360.0;cue.emit("wing")
+			velocity.y=-390.0;cue.emit("wing")
 			break
 	if actor.y-camera_y<182:
 		camera_y=lerpf(camera_y,actor.y-182,1.0-exp(-dt*8))
@@ -259,16 +262,16 @@ func step_islands(dt:float)->void:
 func spawn_gate(at:float)->void:
 	var previous:=float(objects.back().get("y",235)) if not objects.is_empty() else 235.0
 	var y:=clampf(previous+rng.randf_range(-81,81),145,320)
-	objects.append({"x":at,"y":y,"base":y,"gap":156.0-(difficulty-1)*16.0,"phase":rng.randf()*TAU,"done":false})
+	objects.append({"x":at,"y":y,"base":y,"gap":178.0-(difficulty-1)*18.0,"phase":rng.randf()*TAU,"done":false})
 
 func flap()->void:
 	if cooldown>0: return
-	velocity.y=-222.0;cooldown=.12;cue.emit("wing")
+	velocity.y=-245.0;cooldown=.115;cue.emit("wing")
 
 func step_wings(dt:float)->void:
-	velocity.y=minf(velocity.y+490*dt,270)
+	velocity.y=minf(velocity.y+(370.0 if held else 465.0)*dt,247)
 	actor.y+=velocity.y*dt
-	var speed:=124.0+difficulty*17+score*1.8
+	var speed:=112.0+difficulty*15+score*2.0
 	stream_distance+=speed*dt
 	for gate in objects:
 		gate.x-=speed*dt
@@ -289,7 +292,8 @@ func spawn_hurdle(at:float)->void:
 	objects.append({"x":at,"h":h,"w":40.0+kind*7,"kind":kind,"done":false,"hit":false})
 
 func hurdle_jump()->void:
-	if not grounded: return
+	if not grounded:
+		jump_buffer=.14;return
 	velocity.y=-385.0;grounded=false;cue.emit("wing")
 
 func step_hurdles(dt:float)->void:
@@ -299,6 +303,7 @@ func step_hurdles(dt:float)->void:
 	if actor.y>=FLOOR:
 		if not grounded: cue.emit("landing")
 		actor.y=FLOOR;velocity.y=0;grounded=true
+		if jump_buffer>0: jump_buffer=0;hurdle_jump()
 	for rock in objects:
 		rock.x-=speed*dt
 		if not rock.done and not rock.hit and absf(float(rock.x)-actor.x)<(float(rock.w)*.5+19) and actor.y>FLOOR-float(rock.h)+3:

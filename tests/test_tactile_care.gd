@@ -47,13 +47,14 @@ func run()->void:
 		await frames(35)
 		check(w.prop.position.distance_to(w.prop_home)<.1 and w.scrub==scrub and used.is_empty(),"element %d partial wash persists, no reward yet"%species)
 		w.pointer_down(w.prop.position)
-		for i in range(13):
-			if not w.pressed: break
-			var uv:=Vector2(-.25 if i%2==0 else .25,.62 if i<4 else .81)
-			w.pointer_move(w.coat_world(uv))
-			await frames(11)
+		for y in [.60,.84]:
+			for i in range(14):
+				w.pointer_move(w.coat_world(Vector2(-.25 if i%2==0 else .25,y)))
+				await frames(2)
+		check(w.wash_ready() and used.is_empty(),"four coat zones ready for manual rinse")
+		w.pointer_up(w.prop.position);w.begin_manual_rinse()
 		check(w.wash_manual_finish and w.care_kind=="soap" and used.is_empty(),"element %d full scrub starts a visible rinse"%species)
-		await frames(65)
+		await frames(170)
 		check(used.count("bath")==1 and w.care_kind=="" and w.scrub==0 and sound.count("scrub")>=1 and sound.count("rinse")==1,"element %d one bath, actual scrub and rinse sounds"%species)
 		w.start_care("soap")
 		await frames(46)

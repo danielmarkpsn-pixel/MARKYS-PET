@@ -162,7 +162,7 @@ func step_opening()->void:
 			recording_started=now
 			state="recording"
 			opening_stream=false
-			message="Estou ouvindo! Fale agora..."
+			message="Estou ouvindo! Até 30 segundos."
 			accept_frames(frames)
 			changed.emit()
 			return
@@ -197,7 +197,13 @@ func drain_input()->void:
 	if not input_active: return
 	var available:=mic_frames()
 	if available>0:
-		accept_frames(read_mic(mini(available,8192)))
+		# Drain the complete bounded backlog even on slower devices.
+		for i in range(8):
+			available=mic_frames()
+			if available<=0 or source.size()>=int(rate*DSP.MAX_SECONDS): break
+			var chunk:=read_mic(mini(available,8192))
+			if chunk.is_empty(): break
+			accept_frames(chunk)
 
 func _process(_delta:float)->void:
 	if not enabled or permission_suspended: return

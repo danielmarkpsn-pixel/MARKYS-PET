@@ -29,7 +29,7 @@ func run()->void:
 		var skins:Dictionary={}
 		for level in range(1,4): skins[Games.realm(key,level)]=true
 		check(skins.size()==3,"each level of "+key+" has a distinct illustrated arena")
-	check(Games.max_level(0)==1 and Games.max_level(5)==2 and Games.max_level(12)==3 and Games.mastery_goal(3)==17,"level and mastery unlocks based on actual records")
+	check(Games.max_level(0)==1 and Games.max_level(5)==2 and Games.max_level(12)==3 and Games.mastery_goal(3)==Games.FEATURED.size()+Games.COMPETITIONS.size(),"level and mastery unlocks based on actual records")
 	for spec in range(6):
 		var first:=Birth.sample(0,spec)
 		var peek:=Birth.sample(2.10,spec)

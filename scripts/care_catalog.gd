@@ -11,7 +11,7 @@ const ITEMS := [
 	{"key":"cloud_peach","name":"Pêssego das nuvens","group":"food","form":"fruit","price":10,"color":"#9ac9ee","effects":{0:28,3:5},"element":3},
 	{"key":"gold_honey","name":"Mel dourado","group":"food","form":"bottle","price":10,"color":"#f4d36b","effects":{0:28,3:5},"element":4},
 	{"key":"moon_berry","name":"Amora lunar","group":"food","form":"fruit","price":10,"color":"#ac89d7","effects":{0:28,3:5},"element":5},
-	{"key":"flower_soap","name":"Sabão floral","group":"care","form":"soap","price":4,"color":"#acd7e4","effects":{1:50},"element":-1},
+	{"key":"flower_soap","name":"Sabão floral","group":"care","form":"soap","price":4,"color":"#acd7e4","effects":{1:100,3:8},"element":-1},
 	{"key":"vital_elixir","name":"Elixir vital","group":"care","form":"bottle","price":10,"color":"#92dcaf","effects":{4:35},"element":-1,"treats":"weakness"},
 	{"key":"nourishing_broth","name":"Caldo restaurador","group":"care","form":"bowl","price":10,"color":"#e9a777","effects":{0:32,4:14},"element":-1,"treats":"malnutrition"},
 	{"key":"forest_balm","name":"Bálsamo da floresta","group":"care","form":"bottle","price":9,"color":"#a9d6a3","effects":{1:30,4:20},"element":-1,"treats":"grime_fever"},

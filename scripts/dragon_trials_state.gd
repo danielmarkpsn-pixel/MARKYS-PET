@@ -46,7 +46,7 @@ func setup(which:String,specs:Array,bots:Array,level:int,seed_value:int,stages:A
 		var p:=Vector2(77+i*91,0)
 		if mode=="vault":p=CENTER+Vector2.from_angle(PI*.25+i*TAU/float(specs.size()))*125
 		if mode=="sky":p=Vector2(187+(i%2)*54,350+floori(i/2.0)*36)
-		players.append({"id":i,"species":clampi(int(specs[i]),0,5),"stage":clampi(int(stages[i]),0,4) if i<stages.size() else 1,"bot":i in bots,"p":p,"v":Vector2.ZERO,"move":Vector2.ZERO,"z":0.0,"jump":0.0,"duck":0.0,"stun":0.0,"safe":0.0,"armor":0.0,"double":0.0,"crystals":0,"lives":3,"survival":0.0,"alive":true,"gait":0.0,"face":1.0,"ai":.20+i*.09,"sweep_hit":-1,"ai_chain":-1,"last_hit":-100.0})
+		players.append({"id":i,"species":clampi(int(specs[i]),0,5),"stage":clampi(int(stages[i]),0,4) if i<stages.size() else 1,"bot":i in bots,"p":p,"v":Vector2.ZERO,"move":Vector2.ZERO,"z":0.0,"jump":0.0,"duck":0.0,"buffer":0.0,"buffer_action":"","stun":0.0,"safe":0.0,"armor":0.0,"double":0.0,"crystals":0,"lives":3,"survival":0.0,"alive":true,"gait":0.0,"face":1.0,"ai":.20+i*.09,"sweep_hit":-1,"ai_chain":-1,"last_hit":-100.0})
 	if mode=="vault":
 		for i in range(28): spawn_item("gem")
 func begin()->void:
@@ -61,11 +61,16 @@ func command(id:int,move:Vector2,action:="")->bool:
 	if not a.alive:return false
 	a.move=move.limit_length(1.0) if mode!="sky" else Vector2.ZERO
 	if a.stun>0:return true
-	if action=="jump" and mode!="mountain" and a.jump<=0 and a.duck<=0:
-		a.jump=JUMP_TIME;event("jump",id,a.p)
-	elif action=="duck" and mode=="sky" and a.jump<=0 and a.duck<=0:
-		a.duck=DUCK_TIME;event("duck",id,a.p)
+	if action in ["jump","duck"] and (mode=="sky" or mode=="vault" and action=="jump"):
+		if a.jump<=0 and a.duck<=0:
+			apply_action(a,action)
+		elif maxf(float(a.jump),float(a.duck))<=.16:
+			a.buffer=.16;a.buffer_action=action
 	return true
+func apply_action(a:Dictionary,action:String)->void:
+	a.buffer=0.0;a.buffer_action=""
+	if action=="jump":a.jump=JUMP_TIME;event("jump",a.id,a.p)
+	elif action=="duck":a.duck=DUCK_TIME;event("duck",a.id,a.p)
 func drop_player(id:int)->void:
 	if id<0 or id>=players.size():return
 	var a:=players[id]
@@ -85,6 +90,9 @@ func tick()->void:
 			a.z=54.0*4.0*u*(1-u)
 		elif a.z>0:
 			a.z=0.0;event("land",a.id,a.p)
+		if a.buffer>0:
+			a.buffer=maxf(0,float(a.buffer)-STEP)
+			if a.buffer>0 and a.stun<=0 and a.jump<=0 and a.duck<=0:apply_action(a,str(a.buffer_action))
 		if a.bot:update_cpu(a)
 		if mode!="sky":
 			var wanted:=Vector2(a.move)*SPEED

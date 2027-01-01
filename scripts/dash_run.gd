@@ -33,6 +33,8 @@ var crystals:=0
 var dodged:=0
 var combo:=0
 var best_combo:=0
+var independent_stamina:=false
+var jump_buffer:=0.0
 var energy_start:=100.0
 var food_start:=100.0
 var energy_used:=0.0
@@ -69,9 +71,12 @@ func command(action:String)->bool:
 		"left","right":
 			var old:=lane
 			lane=clampi(lane+(-1 if action=="left" else 1),0,2)
+			if old!=lane: events.append({"kind":"lane"})
 			return old!=lane
 		"jump":
-			if jump_age>=0 or sliding(): return false
+			if jump_age>=0 or sliding():
+				jump_buffer=.13
+				return false
 			jump_age=0.0
 			energy_used+=.12
 			events.append({"kind":"jump"})
@@ -155,6 +160,9 @@ func step(dt:float)->void:
 		jump_age+=dt
 		if jump_age>=JUMP_DURATION: jump_age=-1
 	slide_left=maxf(0,slide_left-dt)
+	if jump_buffer>0:
+		if jump_age<0 and not sliding(): jump_buffer=0;command("jump")
+		else: jump_buffer=maxf(0,jump_buffer-dt)
 	invul=maxf(0,invul-dt)
 	shield_left=maxf(0,shield_left-dt)
 	magnet_left=maxf(0,magnet_left-dt)
@@ -176,8 +184,8 @@ func step(dt:float)->void:
 		var x:=lerpf(lane_before,lane_pos,fraction)
 		resolve(ob,x)
 	fill_ahead()
-	if active and energy_start-energy_used<=MIN_ENERGY: end("tired")
-	elif active and food_start-food_used<=MIN_FOOD: end("hungry")
+	if not independent_stamina and active and energy_start-energy_used<=MIN_ENERGY: end("tired")
+	elif not independent_stamina and active and food_start-food_used<=MIN_FOOD: end("hungry")
 
 func resolve(ob:Dictionary,x:float)->void:
 	var kind:String=ob.kind

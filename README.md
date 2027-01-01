@@ -8,7 +8,16 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.47)
+## Estado atual (v0.49)
+- Salão com 9 estações selecionadas, 3 Arenas Míticas e Copa clássica opcional. Os demais modos saíram da vitrine e da rotação diária; seus recordes e medalhas antigas permanecem.
+- Arcade e eco independentes do sono, fome, cansaço e doença. Uma projeção permite brincar enquanto o Draco real recebe cuidados; a corrida não encerra por necessidades do pet.
+- Sensores físicos desligados. Toques breves sucessivos causam protesto e uma reação de perda de equilíbrio, queda, recuperação e reclamação; carícias não contam.
+- Banho em quatro regiões com espuma localizada, enxágue separado, jatos, água e limpeza completa. Sabão floral também aumenta a alegria. Inventário debitado somente após a conclusão.
+- Eco da voz: até 30 segundos, processamento e reprodução local sem guardar nem enviar a gravação.
+- Melhor resposta dos controles, tolerância de salto, ajuste de plataformas e voo, gestos sequenciais e áudio contextual com a biblioteca existente.
+- APK de teste: artefato `ENCANTICS-v0.49-ANDROID`. Multiplayer das Arenas necessita de endpoint WSS público antes de ficar disponível pela internet.
+
+## Histórico anterior (até v0.47)
 
 - Seis personalidades com pausas, movimentos localizados de olhos, cabeça, asas, cauda, barbatanas e cristas; respiração mais orgânica. Novos quadros traseiros de salto e deslizamento, sem encolher o Draco inteiro.
 - Cristais elementais próprios, frascos de vidro, cartas, ilhas, altar e alvos ilustrados. Mudança de cenário gradual por nível em provas de ação, mantendo os objetos e o relógio; correção da pista no horizonte. Efeitos contextuais aproveitam a biblioteca sonora já existente.
@@ -90,7 +99,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.47-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.49-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,
