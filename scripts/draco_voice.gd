@@ -23,7 +23,7 @@ const CLIPS := {
 }
 # Syllables: [clip, pitch, gap_after_seconds, gain, max_seconds]
 const PHRASES := {
-	"hungry":[["meow",.95,.06,.95,0],["cute4",1.0,0,.8,0]],
+	"hungry":[["grunt1",1.13,.06,.95,0],["cute4",1.0,0,.8,0]],
 	"huff":[["huff",1.0,.05,1,0],["grunt1",.9,0,.85,0]],
 	"full":[["burble",.92,.05,.9,.55],["ooh",.9,0,.8,0]],
 	"taste_bad":[["weird",1.0,.05,1,0],["huff",.95,0,.9,0]],
@@ -38,8 +38,8 @@ const PHRASES := {
 	"cuddle":[["purr",1.0,.03,.75,1.15],["cute4",.96,0,.55,0]],
 	"laugh":[["cute3",1.27,.035,1,0],["cute1",1.32,.035,1,0],["cute5",1.36,.04,1,0],["chirp",1.22,0,.9,0]],
 	"angry":[["grunt2",.92,.04,1,0],["grunt1",.88,.04,.95,0],["huff",1.0,0,.9,0]],
-	"sick":[["cough",.95,.07,.9,0],["meow",.82,0,.8,0]],
-	"cry":[["meow",1.09,.06,.95,0],["cute6",.9,.05,.8,0],["hurt",.95,0,.7,0]],
+	"sick":[["cough",.95,.07,.9,0],["cute6",.82,0,.8,0]],
+	"cry":[["hurt",1.09,.06,.95,0],["cute6",.9,.05,.8,0],["hurt",.95,0,.7,0]],
 	"tired":[["yawn",.92,.05,.9,0],["ooh",.85,0,.7,0]],
 	"sleep":[["snore",.9,.05,.7,0],["purr",.96,0,.55,1.25]],
 	"attention":[["chirp",1.13,.05,1,0],["cute3",1.1,.05,.95,0],["chirp",1.19,0,.95,0]],
@@ -143,5 +143,21 @@ static func voice(kind:String,species:int,stage:int=1,variant:int=0)->AudioStrea
 	stream.mix_rate=RATE
 	stream.data=samples
 	if cache.size()>=96: cache.erase(cache.keys()[0])
+	cache[key]=stream
+	return stream
+
+# Original recorded creature Foley, with element/age-specific playback rate.
+# Musical note generation remains independent of the creature samples.
+const SAMPLE_IDS:={"hatch":"hatch","hungry":"hungry","cry":"hungry","angry":"angry","huff":"angry","dizzy":"dizzy","fall":"dizzy","wobble":"dizzy","yawn":"yawn","tired":"yawn","happy":"happy","laugh":"happy","attention":"happy","curious":"hatch"}
+static func creature_sample(kind:String,species:int,stage:int,variant:int)->AudioStreamWAV:
+	if not SAMPLE_IDS.has(kind):return null
+	var key:="sample:%s:%d:%d:%d"%[kind,species,stage,variant]
+	if cache.has(key):return cache[key]
+	var path:="res://assets/foley/draco/"+str(SAMPLE_IDS[kind])+".wav"
+	if not ResourceLoader.exists(path):return null
+	var original:AudioStreamWAV=load(path)
+	var stream:AudioStreamWAV=original.duplicate()
+	var ratio:float=[1.01,1.12,.90,1.18,1.07,.82][clampi(species,0,5)]*[1.11,1.0,.95,.88,.78][clampi(stage,0,4)]*[.97,1.0,1.04][clampi(variant,0,2)]
+	stream.mix_rate=roundi(original.mix_rate*ratio)
 	cache[key]=stream
 	return stream

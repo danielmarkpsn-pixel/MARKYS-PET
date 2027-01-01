@@ -68,6 +68,32 @@ const Personality=preload("res://scripts/draco_personality.gd")
 var trust:=0.0
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const ATLAS_PATH := "res://assets/rooms.webp"
+const Design=preload("res://scripts/draco_design.gd")
+var speech_text:=""
+var speech_until:=0.0
+func say(message:String,seconds:=4.8)->void:
+	speech_text=message
+	speech_until=t+seconds
+	queue_redraw()
+func draw_speech()->void:
+	if speech_text.is_empty() or t>=speech_until:return
+	var hp:Vector2=world.head_pos()
+	var lines:=PackedStringArray()
+	var row:=""
+	for word in speech_text.split(" "):
+		var next:=word if row.is_empty() else row+" "+word
+		if BOLD.get_string_size(next,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>203 and not row.is_empty():
+			lines.append(row);row=word
+		else:row=next
+	if not row.is_empty():lines.append(row)
+	var width:=0.0
+	for ln in lines:width=maxf(width,BOLD.get_string_size(ln,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x)
+	var wh:=Vector2(width+28,lines.size()*20+18)
+	var pos:=Vector2(clampf(hp.x-wh.x*.5,8,432-wh.x),maxf(8,hp.y-world.head_radii().y-wh.y-13))
+	var tail:=Vector2(clampf(hp.x,pos.x+17,pos.x+wh.x-17),pos.y+wh.y)
+	poly([tail+Vector2(-8,-3),tail+Vector2(8,-3),tail+Vector2(0,12)],Color("#fff0d6"),Color("#b18d65"),1.4)
+	rounded(Rect2(pos,wh),Color("#fff0d6"),Color("#b18d65"),13,2)
+	for i in range(lines.size()):draw_string(BOLD,pos+Vector2(14,20+i*20),lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#49334c"))
 const PET_ATLAS_PATH := "res://assets/pets.webp"
 const EGG_ATLAS_PATH := "res://assets/eggs.webp"
 const WorldScript=preload("res://scripts/pet_world.gd")
@@ -627,7 +653,7 @@ func _draw() -> void:
 		return
 	if mode in ["pet_icon","care_portrait"] and pet_atlas!=null and pet_regions.size()==6:
 		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
-		var form:=form_sprite()
+		var form:=Design.form(species,stage)
 		var region:Rect2=form.region
 		var scl:=minf((size.x-5)/region.size.x,(size.y-5)/region.size.y)
 		var target:=region.size*scl
@@ -689,6 +715,7 @@ func _draw() -> void:
 			var strength:float=world.petting_strength
 			draw_arc(world.pointer,9.0+4.0*strength,0,TAU,30,Color(1,.93,.72,.30*strength),1.3,true)
 		if world.rest_progress>.02: draw_sleep_ritual(sc)
+		draw_speech()
 	if mode=="pet" and is_instance_valid(world) and world.gesture_kind!="":
 		elemental_trace(world.visual_feet()-Vector2(0,83*growth_scale()),world.gesture_progress(),.75)
 	if mode == "pet" and reaction_until > t and not reaction_is_face:
@@ -815,26 +842,21 @@ func advance_life(delta:float)->void:
 	pose_ready=true
 	if is_instance_valid(world):
 		var selected:=presentation_selection()
-		if selected.source=="growth" and motion_plan().is_empty():
-			var region:Rect2=selected.region
-			var tex:Texture2D=selected.tex
-			life.prepare(species,stage,region,Vector2(tex.get_size()))
+		if not selected.resting and selected.source!="dizzy":
+			var form:=Design.form(species,stage)
+			var region:Rect2=form.region
 			var h:float=selected.height
 			var w:=h*region.size.x/region.size.y
-			var loc:Vector2=Vector2(-w*.5,91-h)+life.mouth_uv()*Vector2(w,h)
 			var body:=visual_body_pose()
 			var shape:Vector2=body.shape
 			var anchor:Vector2=body.anchor
 			var factor:float=body.factor
+			var loc:=Vector2(-w*.5,91-h)+Design.landmark(form,species,stage,true)*Vector2(w,h)
 			loc=anchor+(loc*shape*factor*Vector2(body.direction,1)).rotated(body.spin)
 			world.set_art_mouth_offset(loc-world.visual_feet(),true)
-			var head_l:Vector4=life.landmarks[3]
-			var hp:=Vector2(head_l.x,head_l.y)
-			var head_uv:=life.deformed(hp,life.influences(hp))
-			var head_local:=Vector2(-w*.5,91-h)+head_uv*Vector2(w,h)
+			var head_local:=Vector2(-w*.5,91-h)+Design.landmark(form,species,stage,false)*Vector2(w,h)
 			var head_world:Vector2=anchor+(head_local*shape*factor*Vector2(body.direction,1)).rotated(body.spin)
-			var radii:=Vector2(head_l.z*w,head_l.w*h)*shape*factor
-			world.set_art_head(head_world-world.visual_feet(),radii,true)
+			world.set_art_head(head_world-world.visual_feet(),Vector2(w*.22,h*.21)*shape*factor,true)
 		else:
 			world.set_art_mouth_offset(Vector2.ZERO,false)
 			world.set_art_head(Vector2.ZERO,Vector2(32,38),false)
@@ -1092,21 +1114,13 @@ func draw_living_sprite(tex:Texture2D,region:Rect2,rect:Rect2,modulate_color:Col
 
 func sprite_pet() -> void:
 	var selected:=presentation_selection()
-	var plan:=motion_plan()
-	if not plan.is_empty():
-		selected=motion_pose(int(plan.pose))
-	var tex:Texture2D=selected.tex
-	var region:Rect2=selected.region
 	var h:float=selected.height
 	var is_resting:bool=selected.resting
-	if is_resting and is_instance_valid(world) and world.rest_progress<1.0:
-		var crouch_height:float=motion_pose(5).height
-		h=lerpf(minf(crouch_height,h*1.12),h,smoothstep(.53,1.0,world.rest_progress))
+	var pose:="rest" if is_resting or selected.source=="dizzy" else "front"
+	var form:=Design.form(species,stage,pose)
+	var region:Rect2=form.region
+	if is_resting or pose=="rest":h=minf(h,224.0*region.size.y/region.size.x)
 	var w:=h*region.size.x/region.size.y
-	if not plan.is_empty():
-		var blended:=motion_blended_size(plan,Vector2(w,h))
-		w=blended.x
-		h=blended.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
 	if not is_instance_valid(world):
 		for i in range(6):
@@ -1124,9 +1138,9 @@ func sprite_pet() -> void:
 			var a:=TAU*i/sparks+t*.6
 			light.a=.20+.14*sin(t*3+i)
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
-	if plan.is_empty() or not render_motion(plan,selected,rect,modulate_color):
-		draw_living_sprite(tex,region,rect,modulate_color,selected.source)
-		if selected.source=="growth": draw_oral_cavity(rect,modulate_color)
+	var activity:float=world.walk_presence if is_instance_valid(world) and pose=="front" else 0.0
+	var gait:float=world.gait if is_instance_valid(world) else t*.18
+	Design.draw(self,form,rect,t,gait,activity,modulate_color,life.jaw if life!=null and pose=="front" else 0.0,life.eyes if life!=null else 0.0,life.head if life!=null else Vector2.ZERO,species,stage,pose,"jump" if selected.source in ["airborne","crouch"] else "auto",clampf(world.air_time/.8,0,1) if is_instance_valid(world) and selected.source=="airborne" else -1.0)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
 	var grime:=clampi(ceili((88-hygiene)/7.0),0,13)
@@ -1160,10 +1174,9 @@ func sprite_pet() -> void:
 		for i in range(2):
 			var u:=fposmod(t*1.35+i*.47,1)
 			var origin:=Vector2(w*.20*(1 if i==0 else -1),81-h*.64)
-			if selected.source=="growth" and life!=null and life.landmarks.size()==8:
-				var eye:Vector4=life.landmarks[i]
-				var uv:=Vector2(eye.x,eye.y+eye.w*.60)
-				origin=rect.position+life.deformed(uv,life.influences(uv))*rect.size
+			if pose=="front":
+				var eye:=Design.landmark(form,species,stage,false)+Vector2((i-.5)*.17,.06)
+				origin=rect.position+eye*rect.size
 			var p:=origin+Vector2((1 if i==0 else -1)*u*2,u*minf(h*.24,37))
 			var alpha:=smoothstep(0.0,.14,u)*(1.0-smoothstep(.66,1.0,u))
 			oval(p,Vector2(2.8,5.8),Color(.56,.89,1,alpha*.9),Color(1,1,1,alpha*.4),.8)
@@ -1616,34 +1629,30 @@ func crack_overlay(center:Vector2,wh:Vector2,level:int)->void:
 	var region:=Rect2(Vector2((level-1)*384,0),Vector2(384,384))
 	draw_texture_rect_region(BIRTH_CRACKS,Rect2(center-wh*.5,wh),region,tint)
 
-func shell_half(region:Rect2,side:float,hinge:Vector2,wh:Vector2,angle:float,alpha:float,sc:Vector2)->void:
-	# One half of the shell, hinged at its lower outer edge, parting
-	# outward as the baby pushes. The jagged seam is the inner edge.
-	if alpha<=.001: return
-	var uv_points:Array=[]
-	if side<0:
-		uv_points=[Vector2(0,0)]
-		uv_points.append_array(Birth.SEAM)
-		uv_points.append(Vector2(0,1))
+# The upper cap and the lower cup share the same irregular cut. Both
+# pieces use the original egg texture, so scales/patterns stay aligned.
+func shell_fragment(region:Rect2,upper:bool,center:Vector2,wh:Vector2,angle:float,sc:Vector2)->void:
+	var seam:Array=Birth.SEAM
+	var points:Array=seam.duplicate()
+	if upper:
+		points.reverse()
+		points.push_front(Vector2(1,0))
+		points.push_front(Vector2(0,0))
 	else:
-		uv_points=[Vector2(1,0),Vector2(1,1)]
-		var seam:Array=Birth.SEAM.duplicate()
-		seam.reverse()
-		uv_points.append_array(seam)
+		points.append(Vector2(1,1))
+		points.append(Vector2(0,1))
 	var vertices:=PackedVector2Array()
 	var uv:=PackedVector2Array()
 	var tex_size:=Vector2(egg_atlas.get_size())
-	var hinge_uv:=Vector2(0.06 if side<0 else 0.94,0.96)
-	for q in uv_points:
-		vertices.append((Vector2(q)-hinge_uv)*wh)
+	for q in points:
+		vertices.append((Vector2(q)-Vector2(.5,.5))*wh)
 		uv.append((region.position+Vector2(q)*region.size)/tex_size)
-	draw_set_transform(hinge*sc,angle,sc)
-	draw_polygon(vertices,PackedColorArray([Color(1,1,1,alpha)]),uv,egg_atlas)
-	# Pale inner rim along the seam so the shell reads thick and light.
+	draw_set_transform(center*sc,angle,sc)
+	draw_polygon(vertices,PackedColorArray([Color.WHITE]),uv,egg_atlas)
+	# Only draw the rim across the egg's opaque width.
 	var rim:=PackedVector2Array()
-	for q in Birth.SEAM:
-		rim.append((Vector2(q)-hinge_uv)*wh+Vector2(-side*2.2,0))
-	draw_polyline(rim,Color(1,.96,.86,.85*alpha),2.4,true)
+	for i in range(1,seam.size()-1):rim.append((Vector2(seam[i])-Vector2(.5,.5))*wh)
+	draw_polyline(rim,Color(1,.96,.86,.9),2.4,true)
 
 func draw_nest(sc:Vector2)->void:
 	var nest:=Birth.NEST
@@ -1670,53 +1679,38 @@ func draw_nest(sc:Vector2)->void:
 				star(q,3.3*(1-u)+1.3,Color(1,.88,.55,1-u),4)
 		draw_set_transform(Vector2.ZERO,0,sc)
 		return
-	# The shell parts into two halves over a light, warm interior. The
-	# baby pushes them apart as it rises, sits in the open shell, yawns,
-	# then hops out; the halves rest open on the nest behind it.
+	# The cap is pushed up and tips aside. The cup remains on the nest,
+	# occluding the baby's lower body until it jumps physically across the rim.
 	var split:float=pose.split
-	var baby_region:Rect2=growth_regions[species] if growth_regions.size()>=6 else pet_regions[species]
-	var baby_tex:Texture2D=growth_atlas if growth_regions.size()>=6 else pet_atlas
-	var baby_h:=130.0
+	var baby:=Design.form(species,0)
+	var baby_region:Rect2=baby.region
+	var baby_h:=140.0
 	var baby_size:=Vector2(baby_h*baby_region.size.x/maxf(1,baby_region.size.y),baby_h)
 	var feet:Vector2=pose.baby_feet
 	var shape:Vector2=pose.baby_scale
-	# Light interior glow where the dark hole used to be.
 	var glow_tint:=Color(DATA.SPECIES[species].light).lerp(Color.WHITE,.45)
-	glow_tint.a=split*.82
-	var interior_rect:=Rect2(center+Vector2(-wh.x*.44,-h*.40),Vector2(wh.x*.88,h*.88))
+	glow_tint.a=split*.65*(1.0-float(pose.leap))
+	var interior_rect:=Rect2(center+Vector2(-wh.x*.40,-h*.19),Vector2(wh.x*.8,h*.60))
 	draw_texture_rect_region(BIRTH_CRACKS,interior_rect,Rect2(Vector2(3*384,0),Vector2(384,384)),glow_tint)
-	# Halves hinge at their lower outer edges and lean away, wobbling a
-	# little from the baby's push before they settle.
-	var wobble:=sin(clock*13.0)*.02*split*(1.0-split)*4.0
-	var hinge_l:=nest+Vector2(-wh.x*.44-split*10.0,-h*.04+split*7.0)
-	var hinge_r:=nest+Vector2(wh.x*.44+split*10.0,-h*.04+split*7.0)
-	var angle_l:=-split*.40-wobble
-	var angle_r:=split*.40+wobble
+	# The broken cap follows an arc, then lies to the left of the egg.
+	var cap_center:=center+Vector2(-wh.x*.58*split,-h*.38*sin(PI*split)+h*.37*split)
+	var cap_tilt:=-1.05*split
 	var draw_baby:=func()->void:
 		draw_set_transform(Vector2.ZERO,0,sc)
 		oval(Vector2(feet.x,nest.y+8),Vector2(29,6),Color(.15,.10,.07,.15*float(pose.baby_alpha)))
 		draw_set_transform(feet*sc,float(pose.baby_tilt),sc*shape)
 		var rect:=Rect2(-baby_size.x*.5,-baby_h,baby_size.x,baby_h)
-		if life!=null and growth_regions.size()>=6:
-			life.prepare(species,0,baby_region,Vector2(baby_tex.get_size()))
-			draw_mesh(life.update_mesh(),baby_tex,
-				Transform2D(0.0,rect.size,0.0,rect.position),
-				Color(1,1,1,pose.baby_alpha))
-		else:
-			draw_texture_rect_region(baby_tex,rect,baby_region,Color(1,1,1,pose.baby_alpha))
-	if float(pose.leap)>.02 or split>.72:
-		# Hopping out: shell behind, baby in front.
-		shell_half(region,-1,hinge_l,wh,angle_l,1.0,sc)
-		shell_half(region,1,hinge_r,wh,angle_r,1.0,sc)
+		var expression:=Birth.face(clock,species)
+		Design.draw(self,baby,rect,t,0.0,0.0,Color(1,1,1,pose.baby_alpha),float(expression.get("open",0)),float(expression.get("eyes",0)),Vector2(expression.get("look",Vector2.ZERO)),species,0,"front","jump" if float(pose.leap)>0 and float(pose.leap)<1 else "idle",float(pose.leap))
+	shell_fragment(region,true,cap_center,wh,cap_tilt,sc)
+	if float(pose.leap)>.18:
+		shell_fragment(region,false,center,wh,0.0,sc)
 		draw_baby.call()
 	else:
-		# Rising and sitting: baby between the halves, lower body still
-		# cradled by the shell in front of it.
 		draw_baby.call()
-		shell_half(region,-1,hinge_l,wh,angle_l,1.0,sc)
-		shell_half(region,1,hinge_r,wh,angle_r,1.0,sc)
+		shell_fragment(region,false,center,wh,0.0,sc)
 	draw_set_transform(Vector2.ZERO,0,sc)
-	# Shell chips and light motes drift out as the halves part.
+	# Shell chips and light motes drift out as the cap breaks free.
 	var u:=clampf((clock-Birth.SPLIT_AT)/.80,0,1)
 	if u<1.0:
 		for i in range(8):

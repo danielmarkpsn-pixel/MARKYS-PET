@@ -472,7 +472,7 @@ func draw_hud()->void:
 	txt(str(run.crystals),Rect2(48,19,95,34),GOLD,25,DISPLAY_FONT)
 	txt("%dm"%floori(run.distance),Rect2(154,17,126,35),PAPER,24,DISPLAY_FONT)
 	for i in range(3): heart(Vector2(317+i*36,32),Color("#f09aaa") if i<run.lives else Color("#59455f"))
-	txt(Run.BIOMES[run.biome()],Rect2(15,55,406,28),PAPER,15)
+	txt("Trecho %d · "%(floori(run.distance/Run.BIOME_LENGTH)+1)+Run.BIOMES[run.biome()],Rect2(15,55,406,28),PAPER,15)
 	if not independent_stamina:
 		var energy:=maxf(0,run.energy_start-run.energy_used)
 		box(Rect2(12,101,412,13),Color("#20182fe0"),Color("#806951"),6)

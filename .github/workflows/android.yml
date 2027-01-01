@@ -110,6 +110,7 @@ jobs:
           godot --headless --path . --script res://tests/test_dragon_trials.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_trials_client_config.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_v49_refinement.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_v51_refinement.gd --fixed-fps 60 | tee -a build/test-results.txt
           node --test online/*.test.mjs | tee -a build/test-results.txt
           node online/coop_playtest_server.mjs "$RUNNER_TEMP/encantics-coop-url" > build/duo-server.log 2>&1 &
           server=$!
@@ -141,6 +142,16 @@ jobs:
           if grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/trials-preview.log; then exit 1; fi
           for name in 01-menu 02-rules 03-mountain 04-impact 05-guardian-asleep 06-wakes 07-chain-powers 08-flight 09-flight-actions 10-result; do
             test -s "build/screenshots/v48-$name.png"
+          done
+
+      - name: Validar nascimento e Arenas 0.56
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --fixed-fps 60 --audio-driver Dummy --script res://tests/v51_visual_preview.gd 2>&1 | tee build/refinement56.log
+          if grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:' build/refinement56.log; then exit 1; fi
+          for name in birth-peek birth-leap home mountain vault vault-sweep sky; do
+            test -s "build/screenshots/v51-$name.png"
           done
 
       - name: Validar gráficos e poses da Disparada
@@ -180,7 +191,7 @@ jobs:
         if: always() && github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.55-PREVIA
+          name: ENCANTICS-v0.56-PREVIA
           path: |
             build/screenshots/v43-*.png
             build/screenshots/v44-*.png
@@ -297,19 +308,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.55-debug.apk"
-          test -s build/Encantics-v0.55-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.55-debug.apk
-          (cd build && sha256sum Encantics-v0.55-debug.apk > SHA256SUMS.txt)
-          printf "Versão: 0.55.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.56-debug.apk"
+          test -s build/Encantics-v0.56-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.56-debug.apk
+          (cd build && sha256sum Encantics-v0.56-debug.apk > SHA256SUMS.txt)
+          printf "Versão: 0.56.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.55-ANDROID
+          name: ENCANTICS-v0.56-ANDROID
           path: |
-            build/Encantics-v0.55-debug.apk
+            build/Encantics-v0.56-debug.apk
             build/SHA256SUMS.txt
             build/BUILD_INFO.txt
             build/trials-*.log

@@ -3,6 +3,7 @@ extends Control
 # with perspective, physical shadows, telegraphs, particles and local poses.
 signal completed(view:Dictionary)
 signal cue(kind:String)
+const Design=preload("res://scripts/draco_design.gd")
 const Rules=preload("res://scripts/dragon_trials_state.gd")
 const Art=preload("res://scripts/dragon_trials_art.gd")
 const Runner=preload("res://scripts/runner_art.gd")
@@ -31,7 +32,7 @@ var client
 var local_id:=0
 var sim=Rules.new()
 var online:=false
-var countdown:=3.0
+var countdown:=5.0
 var snapshot:Dictionary={}
 var last_events:=0
 var clock:=0.0
@@ -77,7 +78,7 @@ func consume_events()->void:
 		if who==local_id:
 			match kind:
 				"rock_hit":set_notice("Cuidado! A pedra te empurrou!",Color("#ffc6a2"));shakes=.28;cue.emit("trial_rock_hit")
-				"chain_hit":set_notice("−%d cristais"%int(e.value) if mode=="vault" else "Você perdeu uma vida!",Color("#ffad87"));shakes=.25;cue.emit("trial_chain")
+				"chain_hit":set_notice("−%d cristais"%int(e.value) if mode=="vault" and int(e.value)>0 else "A corrente te atingiu!" if mode=="vault" else "Você perdeu uma vida!",Color("#ffad87"));shakes=.25;cue.emit("trial_chain")
 				"eliminate":set_notice("Eliminado · acompanhe os outros!",Color("#ffad87"));shakes=.35;cue.emit("drop")
 				"collect":cue.emit("crystal")
 				"double":set_notice("Cristais em dobro · 8 s",GOLD);cue.emit("confirm")
@@ -92,6 +93,7 @@ func consume_events()->void:
 				"sweep":cue.emit("trial_chain")
 				"approach":cue.emit("trial_sky_chain")
 				"rock_warning":cue.emit("trial_rock_roll")
+				"phase":set_notice("Fase %d: %s"%[int(e.value),Rules.PHASE_TITLES[mode][clampi(int(e.value),1,3)-1]],GOLD);cue.emit("confirm")
 		if kind in ["collect","rock_hit","chain_hit","eliminate","double","armor","land","evade"]:
 			var col:=Color("#f0d18b") if kind=="collect" else Color("#d4f6ff") if kind in ["armor","evade"] else Color("#ffaf83")
 			for i in range(7):
@@ -116,7 +118,7 @@ func control_down(id:int,p:Vector2)->void:
 		elif SKY_JUMP.has_point(p) or FIELD.has_point(p):action_fingers[id]="jump";dispatch("jump")
 	elif mode=="vault" and JUMP_RECT.has_point(p):
 		action_fingers[id]="jump";dispatch("jump")
-	elif move_finger==-1 and (FIELD.has_point(p) or MOVE_RECT.has_point(p) or mode=="mountain" and p.y>=566):
+	elif move_finger==-1 and (FIELD.has_point(p) or MOVE_RECT.has_point(p) or mode=="mountain" and Rect2(13,566,402,105).has_point(p)):
 		move_finger=id;anchor=p;thumb=p
 		# Immediate directional response on the fixed pad, or freely drag on the field.
 		if p.y>=566:
@@ -143,7 +145,7 @@ func _gui_input(e:InputEvent)->void:
 	if size.x<=0:return
 	var scale_by:=Vector2(W,H)/size
 	if e is InputEventScreenTouch:
-		if e.pressed:control_down(e.index,e.position*scale_by)
+		if e.pressed and not e.canceled:control_down(e.index,e.position*scale_by)
 		else:control_up(e.index)
 	elif e is InputEventScreenDrag:
 		if e.index==move_finger:update_move(e.position*scale_by)
@@ -170,7 +172,7 @@ func _process(delta:float)->void:
 		var ps:Array=snapshot.players
 		if mode=="mountain" and local_id<ps.size():
 			var target:float=ps[local_id].p.y
-			render_camera=lerpf(render_camera,target,1-exp(-dt*12))
+			render_camera=lerpf(render_camera,target+clampf(float(ps[local_id].v.y)*.30,-29,34),1-exp(-dt*5.5))
 		for a in ps:
 			var old:Vector2=render_positions.get(a.id,a.p)
 			render_positions[a.id]=old.lerp(a.p,1-exp(-dt*(17 if online else 50)))
@@ -184,10 +186,15 @@ func text_at(s:String,p:Vector2,fs:=14,col:=CREAM,width:=-1.0,align:=HORIZONTAL_
 func text_center(s:String,y:float,fs:=18,col:=CREAM)->void:text_at(s,Vector2(0,y),fs,col,W,HORIZONTAL_ALIGNMENT_CENTER)
 func color_of(i:int)->Color:return AQUA if i==local_id else Color(Rules.SLOT_COLORS[i])
 func projected(p:Vector2)->Vector3:
+	if mode=="sky":
+		var offset:=flight_offset(p.x)
+		return Vector3(p.x+offset.x,p.y+offset.y,1.0)
 	if mode!="mountain":return Vector3(p.x,p.y,1.0)
-	var depth:=clampf((p.y-render_camera)/420.0,-.42,1.28)
+	var depth:=(p.y-render_camera)/420.0
 	var perspective:=lerpf(1.0,.47,clampf(depth,0,1))
 	return Vector3(214+(p.x-214)*perspective,450-depth*342,perspective)
+func flight_offset(x:float)->Vector2:
+	return Vector2(sin(clock*1.05)*10.0,sin(clock*2.2)*8.0+sin(clock*1.05)*(x-214)*.065)
 func project_point(p:Vector2)->Vector2:
 	var v:=projected(p);return Vector2(v.x,v.y)
 func button_face(rect:Rect2,title:String,sub:String,pressed:bool,color:Color)->void:
@@ -200,8 +207,8 @@ func style_box(fill:Color,border:Color,r:int,b:int)->StyleBoxFlat:
 func draw_controls()->void:
 	draw_rect(Rect2(0,558,W,122),Color("#131b2e"))
 	if mode=="sky":
-		button_face(DUCK_RECT,"↓  ABAIXAR","Corrente alta","duck" in action_fingers.values(),Color("#ffc896"))
-		button_face(SKY_JUMP,"↑  PULAR","Corrente baixa","jump" in action_fingers.values(),AQUA)
+		button_face(DUCK_RECT,"↓  ABAIXAR","","duck" in action_fingers.values(),Color("#ffd75d"))
+		button_face(SKY_JUMP,"↑  PULAR","","jump" in action_fingers.values(),Color("#ff756f"))
 	else:
 		var rect:=MOVE_RECT if mode=="vault" else Rect2(13,566,402,105)
 		draw_style_box(style_box(Color("#182536"),Color("#5a8c8e"),16,2),rect)
@@ -209,7 +216,8 @@ func draw_controls()->void:
 		draw_circle(ctr,37,Color("#10202d"));draw_arc(ctr,37,0,TAU,48,Color("#59808c"),2,true)
 		for j in range(4):
 			var v:=Vector2.from_angle(j*PI*.5)
-			draw_line(ctr+v*27,ctr+v*34,CREAM,2,true)
+			var tip:=ctr+v*48
+			draw_colored_polygon(PackedVector2Array([tip,tip-v*12+v.orthogonal()*6,tip-v*12-v.orthogonal()*6]),AQUA if direction.dot(v)>.4 else CREAM)
 		draw_circle(ctr+direction*27,14,AQUA.darkened(.15))
 		text_at("MOVER",Vector2(19,598),14,AQUA,65,HORIZONTAL_ALIGNMENT_CENTER)
 		if mode=="mountain":
@@ -258,8 +266,8 @@ func actor_draw(a:Dictionary)->void:
 	var bounce:=0.0
 	if mode!="sky" and Vector2(a.v).length()>18:bounce=sin(float(a.gait)*TAU)*1.4
 	var form:int=int(a.get("stage",stage))
-	var col:=color_of(a.id);var h:= (51.0+form*2.2)*depth
-	if mode=="sky":h=45.0+form*2.0
+	var col:=color_of(a.id);var h:= (58.0+form*2.2)*depth
+	if mode=="sky":h=Rules.RIDER_HEIGHT
 	draw_circle(foot+Vector2(0,5),17*depth,Color(.02,.03,.07,.51))
 	draw_arc(foot+Vector2(0,4),17*depth,0,TAU,36,col,2.2,true)
 	var tilt:=0.0
@@ -271,17 +279,14 @@ func actor_draw(a:Dictionary)->void:
 	if not a.alive:alpha=clampf(1.0-float(snapshot.elapsed-a.last_hit),0,1)
 	var ratio:=size/Vector2(W,H)
 	draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio)
-	if mode in ["mountain","sky"]:
-		Runner.rear(self,Vector2.ZERO,int(a.species),h,float(a.gait),alpha,"jump" if z>0 else "slide" if a.duck>0 else "run")
-	else:
-		var r:=pose_resources(a.species,form)
-		var tex:Texture2D=r.stand;var region:Rect2=r.region
-		if a.jump>0:tex=r.jump;region=r.jump_frames[form*4+int(a.species)%2*2+1]
-		elif Vector2(a.v).length()>14:
-			tex=r.walk;region=r.walk_frames[form*4+posmod(floori(float(a.gait)*2),4)]
-		var wh:=region.size*(h/maxf(1.0,region.size.y))
-		draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio*Vector2(float(a.face),1))
-		draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region,Color(1,1,1,alpha))
+	var pose:="rear" if mode in ["mountain","sky"] else "front"
+	var info:=Design.form(int(a.species),form,pose)
+	var region:Rect2=info.region
+	var hh:=h*(Rules.DUCK_HEIGHT/Rules.RIDER_HEIGHT if a.duck>0 and mode=="sky" else .58 if a.duck>0 else 1.0)
+	var wh:=region.size*(hh/maxf(1.0,region.size.y))
+	var facing:=1.0 if mode in ["mountain","sky"] else float(a.face)
+	draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio*Vector2(facing,1))
+	Design.draw(self,info,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),clock,float(a.gait),clampf(Vector2(a.v).length()/Rules.SPEED,0,1),Color(1,1,1,alpha),0,0,Vector2.ZERO,int(a.species),form,pose,"jump" if a.jump>0 else "flight" if mode=="sky" and a.duck<=0 else "auto",1.0-float(a.jump)/Rules.JUMP_TIME if a.jump>0 else -1.0)
 	draw_set_transform(Vector2.ZERO,0,ratio)
 	if a.armor>0:
 		draw_circle(foot-Vector2(0,h*.45+z),h*.55,Color(.44,.94,1,.15))
@@ -293,10 +298,11 @@ func actor_draw(a:Dictionary)->void:
 	if a.id==local_id:
 		var top:=foot-Vector2(0,h+z+8)
 		draw_colored_polygon(PackedVector2Array([top+Vector2(-5,-5),top+Vector2(5,-5),top+Vector2(0,2)]),AQUA)
-	text_at("VOCÊ" if a.id==local_id else ("IA %d"% (a.id+1) if a.bot else "P%d"%(a.id+1)),foot+Vector2(-34,22),11,col,68,HORIZONTAL_ALIGNMENT_CENTER)
+	text_at("VOCÊ" if a.id==local_id else Rules.rival_name(a,local_id),foot+Vector2(-34,22),11,col,68,HORIZONTAL_ALIGNMENT_CENTER)
 func mountain_scene()->void:
 	Art.background_region(self,0,FIELD,1.0-clampf(render_camera/Rules.SUMMIT,0,1))
-	draw_rect(FIELD,Color(.02,.07,.12,.17))
+	var phase:=clampi(int(snapshot.get("phase",1)),1,3)
+	draw_rect(FIELD,[Color(.02,.07,.12,.17),Color(.39,.22,.10,.13),Color(.08,.20,.38,.20)][phase-1])
 	# World-space altitude checkpoints scroll independently of the painted peaks.
 	for altitude in range(0,int(Rules.SUMMIT)+1,200):
 		var start:=project_point(Vector2(31,altitude));var end:=project_point(Vector2(397,altitude))
@@ -328,8 +334,10 @@ func mountain_scene()->void:
 		var y:=lerpf(494,121,clampf(a.p.y/Rules.SUMMIT,0,1));draw_circle(Vector2(413,y),5,color_of(a.id))
 func vault_scene()->void:
 	Art.background_region(self,1,FIELD,.65)
+	var phase:=clampi(int(snapshot.get("phase",1)),1,3)
+	draw_rect(FIELD,[Color(0,0,0,0),Color(.28,.10,.24,.12),Color(.33,.08,.07,.19)][phase-1])
 	draw_circle(Rules.CENTER,Rules.RADIUS,Color(.07,.06,.14,.19));draw_arc(Rules.CENTER,Rules.RADIUS,0,TAU,72,Color("#c699f2"),2.2,true)
-	var endpoint:=Rules.CENTER+Vector2.from_angle(float(snapshot.angle))*Rules.RADIUS
+	var endpoint:=Rules.CENTER+Vector2.from_angle(float(snapshot.angle))*(Rules.RADIUS-26.0)
 	var wake:String=snapshot.wake_phase
 	if wake!="sleep":
 		draw_arc(Rules.CENTER,Rules.RADIUS+9,0,TAU,64,Color("#ffb178") if wake=="sweep" else GOLD,4,true)
@@ -343,32 +351,47 @@ func vault_scene()->void:
 		if item.kind=="gem":Gems.crystal(self,p-Vector2(0,8+lift),12,item.gem)
 		else:
 			var c:=GOLD if item.kind=="double" else AQUA
-			draw_circle(p-Vector2(0,9+lift),17,Color(c.r,c.g,c.b,.17))
-			draw_arc(p-Vector2(0,9+lift),17,clock,clock+TAU,35,c,2,true)
-			Gems.prop(self,Rect2(p-Vector2(13,23+lift),Vector2(26,26)),Gems.MEDALLION,c)
-			text_at("×2" if item.kind=="double" else "▰",p+Vector2(-17,0),14,CREAM,34,HORIZONTAL_ALIGNMENT_CENTER)
+			var center:=p-Vector2(0,12+lift)
+			draw_circle(center,20,Color(c.r,c.g,c.b,.21))
+			draw_circle(center,15,Color("#25334a"))
+			draw_arc(center,20,-PI*.5,-PI*.5+TAU*clampf(float(item.ttl)/14.0,0,1),40,c,2.4,true)
+			if item.kind=="double":
+				text_at("×2",center+Vector2(-18,6),16,c,36,HORIZONTAL_ALIGNMENT_CENTER)
+			else:
+				var shield:=PackedVector2Array([center+Vector2(-10,-9),center+Vector2(0,-13),center+Vector2(10,-9),center+Vector2(8,5),center+Vector2(0,12),center+Vector2(-8,5)])
+				draw_colored_polygon(shield,Color("#53cfc9"))
+				shield.append(shield[0]);draw_polyline(shield,CREAM,1.8,true)
+				draw_line(center+Vector2(0,-9),center+Vector2(0,8),Color("#dafbf3"),1.5,true)
 	draw_circle(Rules.CENTER,16,Color("#2c2348"));draw_arc(Rules.CENTER,15,0,TAU,32,GOLD,3,true)
-	draw_chain(Rules.CENTER,endpoint,Color("#d5b57e") if wake!="sweep" else Color("#ffcc87"),9 if wake=="sweep" else 6)
-	var dragon:=endpoint-Vector2.from_angle(float(snapshot.angle))*26
+	draw_chain(Rules.CENTER,endpoint,Color("#ff806e") if wake!="sweep" else Color("#ffcc87"),9)
+	var dragon:=endpoint
 	draw_circle(dragon+Vector2(0,13),39,Color(.04,.03,.07,.45))
 	var bob:=sin(clock*8)*2.5 if wake=="sweep" else sin(clock*2.1)*1.9
 	var face:=1.0 if cos(float(snapshot.angle)+PI*.5)>=0 else -1.0
 	var ratio:=size/Vector2(W,H)
 	draw_set_transform((dragon+Vector2(0,bob))*ratio,0,ratio*Vector2(face,1))
-	Art.prop(self,0 if wake=="sleep" else 1,Rect2(-66,-82,132,116))
+	Art.guardian(self,0 if wake=="sleep" else 1,Rect2(-66,-82,132,116),clock,wake)
 	draw_set_transform(Vector2.ZERO,0,ratio)
 	if wake=="sleep":text_at("zZz",dragon-Vector2(22,76+sin(clock*2)*3),19,Color("#b2d6fa"))
 	var order:Array=snapshot.players.duplicate()
 	order.sort_custom(func(a,b):return a.p.y<b.p.y)
 	for a in order:actor_draw(a)
 func sky_scene()->void:
-	Art.background_region(self,2,FIELD,.25+sin(clock*.25)*.11)
-	# Air trails and drifting wisps convey forward flight.
-	for i in range(12):
-		var x:=float((i*79+22)%427);var y:=82+fposmod(i*47+clock*(63+i%3*17),470)
-		draw_line(Vector2(x,y),Vector2(x+(x-214)*.03,y+19),Color(1,.98,.91,.24),2,true)
+	var phase:=clampi(int(snapshot.get("phase",1)),1,3)
+	var travel:float=float(snapshot.elapsed)
+	Art.background_region(self,2,FIELD,.40+sin(clock*.42)*.28)
+	draw_rect(FIELD,[Color(0,0,0,0),Color(.16,.35,.52,.10),Color(.70,.39,.14,.15)][phase-1])
+	# Perspective stream: distant air flows slowly at the horizon; nearby
+	# wisps accelerate outwards. Independent of the dragon's wingbeat.
+	for i in range(22):
+		var ratio:=fposmod(i*.137+travel*(.22+phase*.035),1.0)
+		var depth:=ratio*ratio
+		var offset:=float((i*79+22)%427)-214.0
+		var p:=Vector2(214+offset*(.25+depth),83+depth*467)+flight_offset(214)
+		var length:=5.0+depth*36.0
+		draw_line(p,p+Vector2(offset*.07*ratio,length),Color(1,.98,.91,.09+depth*.26),1.0+depth*2.0,true)
 	# A separate original mother sprite: not a stretched player character.
-	Art.mother(self,Rect2(3,218,422,407),clock)
+	Art.mother(self,Rect2(Vector2(3,218)+flight_offset(214),Vector2(422,407)),clock)
 	var order:=[]
 	for a in snapshot.players:order.append({"type":"actor","obj":a,"y":a.p.y})
 	for c in snapshot.chains:order.append({"type":"chain","obj":c,"y":c.y})
@@ -376,20 +399,21 @@ func sky_scene()->void:
 	for item in order:
 		if item.type=="actor":actor_draw(item.obj);continue
 		var c:Dictionary=item.obj;var high:bool=c.kind=="high"
-		var y:float=c.y;var color:=Color("#ffd09a") if high else Color("#9ae6ff")
-		# Height is conveyed by its separate shadow and world-space position.
-		draw_line(Vector2(0,y+4),Vector2(W,y+4),Color(.04,.04,.10,.35),5,true)
-		var wire_y:=y-(40 if high else 7)
-		draw_chain(Vector2(-8,wire_y),Vector2(W+8,wire_y),color,8)
-		draw_style_box(style_box(Color("#1d293ae8"),color,10,1),Rect2(139,wire_y-28,150,23))
-		text_at("↓ ABAIXE" if high else "↑ PULE",Vector2(139,wire_y-11),13,color,150,HORIZONTAL_ALIGNMENT_CENTER)
+		var y:float=c.y
+		var color:=Color("#ffd75d") if high else Color("#ff6b68")
+		var height:=Rules.chain_height(str(c.kind))
+		var left:=Vector2(-8,y)+flight_offset(0)
+		var right:=Vector2(W+8,y)+flight_offset(W)
+		draw_line(left+Vector2(0,4),right+Vector2(0,4),Color(.04,.04,.10,.35),5,true)
+		draw_chain(left-Vector2(0,height),right-Vector2(0,height),color,8)
+
 func draw_hud()->void:
 	draw_rect(Rect2(0,0,W,72),INK)
 	var count:int=snapshot.players.size()
 	for a in snapshot.players:
 		var width:=W/count;var x:=int(a.id)*width;var c:=color_of(a.id)
 		draw_style_box(style_box(Color("#254652") if a.id==local_id else Color("#252c43"),c.darkened(.45),9,1),Rect2(x+3,3,width-6,63))
-		text_at("VOCÊ" if a.id==local_id else "IA %d"%(a.id+1) if a.bot else "P%d"%(a.id+1),Vector2(x,22),12,c,width,HORIZONTAL_ALIGNMENT_CENTER)
+		text_at("VOCÊ" if a.id==local_id else Rules.rival_name(a,local_id),Vector2(x,22),12,c,width,HORIZONTAL_ALIGNMENT_CENTER)
 		if mode=="sky":
 			for i in range(3):
 				var p:=Vector2(x+width*.5+(i-1)*20,39)
@@ -420,13 +444,17 @@ func _draw()->void:
 	draw_hud();draw_controls()
 	if shakes>0:
 		draw_rect(FIELD,Color(1,.38,.13,shakes*.78),false,3+shakes*10)
+	var stage_no:=clampi(int(snapshot.get("phase",1)),1,3)
+	if mode=="mountain":
+		draw_style_box(style_box(INK,GOLD,10,1),Rect2(94,76,240,28))
+		text_at("Fase %d · %s"%[stage_no,Rules.PHASE_TITLES[mode][stage_no-1]],Vector2(94,96),13,GOLD,240,HORIZONTAL_ALIGNMENT_CENTER)
 	if mode=="vault":
 		var phase:String=snapshot.wake_phase
 		draw_style_box(style_box(INK,GOLD if phase!="sleep" else Color("#6b80a2"),10,1),Rect2(92,76,244,28))
-		text_at("DORMINDO" if phase=="sleep" else "VAI ACORDAR!" if phase=="warning" else "CORRENTE GIRANDO",Vector2(92,96),13,GOLD if phase!="sleep" else CREAM,244,HORIZONTAL_ALIGNMENT_CENTER)
+		text_at("Fase %d · "%stage_no+("DORMINDO" if phase=="sleep" else "VAI ACORDAR!" if phase=="warning" else "CORRENTE GIRANDO"),Vector2(92,96),13,GOLD if phase!="sleep" else CREAM,244,HORIZONTAL_ALIGNMENT_CENTER)
 	if mode=="sky":
 		draw_style_box(style_box(INK,Color("#91c5dc"),10,1),Rect2(133,76,162,28))
-		text_at("Voo %d%%"%roundi((1.0+minf(198.,float(snapshot.elapsed)*2.65)/107.0)*100),Vector2(133,96),13,AQUA,162,HORIZONTAL_ALIGNMENT_CENTER)
+		text_at("Fase %d · "%stage_no+"Voo %d%%"%roundi((1.0+minf(198.,float(snapshot.elapsed)*2.65)/107.0)*100),Vector2(133,96),13,AQUA,162,HORIZONTAL_ALIGNMENT_CENTER)
 	if notice_time>0:
 		draw_style_box(style_box(INK,notice_color,10,1),Rect2(27,517,374,35))
 		text_at(last_notice,Vector2(30,540),14,notice_color,368,HORIZONTAL_ALIGNMENT_CENTER)
@@ -434,4 +462,4 @@ func _draw()->void:
 		draw_rect(FIELD,Color(.04,.06,.13,.57))
 		draw_style_box(style_box(INK,GOLD,19,2),Rect2(45,228,338,125))
 		text_center("PAUSADO" if paused else str(ceili(countdown)),282,42,GOLD)
-		text_center("Prepare seu Draco!" if not paused else "Continue quando quiser",322,17,CREAM)
+		text_center("Vermelha: pule  •  Amarela: abaixe" if mode=="sky" and not paused else "Prepare seu Draco!" if not paused else "Continue quando quiser",322,15,CREAM)

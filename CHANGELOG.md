@@ -1,3 +1,14 @@
+# v0.56 — Dracos, nascimento e Arenas Míticas
+- Seis espécies remodeladas em arte original: focinho reptiliano, escamas, chifres, asas e cauda; versões juvenil, madura, repouso e traseira.
+- Nascimento em seis segundos: ovo trinca em três etapas, tampa tomba, filhote emerge, explora, emite seu primeiro som e salta.
+- Biblioteca Blender com curvas articulares de caminhada, salto, voo e repouso; Godot aplica deformações locais às ilustrações 2D.
+- Seis efeitos de criatura contextualizados, com variação por espécie e idade; balões de conversa vinculados às necessidades e aos toques.
+- Guardião: corrente perigosa em repouso e durante o giro, impacto com perda de cristais, salto/armadura, itens exclusivos e duração no HUD; rivais nomeados por espécie.
+- Pico: joystick direcional, câmera mais suave, pedras com aceleração progressiva e três regiões de altura.
+- Voo: corrente vermelha baixa (pular), amarela alta (abaixar), colisão vertical, asas e profundidade de voo, três fases.
+- Fases nomeadas nas 17 estações, evolução por recorde/partida conforme as regras de cada jogo e cenários por nível.
+- Mantém saves, economia, recursos locais e rede pública desativada. Requer playtest em celular real.
+
 # v0.55 — Nascimento, dispensa, banho, som de verdade, compartilhar, layout
 - Lote 2: glifo losango em código fora das telas (brasão e ícones ilustrados esmalte/ouro), medalhas Bronze/Prata/Ouro ilustradas, troféu alado da Copa, Jornada com mapa/bússola, símbolos elementais viram cristais ilustrados.
 - Nascimento encenado: rachaduras ilustradas em 3 estágios, casca abre em duas metades sem buraco negro, Draco empurra, pisca, boceja/espreguiça com primeiro som e salta pra fora olhando pra câmera.

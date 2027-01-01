@@ -1,6 +1,6 @@
 extends RefCounted
 # Staged hatching, anchored to the straw surface (dan, 2027-01-01):
-# illustrated cracks grow in three beats, the shell parts into two halves
+# illustrated cracks grow in three beats, the top cap lifts and tips aside
 # over a light interior, the baby pushes its way up, blinks, looks around,
 # yawns and stretches with its first little sound, then hops out of the
 # shell and greets the camera. No dark hole, no leap already in pose.
@@ -15,8 +15,8 @@ const YAWN_AT:=3.25
 const FIRST_SOUND_AT:=3.70
 const JUMP_AT:=4.55
 const LAND_AT:=5.15
-# Jagged vertical seam (UV) the two shell halves part along.
-const SEAM:=[Vector2(.50,.02),Vector2(.46,.14),Vector2(.53,.26),Vector2(.47,.38),Vector2(.54,.50),Vector2(.46,.62),Vector2(.52,.74),Vector2(.47,.86),Vector2(.50,.98)]
+# Shared jagged rim for the cap and the lower cup (UV).
+const SEAM:=[Vector2(0,.61),Vector2(.15,.59),Vector2(.27,.67),Vector2(.39,.55),Vector2(.51,.64),Vector2(.64,.56),Vector2(.78,.65),Vector2(.89,.57),Vector2(1,.61)]
 const Face=preload("res://scripts/draco_expression.gd")
 
 static func sample(seconds:float,species:int)->Dictionary:
@@ -31,7 +31,7 @@ static func sample(seconds:float,species:int)->Dictionary:
 	var push:=sin(PI*clampf((t-1.35)/.40,0,1))
 	var tilt:=sin(t*7.0)*.018*rock*personality+sin(t*16.0)*.030*push*personality
 	var split:=smoothstep(SPLIT_AT,OPEN_AT,t)
-	# The baby rises while pushing the halves apart, then settles sitting
+	# The baby rises while pushing the cap up, then settles sitting
 	# inside the open shell.
 	var rise:=smoothstep(1.90,OPEN_AT,t)
 	var settle:=sin(PI*clampf((t-OPEN_AT)/.45,0,1))
@@ -39,7 +39,7 @@ static func sample(seconds:float,species:int)->Dictionary:
 	var leap:=clampf((t-JUMP_AT)/(LAND_AT-JUMP_AT),0,1)
 	var travel:=smoothstep(0.0,1.0,leap)
 	var altitude:=4.0*leap*(1.0-leap)*(46.0+personality*9.0)
-	var seated:=NEST+Vector2(0,lerpf(42.0,8.0,rise)+3.0*settle+4.0*crouch)
+	var seated:=NEST+Vector2(0,lerpf(42.0,-17.0,rise)+3.0*settle+4.0*crouch)
 	var feet:=seated.lerp(NEST+Vector2(72,8),travel)-Vector2(0,altitude)
 	var landing:=sin(PI*clampf((t-LAND_AT)/.30,0,1))
 	var yawn:=Face.sample("yawn",clampf((t-YAWN_AT)/1.0,0,1),species,0,1.0)

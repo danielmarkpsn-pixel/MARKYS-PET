@@ -1,4 +1,5 @@
 extends Control
+const Design=preload("res://scripts/draco_design.gd")
 const RearArt=preload("res://scripts/runner_art.gd")
 const Props=preload("res://scripts/arcade_prop_art.gd")
 const ObjArt=preload("res://scripts/game_object_art.gd")
@@ -467,16 +468,12 @@ func text_at(message:String,at:Vector2,color:=CREAM,fs:=16)->void:
 	draw_string(FONT,at,message,HORIZONTAL_ALIGNMENT_CENTER,W-20,fs,color)
 
 func hero(foot:Vector2,h:float,flight:bool=false,walking:bool=false)->void:
-	var tex:=standing_tex
-	var region:=standing_region
-	if flight and jump_regions.size()==20:
-		tex=jump_tex;region=jump_regions[growth_stage*4+(species%2)*2+1]
-	elif walking and walk_regions.size()==20:
-		tex=walk_tex;region=walk_regions[growth_stage*4+posmod(floori(gait*2.0),4)]
+	var info:=Design.form(species,growth_stage)
+	var region:Rect2=info.region
 	var wh:=Vector2(h*region.size.x/region.size.y,h)
 	var alpha:=.48 if invulnerable>0 and fposmod(clock,.12)<.052 else 1.0
 	draw_set_transform(foot*size/Vector2(W,H),clampf(velocity.y/1700,-.11,.12) if flight else 0,size/Vector2(W,H)*Vector2(facing,1))
-	draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region,Color(1,1,1,alpha))
+	Design.draw(self,info,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),clock,gait,1.0 if flight or walking else 0.0,Color(1,1,1,alpha),0,0,Vector2.ZERO,species,growth_stage,"front","flight" if mode=="wings" and flight else "auto")
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
 
 func polygon(points:Array,c:Color)->void:

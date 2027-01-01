@@ -45,7 +45,7 @@ func run()->void:
 	ui.advance_birth(1.0)
 	ui.app_active=false;ui.advance_birth(5)
 	check(ui.screen=="birth" and ui.birth_elapsed==1.0,"birth animation freezes in background")
-	ui.app_active=true;ui.advance_birth(5)
+	ui.app_active=true;ui.advance_birth(Birth.DURATION)
 	check(ui.screen=="name" and ui.art.mode=="newborn","landing reveals name form in the same nest")
 	ui.name_field.text="Broto";ui.adopt()
 	healthy(ui)

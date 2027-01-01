@@ -122,7 +122,7 @@ func run()->void:
 	ui.app_active=true
 	ui.advance_incubation(60)
 	check(ui.screen=="birth","incubation reaches the birth animation")
-	ui.advance_birth(6.5)
+	ui.advance_birth(preload("res://scripts/draco_birth_motion.gd").DURATION)
 	check(ui.screen=="name","legacy egg hatches after one minutes")
 	ui.name_field.text="Estrela"
 	ui.adopt()
