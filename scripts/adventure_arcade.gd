@@ -1,6 +1,7 @@
 extends Control
 const RearArt=preload("res://scripts/runner_art.gd")
 const Props=preload("res://scripts/arcade_prop_art.gd")
+const ObjArt=preload("res://scripts/game_object_art.gd")
 # Original Encantics action stations. Simulation is frame-rate independent and
 # the player touches the scene, not an overlay of directional buttons.
 signal scored(points:int)
@@ -492,21 +493,10 @@ func island(p:Vector2,w:float,index:int)->void:
 
 func draw_gates()->void:
 	for gate in objects:
-		var p:=Vector2(gate.x,gate.y);var r:=float(gate.gap)*.5
-		# Golden curved fins and suspended crystal rings, not rectangular tubes.
-		for segment in [-1,1]:
-			var q:=p+Vector2(0,segment*(r+17))
-			polygon([q+Vector2(-22,-segment*9),q+Vector2(0,-segment*19),q+Vector2(26,segment*8),q+Vector2(12,segment*46),q+Vector2(-12,segment*43)],accent.darkened(.35))
-			A.gem(self,q+Vector2(0,segment*11),14,(species+2)%6,1)
-			draw_line(q+Vector2(0,segment*45),q+Vector2(0,segment*95),Color(.9,.83,.68,.5),2,true)
-		var c:=Color(1,.87,.54,.68)
-		for i in range(3):
-			var q:=PackedVector2Array()
-			for j in range(49):
-				var ang:=float(j)*TAU/48
-				q.append(p+Vector2(cos(ang)*(15+i*4),sin(ang)*(r+i*3)))
-			draw_polyline(q,Color(c.r,c.g,c.b,c.a-float(i)*.16),2.0,true)
-		A.gem(self,p,7,(species+4)%6,0,.65)
+		var p:=Vector2(gate.x,gate.y)
+		# Illustrated aurora ring; its hollow center matches the pass gap.
+		var h:=float(gate.gap)/.80
+		ObjArt.centered(self,"wings_ring",p,Vector2(h*.78,h),Color(1,1,1,.55) if gate.done else Color.WHITE)
 	hero(actor+Vector2(0,22),54,true)
 
 func hurdle_depth(distance:float)->float:
@@ -521,11 +511,10 @@ func hurdle_strip_visible(far_z:float,near_z:float)->bool:
 
 func draw_ground()->void:
 	# Same collision simulation, now presented as a forward-running trail.
-	var old_palette:=Color("#986052") if realm_blend.from in [2,4] else Color("#576b85")
-	var new_palette:=Color("#986052") if arena_skin in [2,4] else Color("#576b85")
-	var palette:=old_palette.lerp(new_palette,realm_blend.mix_value())
+	# Illustrated volcanic track mapped onto the same perspective strips;
+	# UVs scroll with stream_distance so the stone flows under the Draco.
 	var far:=475.0
-	polygon([hurdle_project(-1,far),hurdle_project(1,far),hurdle_project(1,-30),hurdle_project(-1,-30)],palette.darkened(.48))
+	var tex:=ObjArt.texture("volcanic_track")
 	var stripe:=30.0
 	var first:=floori((stream_distance-30)/stripe)
 	var last:=ceili((stream_distance+far)/stripe)
@@ -533,20 +522,19 @@ func draw_ground()->void:
 		var z0:=clampf(n*stripe-stream_distance,-30,far)
 		var z1:=clampf((n+1)*stripe-stream_distance,-30,far)
 		if not hurdle_strip_visible(z1,z0): continue
-		var left:=hurdle_project(-.95,z1)
-		var right:=hurdle_project(.95,z1)
-		var lr:=hurdle_project(.95,z0)
-		var ll:=hurdle_project(-.95,z0)
-		var col:=palette.lerp(Color("#2b304a"),(1.0-hurdle_depth(z0))*.45).darkened(.10 if n%2==0 else .18)
-		polygon([left,right,lr,ll],col)
-		draw_line(left,right,col.lightened(.24),maxf(.7,hurdle_depth(z0)*1.8),true)
-		draw_line(ll,lr,col.darkened(.38),maxf(1,hurdle_depth(z0)*2.3),true)
-		draw_line(left.lerp(right,.5),ll.lerp(lr,.5),Color(.15,.10,.20,.28),maxf(.7,hurdle_depth(z0)*1.2),true)
+		var shade:=lerpf(1.0,.52,1.0-hurdle_depth(z0))
+		var pts:=PackedVector2Array([hurdle_project(-1.02,z1),hurdle_project(1.02,z1),hurdle_project(1.02,z0),hurdle_project(-1.02,z0)])
+		var v1:=fposmod(float(n+1)*stripe/240.0,2.0)
+		if v1>1.0: v1=2.0-v1
+		var v0:=fposmod(float(n)*stripe/240.0,2.0)
+		if v0>1.0: v0=2.0-v0
+		var uvs:=PackedVector2Array([Vector2(0,v1),Vector2(1,v1),Vector2(1,v0),Vector2(0,v0)])
+		var cols:=PackedColorArray([Color(shade,shade,shade),Color(shade,shade,shade),Color(shade,shade,shade),Color(shade,shade,shade)])
+		draw_polygon(pts,cols,uvs,tex)
 		if n%3==0:
 			for side in [-1.08,1.08]:
-				var p:=hurdle_project(side,z0);var d:=.12+.88*hurdle_depth(z0)
-				if not RearArt.prop(self,p,5,36*d): A.gem(self,p,7*d,species)
-	for side in [-.98,.98]: draw_line(hurdle_project(side,far),hurdle_project(side,-30),Color("#e9bf79"),2.3,true)
+				var lp:=hurdle_project(side,z0);var d:=.12+.88*hurdle_depth(z0)
+				if not RearArt.prop(self,lp,5,36*d): A.gem(self,lp,7*d,species)
 	# Far objects first. Their sizes, collision plane and shadow all agree.
 	var visible:=objects.duplicate()
 	visible.sort_custom(func(a,b):return float(a.x)>float(b.x))

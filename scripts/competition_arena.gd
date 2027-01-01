@@ -10,6 +10,7 @@ const Pet=preload("res://scripts/pet_state.gd")
 const Frames=preload("res://scripts/draco_motion_frames.gd")
 const Art=preload("res://scripts/arcade_art.gd")
 const ArenaArt=preload("res://scripts/competition_art.gd")
+const ObjArt=preload("res://scripts/game_object_art.gd")
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
 const W:=428.0
 const H:=590.0
@@ -470,45 +471,32 @@ func actor_draw(a:Dictionary)->void:
 func draw_zone(z:Dictionary)->void:
 	var p:Vector2=z.p
 	var col:=Color("#ded3a2") if z.owner<0 else actor_color(int(z.owner))
-	draw_circle(p,43,Color(.09,.10,.18,.61))
-	draw_circle(p,37,Color(col.r,col.g,col.b,.16))
-	draw_arc(p,43,0,TAU,52,col,3,true)
-	draw_arc(p,32,0,TAU,42,col.darkened(.25),1.4,true)
-	for i in range(6):
-		var q:=p+Vector2.from_angle(i*TAU/6)*37
-		Art.gem(self,q,5,i)
-	Art.gem(self,p,18,int(z.owner)+species+1,1 if z.owner>=0 else 0,.93)
-	if z.owner>=0 and actors[int(z.owner)].p.distance_to(p)>42: text_at("VOCÊ" if z.owner==0 else RIVAL_NAMES[z.owner],p+Vector2(-46,56),12,col,92,HORIZONTAL_ALIGNMENT_CENTER)
+	# Illustrated rune circle; owner color tints it, free zone stays pale.
+	var tint:=Color(1,1,1,.92) if z.owner<0 else Color(col.r*1.25,col.g*1.25,col.b*1.25,1)
+	ObjArt.centered(self,"rune_circle",p,Vector2(96,96),tint)
+	if z.owner>=0:
+		draw_arc(p,47,0,TAU,52,col,3,true)
+		if actors[int(z.owner)].p.distance_to(p)>42: text_at("VOCÊ" if z.owner==0 else RIVAL_NAMES[z.owner],p+Vector2(-46,56),12,col,92,HORIZONTAL_ALIGNMENT_CENTER)
 	if z.contested:
-		draw_arc(p,47,clock*2,clock*2+TAU*.76,48,TEAM_B,4,true)
-		text_at("DISPUTA",p+Vector2(-38,-49),12,CREAM,76,HORIZONTAL_ALIGNMENT_CENTER)
+		draw_arc(p,50,clock*2,clock*2+TAU*.76,48,TEAM_B,4,true)
+		text_at("DISPUTA",p+Vector2(-38,-52),12,CREAM,76,HORIZONTAL_ALIGNMENT_CENTER)
 	elif z.candidate>=0:
-		draw_arc(p,48,-PI*.5,-PI*.5+TAU*clampf(float(z.hold)/[.75,.90,1.05][difficulty-1],0,1),50,actor_color(int(z.candidate)),4,true)
+		draw_arc(p,50,-PI*.5,-PI*.5+TAU*clampf(float(z.hold)/[.75,.90,1.05][difficulty-1],0,1),50,actor_color(int(z.candidate)),4,true)
 
 func draw_court()->void:
-	draw_rect(FIELD,Color(.13,.30,.25,.16))
-	draw_rect(FIELD.grow(-2),Color(.98,.88,.58,.70),false,2)
-	var middle:=Vector2(214,313)
-	draw_line(Vector2(FIELD.position.x,middle.y),Vector2(FIELD.end.x,middle.y),Color(.91,.84,.64,.55),1.8,true)
-	draw_arc(middle,57,0,TAU,48,Color(.94,.87,.67,.55),1.8,true)
+	# Illustrated eclipse court; goals sit at the same GOAL_X/TOP/BOTTOM.
+	ObjArt.cover(self,"eclipse_court",Rect2(4,64,420,499))
 	for team in range(2):
 		var y:=TOP+3 if team==0 else BOTTOM-3
 		var c:=TEAM_B if team==0 else PLAYER
 		var sign_y:=1 if team==0 else -1
-		draw_rect(Rect2(GOAL_X.x-3,minf(y,y-sign_y*17),GOAL_X.y-GOAL_X.x+6,17),Color(c.r,c.g,c.b,.31))
-		for i in range(8):
-			var x:=lerpf(GOAL_X.x,GOAL_X.y,float(i)/7)
-			draw_line(Vector2(x,y),Vector2(x,y-sign_y*17),Color(c.r,c.g,c.b,.55),1.8)
-		draw_line(Vector2(GOAL_X.x,y),Vector2(GOAL_X.y,y),Color("#332a47"),7,true)
+		draw_rect(Rect2(GOAL_X.x,minf(y,y-sign_y*14),GOAL_X.y-GOAL_X.x,14),Color(c.r,c.g,c.b,.30))
 		draw_line(Vector2(GOAL_X.x,y),Vector2(GOAL_X.y,y),c,3.8,true)
-		draw_circle(Vector2(GOAL_X.x,y),5,c);draw_circle(Vector2(GOAL_X.y,y),5,c)
-	draw_circle(ball+Vector2(0,4),13,Color(.04,.04,.08,.44))
-	draw_circle(ball,12,Color("#358f91"))
-	draw_arc(ball,12,0,TAU,32,CREAM,2,true)
-	Art.gem(self,ball,10,species+2,1)
+	draw_circle(ball+Vector2(0,5),13,Color(.04,.04,.08,.44))
+	ObjArt.centered(self,"orb",ball,Vector2(38,38))
 	if kick_candidate and held:
 		var a:Vector2=actors[0].p
-		var direction:Vector2=(aim-touch_origin).normalized()
+		var direction:=(aim-touch_origin).normalized()
 		draw_line(ball,ball+direction*74,PLAYER,3,true)
 		draw_circle(ball+direction*74,4,PLAYER)
 		draw_arc(a,32,0,TAU,36,PLAYER,1.7,true)
@@ -518,18 +506,15 @@ func draw_storm()->void:
 		var p:Vector2=h.p;var r:float=h.r
 		if h.age<h.warn:
 			var u:=clampf(float(h.age)/float(h.warn),0,1)
-			draw_circle(p,r,Color(.64,.35,.84,.10+.19*u))
-			draw_arc(p,r,0,TAU,52,Color("#e4b1ff"),2,true)
+			# Illustrated storm zone fades/scales in while the warning ring
+			# counts down to the strike.
+			var s:=r*2.15*(.72+.28*u)
+			ObjArt.centered(self,"storm_zone",p,Vector2(s,s),Color(1,1,1,.35+.65*u))
 			draw_arc(p,r+4,-PI*.5,-PI*.5+TAU*u,48,Color("#ffdf99"),3.5,true)
-			draw_line(p-Vector2(7,7),p+Vector2(7,7),CREAM,2,true)
-			draw_line(p+Vector2(-7,7),p+Vector2(7,-7),CREAM,2,true)
 		else:
 			var u:=clampf((float(h.age)-float(h.warn))/.60,0,1)
-			draw_circle(p,r*(.55+u*.60),Color(.70,.61,1,.4*(1-u)))
-			for i in range(8):
-				var q:=p+Vector2.from_angle(i*TAU/8+u)*r*u
-				Art.gem(self,q,9*(1-u)+3,(species+i)%6,0,1-u)
-			draw_arc(p,r*(.55+u*.60),0,TAU,48,Color(1,.93,.84,1-u),3,true)
+			var s:=r*2.5*(.55+u*.75)
+			ObjArt.centered(self,"explosion",p,Vector2(s,s),Color(1,1,1,1-u))
 
 func _draw()->void:
 	if size.x<=0 or actors.is_empty() or backdrop==null: return
@@ -561,9 +546,9 @@ func _draw()->void:
 		draw_line(Vector2(x+8,54),Vector2(x+99,54),col,2)
 		text_at("VOCÊ" if i==0 else RIVAL_NAMES[i],Vector2(x+3,20),12,col,101,HORIZONTAL_ALIGNMENT_CENTER)
 		var raw:int=team_scores[i/2] if mode=="orb_match" else int(actors[i].points)
-		text_at(str(raw)+" ⚪" if mode=="orb_match" else str(raw),Vector2(x+3,43),20,CREAM,101,HORIZONTAL_ALIGNMENT_CENTER)
+		text_at(str(raw),Vector2(x+3,43),20,CREAM,101,HORIZONTAL_ALIGNMENT_CENTER)
 		if mode=="storm_circle":
-			for j in range(3): draw_circle(Vector2(x+33+j*20,50),2.7,col if j<actors[i].shield else Color("#4b4359"))
+			for j in range(3): ObjArt.centered(self,"shield",Vector2(x+36+j*18,49),Vector2(15,15),Color.WHITE if j<actors[i].shield else Color(.32,.29,.40,.55))
 	draw_rect(Rect2(0,H-30,W,30),Color("#211b39e8"))
 	var message:="Conquiste e mantenha runas" if mode=="rune_claim" else "Sua dupla (verde) ataca para cima" if mode=="orb_match" else "Desvie das áreas sinalizadas · +2 por esquiva"
 	text_at(message,Vector2(4,H-10),13,CREAM,W-8,HORIZONTAL_ALIGNMENT_CENTER)

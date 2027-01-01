@@ -6,6 +6,7 @@ const FUSION_N:=4
 const MOSAIC_N:=6
 const POT_CAP:=4
 const REALM=preload("res://assets/realm.webp")
+const ObjArt=preload("res://scripts/game_object_art.gd")
 const NEW_BG:=Color("#20163f")
 const PAPER:=Color("#fcf1db")
 const SUB:=Color("#d3c6ec")
@@ -681,20 +682,14 @@ func draw_fusion()->void:
 func draw_portals()->void:
 	title_at("Sincronize os anéis mágicos",Rect2(4,8,420,32),PAPER,22)
 	for i in range(3):
-		draw_circle(Vector2(184+i*30,59),9,Color("#ef9ab2") if i<lives else Color("#4a3f73"))
+		ObjArt.centered(self,"heart",Vector2(184+i*30,59),Vector2(26,26),Color.WHITE if i<lives else Color(.30,.26,.44,.55))
 	title_at("Acertos em sequência: %d" % portal_streak,Rect2(4,77,420,27),SUB,15)
 	for i in range(3):
 		var center:=portal_pos(i)
 		var idx:=(species+i)%6
 		var c:=Color(DATA.SPECIES[idx].color)
-		Props.prop(self,Rect2(center-Vector2.ONE*64,Vector2.ONE*128),Props.MEDALLION,Color.WHITE if i==portal_target else Color(.72,.76,.86))
-		for k in range(12):
-			var angle:=TAU*float(k)/12+elapsed*.12
-			var pos:=center+Vector2.from_angle(angle)*60
-			draw_circle(pos,2.7,c.lightened(.25))
-		draw_arc(center,43,0,TAU,68,c,4,true)
-		draw_arc(center,49,0,TAU,60,Color(c.r,c.g,c.b,.23),2,true)
-		SYMBOL.paint(self,center,21,idx,c.lightened(.3))
+		# Illustrated portal vortex; the timing rings stay as gameplay cues.
+		ObjArt.centered(self,"portal",center,Vector2(132,132),Color.WHITE if i==portal_target else Color(.72,.76,.86,.92))
 		if i==portal_target:
 			var radius:=76-portal_phase*51
 			draw_arc(center,radius,0,TAU,80,PAPER,3.5,true)
