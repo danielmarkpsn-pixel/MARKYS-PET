@@ -88,6 +88,7 @@ jobs:
           godot --headless --path . --script res://tests/test_trails.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_garden.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_echo.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_share.gd --fixed-fps 60 | tee -a build/test-results.txt
 
           godot --headless --path . --script res://tests/test_network.gd | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_world_feed.gd | tee -a build/test-results.txt
@@ -107,6 +108,7 @@ jobs:
           godot --headless --path . --script res://tests/test_v46_polish.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_v47_refinement.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_dragon_trials.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_trials_client_config.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_v49_refinement.gd --fixed-fps 60 | tee -a build/test-results.txt
           node --test online/*.test.mjs | tee -a build/test-results.txt
           node online/coop_playtest_server.mjs "$RUNNER_TEMP/encantics-coop-url" > build/duo-server.log 2>&1 &
@@ -178,7 +180,7 @@ jobs:
         if: always() && github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.54-PREVIA
+          name: ENCANTICS-v0.55-PREVIA
           path: |
             build/screenshots/v43-*.png
             build/screenshots/v44-*.png
@@ -295,19 +297,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.54-debug.apk"
-          test -s build/Encantics-v0.54-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.54-debug.apk
-          (cd build && sha256sum Encantics-v0.54-debug.apk > SHA256SUMS.txt)
-          printf "Versão: 0.54.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.55-debug.apk"
+          test -s build/Encantics-v0.55-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.55-debug.apk
+          (cd build && sha256sum Encantics-v0.55-debug.apk > SHA256SUMS.txt)
+          printf "Versão: 0.55.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.54-ANDROID
+          name: ENCANTICS-v0.55-ANDROID
           path: |
-            build/Encantics-v0.54-debug.apk
+            build/Encantics-v0.55-debug.apk
             build/SHA256SUMS.txt
             build/BUILD_INFO.txt
             build/trials-*.log
