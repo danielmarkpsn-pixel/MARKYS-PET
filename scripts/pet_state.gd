@@ -28,7 +28,7 @@ const GUARDIAN_MIN_ABSENCE:=300.0
 const EGG_PRICE := 60
 const COLLECTION_LIMIT := 6
 const DAILY_TASKS := [
-	{"key":"food","title":"Barriguinha feliz","desc":"Alimente seus Dracos 2 vezes","goal":2,"coins":20},
+	{"key":"food","title":"Barriguinha feliz","desc":"Alimente seus Felidracos 2 vezes","goal":2,"coins":20},
 	{"key":"joy","title":"Carinho mágico","desc":"Brinque ou faça carinho 3 vezes","goal":3,"coins":20},
 	{"key":"challenge","title":"Desafio do dia","desc":"Faça 10 pontos no jogo do dia","goal":1,"coins":35}
 ]
@@ -41,12 +41,12 @@ const COSMETICS := [
 	{"key":"flames","name":"Chama encantada","price":75,"color":"#f3a066"}
 ]
 const SPECIES := [
-	{"name":"Flamy","element":"Fogo","kind":"Draco de Fogo","color":"#f2964e","light":"#ffd28a","dark":"#9f4944"},
-	{"name":"Aqualy","element":"Água","kind":"Draco de Água","color":"#5bbdcb","light":"#abeae4","dark":"#286580"},
-	{"name":"Leafy","element":"Natureza","kind":"Draco da Natureza","color":"#83bd65","light":"#d5eaa2","dark":"#426c4d"},
-	{"name":"Sky","element":"Ar","kind":"Draco do Ar","color":"#b3cbe2","light":"#e8f5fa","dark":"#6476ac"},
-	{"name":"Lumy","element":"Luz","kind":"Draco da Luz","color":"#efbd65","light":"#fff0ac","dark":"#ae7154"},
-	{"name":"Shadow","element":"Sombra","kind":"Draco da Sombra","color":"#ab91ca","light":"#e2c8f4","dark":"#66518e"},
+	{"name":"Flamy","element":"Fogo","kind":"Felidraco de Fogo","color":"#f2964e","light":"#ffd28a","dark":"#9f4944"},
+	{"name":"Aqualy","element":"Água","kind":"Felidraco de Água","color":"#5bbdcb","light":"#abeae4","dark":"#286580"},
+	{"name":"Leafy","element":"Natureza","kind":"Felidraco da Natureza","color":"#83bd65","light":"#d5eaa2","dark":"#426c4d"},
+	{"name":"Sky","element":"Ar","kind":"Felidraco do Ar","color":"#b3cbe2","light":"#e8f5fa","dark":"#6476ac"},
+	{"name":"Lumy","element":"Luz","kind":"Felidraco da Luz","color":"#efbd65","light":"#fff0ac","dark":"#ae7154"},
+	{"name":"Shadow","element":"Sombra","kind":"Felidraco da Sombra","color":"#ab91ca","light":"#e2c8f4","dark":"#66518e"},
 ]
 const STAT_NAMES := ["Comida","Higiene","Energia","Alegria","Saúde","Magia"]
 # Hourly base needs decay even while the application is closed.
@@ -665,7 +665,7 @@ func recover_legacy_loss(at:float)->bool:
 			legacy.remove_at(i)
 			break
 	pending_loss.clear()
-	initialize_individual(int(rescued.get("species",0)),str(rescued.get("name","Draco")),at,slot,int(rescued.get("generation",1)))
+	initialize_individual(int(rescued.get("species",0)),str(rescued.get("name","Felidraco")),at,slot,int(rescued.get("generation",1)))
 	growth_seconds=clampf(float(rescued.get("growth_seconds",0)),0,MAX_RECORDED_AGE)
 	xp=maxi(0,int(rescued.get("xp",0)))
 	bond=clampf(float(rescued.get("bond",0)),0,100)
@@ -941,7 +941,7 @@ func _load_from(path:String, now: float) -> bool:
 	if memories is Array:
 		for m in memories:
 			if not m is Dictionary: continue
-			legacy.append({"outcome":str(m.get("outcome","journey")),"species":clampi(int(m.get("species",0)),0,SPECIES.size()-1),"name":str(m.get("name","Draco")).substr(0,18),"growth_seconds":migrated_age(float(m.get("growth_seconds",0)),fast),"xp":maxi(0,int(m.get("xp",0))),"generation":maxi(1,int(m.get("generation",1))),"worn":str(m.get("worn","none")),"bond":clampf(float(m.get("bond",0)),0,100),"habits":Habits.sanitize(m.get("habits",{}))})
+			legacy.append({"outcome":str(m.get("outcome","journey")),"species":clampi(int(m.get("species",0)),0,SPECIES.size()-1),"name":str(m.get("name","Felidraco")).substr(0,18),"growth_seconds":migrated_age(float(m.get("growth_seconds",0)),fast),"xp":maxi(0,int(m.get("xp",0))),"generation":maxi(1,int(m.get("generation",1))),"worn":str(m.get("worn","none")),"bond":clampf(float(m.get("bond",0)),0,100),"habits":Habits.sanitize(m.get("habits",{}))})
 	pending_legacy={}
 	var pending=data.get("pending_legacy",{})
 	if pending is Dictionary and not pending.is_empty():

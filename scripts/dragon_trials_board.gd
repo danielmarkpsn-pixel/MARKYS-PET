@@ -3,7 +3,6 @@ extends Control
 # with perspective, physical shadows, telegraphs, particles and local poses.
 signal completed(view:Dictionary)
 signal cue(kind:String)
-const Design=preload("res://scripts/draco_design.gd")
 const Rules=preload("res://scripts/dragon_trials_state.gd")
 const Art=preload("res://scripts/dragon_trials_art.gd")
 const Runner=preload("res://scripts/runner_art.gd")
@@ -279,14 +278,26 @@ func actor_draw(a:Dictionary)->void:
 	if not a.alive:alpha=clampf(1.0-float(snapshot.elapsed-a.last_hit),0,1)
 	var ratio:=size/Vector2(W,H)
 	draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio)
-	var pose:="rear" if mode in ["mountain","sky"] else "front"
-	var info:=Design.form(int(a.species),form,pose)
-	var region:Rect2=info.region
-	var hh:=h*(Rules.DUCK_HEIGHT/Rules.RIDER_HEIGHT if a.duck>0 and mode=="sky" else .58 if a.duck>0 else 1.0)
-	var wh:=region.size*(hh/maxf(1.0,region.size.y))
-	var facing:=1.0 if mode in ["mountain","sky"] else float(a.face)
-	draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio*Vector2(facing,1))
-	Design.draw(self,info,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),clock,float(a.gait),clampf(Vector2(a.v).length()/Rules.SPEED,0,1),Color(1,1,1,alpha),0,0,Vector2.ZERO,int(a.species),form,pose,"jump" if a.jump>0 else "flight" if mode=="sky" and a.duck<=0 else "auto",1.0-float(a.jump)/Rules.JUMP_TIME if a.jump>0 else -1.0)
+	if mode in ["mountain","sky"]:
+		var action:="jump" if z>0 else "slide" if a.duck>0 else "run"
+		if mode=="sky" and action=="slide":
+			var frame:=Runner.frame_info(int(a.species),h,float(a.gait),action)
+			if not frame.is_empty():
+				var rect:Rect2=frame.rect
+				var factor:=Rules.DUCK_HEIGHT/maxf(1.0,rect.size.y)
+				rect.position.y*=factor;rect.size.y*=factor
+				draw_texture_rect_region(frame.tex,rect,frame.region,Color(1,1,1,alpha))
+		else:
+			Runner.rear(self,Vector2.ZERO,int(a.species),h,float(a.gait),alpha,action)
+	else:
+		var r:=pose_resources(a.species,form)
+		var tex:Texture2D=r.stand;var region:Rect2=r.region
+		if a.jump>0:tex=r.jump;region=r.jump_frames[form*4+int(a.species)%2*2+1]
+		elif Vector2(a.v).length()>14:
+			tex=r.walk;region=r.walk_frames[form*4+posmod(floori(float(a.gait)*2),4)]
+		var wh:=region.size*(h/maxf(1.0,region.size.y))
+		draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio*Vector2(float(a.face),1))
+		draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region,Color(1,1,1,alpha))
 	draw_set_transform(Vector2.ZERO,0,ratio)
 	if a.armor>0:
 		draw_circle(foot-Vector2(0,h*.45+z),h*.55,Color(.44,.94,1,.15))
@@ -462,4 +473,4 @@ func _draw()->void:
 		draw_rect(FIELD,Color(.04,.06,.13,.57))
 		draw_style_box(style_box(INK,GOLD,19,2),Rect2(45,228,338,125))
 		text_center("PAUSADO" if paused else str(ceili(countdown)),282,42,GOLD)
-		text_center("Vermelha: pule  •  Amarela: abaixe" if mode=="sky" and not paused else "Prepare seu Draco!" if not paused else "Continue quando quiser",322,15,CREAM)
+		text_center("Vermelha: pule  •  Amarela: abaixe" if mode=="sky" and not paused else "Prepare seu Felidraco!" if not paused else "Continue quando quiser",322,15,CREAM)

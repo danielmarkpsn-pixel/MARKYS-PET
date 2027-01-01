@@ -41,7 +41,7 @@ var shake_t:=-1.0
 const TUB_FEET:=Vector2(128,205)
 const TUB_EXIT:=Vector2(216,338)
 # Pantry serving (dan, 2027-01-01): food rests on the pantry shelf,
-# the doors open and the item travels visibly to the Draco's mouth.
+# the doors open and the item travels visibly to the Felidraco's mouth.
 var pantry_open:=0.0
 var pantry_goal:=0.0
 var stock_hidden:=false
@@ -1329,7 +1329,7 @@ func start_care(kind:String,from_drag:=false)->bool:
 		if kind==serve_kind: return true
 		cancel_serve()
 	if is_airborne():
-		instruction.emit("Espere o Draco apoiar as patas.")
+		instruction.emit("Espere o Felidraco apoiar as patas.")
 		if from_drag: return_prop()
 		return false
 	cancel_ball_round()
@@ -1554,7 +1554,7 @@ func request_room_object(key:String)->void:
 	target_depth=RoomObjects.floor_depth(aim)
 	pending_scene=key
 	walk_timer=6.0
-	instruction.emit("O Draco vai até o objeto...")
+	instruction.emit("O Felidraco vai até o objeto...")
 
 func poke()->bool:
 	# Short taps build irritation. At the threshold, a physical tumble is
@@ -1633,11 +1633,11 @@ func pointer_down(p: Vector2) -> void:
 		prop.freeze=true
 		prop.linear_velocity=Vector2.ZERO
 		prop.angular_velocity=0
-		if prop_kind in ["soap","stock_wash"]: instruction.emit("Esfregue o sabonete no corpo do Draco.")
-		elif prop_kind in ["fruit","banquet","potion","stock_food","stock_treatment"]: instruction.emit("Leve o item até a boca do Draco.")
+		if prop_kind in ["soap","stock_wash"]: instruction.emit("Esfregue o sabonete no corpo do Felidraco.")
+		elif prop_kind in ["fruit","banquet","potion","stock_food","stock_treatment"]: instruction.emit("Leve o item até a boca do Felidraco.")
 		elif prop_kind=="ball": instruction.emit("Arraste e solte para arremessar a bola.")
 		elif prop_kind=="feather": instruction.emit("Passe a pluma para fazer cócegas!")
-		else: instruction.emit("Toque o Draco com o cristal.")
+		else: instruction.emit("Toque o Felidraco com o cristal.")
 	elif body_near(p):
 		grab_offset=actor.position-p
 		drag="pet_pending"
@@ -1761,7 +1761,7 @@ func track_touch_swing(x:float,clock:float)->void:
 		swing_count=1; swing_start=clock; swing_direction=side; swing_at=clock
 	elif side!=swing_direction and clock-swing_at>=.085:
 		swing_direction=side; swing_count+=1; swing_at=clock
-		if swing_count==3: instruction.emit("O Draco está perdendo o equilíbrio...")
+		if swing_count==3: instruction.emit("O Felidraco está perdendo o equilíbrio...")
 	swing_x=x
 
 func balance_allowed()->bool:

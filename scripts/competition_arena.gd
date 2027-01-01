@@ -1,6 +1,5 @@
 extends Control
-const Design=preload("res://scripts/draco_design.gd")
-# Three original real-time games, one shared physical arena and four Dracos.
+# Three original real-time games, one shared physical arena and four Felidracos.
 signal scored(points:int)
 signal cue(kind:String)
 signal completed
@@ -32,7 +31,7 @@ var growth_stage:=0
 var difficulty:=1
 var arena_skin:=0
 var fixed_seed:=-1
-var player_name:="Draco"
+var player_name:="Felidraco"
 var active:=true
 var started:=false
 var complete:=false
@@ -239,7 +238,7 @@ func update_ai(dt:float)->void:
 					var direction:Vector2=(goal-ball).normalized()
 					if ball_stall>1.0 or absf(ball.x-214)>158:
 						direction=(Vector2(214,lerpf(ball.y,float(attack_y),.52))-ball).normalized()
-					# Dracos who face their own net take a safer sideways clearance.
+					# Felidracos who face their own net take a safer sideways clearance.
 					if absf(ball.y-defend_y)<95 and absf(direction.x)<.26: direction=(goal+Vector2(70 if ball.x<214 else -70,0)-ball).normalized()
 					kick_ball(i,direction,[350.,395.,445.][difficulty-1])
 				if nearer:
@@ -278,7 +277,7 @@ func move_actors(dt:float)->void:
 		if i==0: player_distance+=travel.length()
 		a.gait=float(a.gait)+travel.length()/24
 		if absf(travel.x)>0.15: a.face=signf(travel.x)
-	# Gentle body contacts: no teleporting or attacking other Dracos.
+	# Gentle body contacts: no teleporting or attacking other Felidracos.
 	for i in range(4):
 		for j in range(i+1,4):
 			var d:Vector2=actors[j].p-actors[i].p
@@ -453,13 +452,16 @@ func actor_draw(a:Dictionary)->void:
 	draw_circle(p+Vector2(0,5),21,Color(.04,.03,.09,.37))
 	draw_circle(p+Vector2(0,4),19,Color(col.r,col.g,col.b,.16))
 	draw_arc(p+Vector2(0,4),20,0,TAU,36,col,2.1,true)
-	var info:=Design.form(int(a.spec),growth_stage)
-	var region:Rect2=info.region
+	var tex:Texture2D=a.stand
+	var region:Rect2=a.region
+	var frames:Array=a.frames
+	if Vector2(a.v).length()>14 and frames.size()==20:
+		tex=a.walk;region=frames[growth_stage*4+posmod(floori(float(a.gait)*2),4)]
 	var h:=56.0+float(growth_stage)*2
 	var wh:=Vector2(h*region.size.x/region.size.y,h)
 	var bob:float=0.0 if Vector2(a.v).length()<14 else sin(float(a.gait)*TAU)*1.1
 	draw_set_transform((p+Vector2(0,8+bob))*size/Vector2(W,H),0,size/Vector2(W,H)*Vector2(a.face,1))
-	Design.draw(self,info,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),clock,float(a.gait),clampf(Vector2(a.v).length()/100.0,0,1),Color(1,1,1,.74 if a.stun>0 else 1.0),0,0,Vector2.ZERO,int(a.spec),growth_stage)
+	draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region,Color(1,1,1, .74 if a.stun>0 else 1.0))
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
 	if a.stun>0: draw_arc(p-Vector2(0,22),32,0,TAU,42,Color(.75,.67,1,.73),2.0,true)
 	if a.id==0:
@@ -554,4 +556,4 @@ func _draw()->void:
 		draw_rect(Rect2(32,248,364,91),Color("#211b39ee"))
 		draw_rect(Rect2(32,248,364,91),PLAYER,false,1.4)
 		text_at("TOQUE PARA COMEÇAR",Vector2(37,278),19,PLAYER,354,HORIZONTAL_ALIGNMENT_CENTER)
-		text_at("Arraste ou toque para guiar o Draco",Vector2(37,308),14,CREAM,354,HORIZONTAL_ALIGNMENT_CENTER)
+		text_at("Arraste ou toque para guiar o Felidraco",Vector2(37,308),14,CREAM,354,HORIZONTAL_ALIGNMENT_CENTER)

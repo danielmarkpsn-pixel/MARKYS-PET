@@ -2,7 +2,7 @@ extends RefCounted
 # Pure authoritative simulation: same code for solo play and dedicated
 # multiplayer. No rendering, device input, rewards, network or wall clock.
 const MODES:=["mountain","vault","sky"]
-const TITLES:=["Pico das Escamas","O Guardião Acorrentado","Voo da Mamãe Draco"]
+const TITLES:=["Pico das Escamas","O Guardião Acorrentado","Voo da Mamãe Felidraco"]
 const DURATIONS:=[65.0,60.0,0.0]
 const SUMMIT:=2000.0
 const CENTER:=Vector2(214,309)

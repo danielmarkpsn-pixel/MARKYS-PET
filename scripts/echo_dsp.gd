@@ -4,7 +4,7 @@ extends RefCounted
 const MAX_SECONDS:=30.0
 const RATE:=24000
 const STYLES:=["draco","fairy","robot"]
-const STYLE_NAMES:=["Draco","Fadinha","Robozinho"]
+const STYLE_NAMES:=["Felidraco","Fadinha","Robozinho"]
 const ELEMENT_LABELS:=["Fagulha vibrante","Bolhinhas suaves","Pio da floresta","Assobio das nuvens","Sininho luminoso","Ressonância lunar"]
 
 static func profile(species:int,stage:int,style:String)->Dictionary:

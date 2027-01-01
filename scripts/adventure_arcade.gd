@@ -1,5 +1,4 @@
 extends Control
-const Design=preload("res://scripts/draco_design.gd")
 const RearArt=preload("res://scripts/runner_art.gd")
 const Props=preload("res://scripts/arcade_prop_art.gd")
 const ObjArt=preload("res://scripts/game_object_art.gd")
@@ -157,8 +156,8 @@ func _gui_input(event:InputEvent)->void:
 				"wings": flap()
 				"hurdles": hurdle_jump()
 				"lanterns":
-					# Toque longe manda o Draco pra lá; perto dele vira
-					# arrasto relativo, sem o dedo cobrindo o Draco.
+					# Toque longe manda o Felidraco pra lá; perto dele vira
+					# arrasto relativo, sem o dedo cobrindo o Felidraco.
 					drag_anchor=p
 					if p.distance_to(actor)>80: target=p
 					drag_from=target
@@ -356,7 +355,7 @@ func snapped_aim(p:Vector2)->Vector2:
 func fire(p:Vector2)->void:
 	if not active: return
 	var goal:=snapped_aim(aim_point(p))
-	# Arrastar o dedo até a faixa do Draco e soltar cancela o tiro.
+	# Arrastar o dedo até a faixa do Felidraco e soltar cancela o tiro.
 	if p.y>actor.y-6 or goal.y>actor.y-37: return
 	var profile:Array=ELEMENTS[species]
 	var source:=actor-Vector2(0,44)
@@ -415,7 +414,7 @@ func step_blasts(dt:float)->void:
 			if o.decoy: o.decoy=false;break
 
 # Festival: gather individual lanterns, return to the sanctuary to bank
-# points. Touch directs the Draco; moving wisps scatter unbanked lanterns.
+# points. Touch directs the Felidraco; moving wisps scatter unbanked lanterns.
 func lantern_clearance(p:Vector2)->float:
 	# Collecting a lantern must not generate another beneath the player's
 	# feet, within instant deposit distance, or on an existing lantern.
@@ -468,12 +467,16 @@ func text_at(message:String,at:Vector2,color:=CREAM,fs:=16)->void:
 	draw_string(FONT,at,message,HORIZONTAL_ALIGNMENT_CENTER,W-20,fs,color)
 
 func hero(foot:Vector2,h:float,flight:bool=false,walking:bool=false)->void:
-	var info:=Design.form(species,growth_stage)
-	var region:Rect2=info.region
+	var tex:=standing_tex
+	var region:=standing_region
+	if flight and jump_regions.size()==20:
+		tex=jump_tex;region=jump_regions[growth_stage*4+(species%2)*2+1]
+	elif walking and walk_regions.size()==20:
+		tex=walk_tex;region=walk_regions[growth_stage*4+posmod(floori(gait*2.0),4)]
 	var wh:=Vector2(h*region.size.x/region.size.y,h)
 	var alpha:=.48 if invulnerable>0 and fposmod(clock,.12)<.052 else 1.0
 	draw_set_transform(foot*size/Vector2(W,H),clampf(velocity.y/1700,-.11,.12) if flight else 0,size/Vector2(W,H)*Vector2(facing,1))
-	Design.draw(self,info,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),clock,gait,1.0 if flight or walking else 0.0,Color(1,1,1,alpha),0,0,Vector2.ZERO,species,growth_stage,"front","flight" if mode=="wings" and flight else "auto")
+	draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region,Color(1,1,1,alpha))
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
 
 func polygon(points:Array,c:Color)->void:
@@ -509,7 +512,7 @@ func hurdle_strip_visible(far_z:float,near_z:float)->bool:
 func draw_ground()->void:
 	# Same collision simulation, now presented as a forward-running trail.
 	# Illustrated volcanic track mapped onto the same perspective strips;
-	# UVs scroll with stream_distance so the stone flows under the Draco.
+	# UVs scroll with stream_distance so the stone flows under the Felidraco.
 	var far:=475.0
 	var tex:=ObjArt.texture("volcanic_track")
 	var stripe:=30.0
@@ -638,4 +641,4 @@ func _draw()->void:
 		draw_rect(Rect2(38,185,W-76,88),Color("#211a3eea"))
 		draw_rect(Rect2(38,185,W-76,88),GOLD,false,1.5)
 		draw_string(DISPLAY,Vector2(48,218),"Toque para começar",HORIZONTAL_ALIGNMENT_CENTER,W-96,22,CREAM)
-		draw_string(FONT,Vector2(48,246),"Seu Draco está pronto!",HORIZONTAL_ALIGNMENT_CENTER,W-96,14,GOLD)
+		draw_string(FONT,Vector2(48,246),"Seu Felidraco está pronto!",HORIZONTAL_ALIGNMENT_CENTER,W-96,14,GOLD)

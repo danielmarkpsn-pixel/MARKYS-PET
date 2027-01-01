@@ -76,7 +76,7 @@ const TrialBoard=preload("res://scripts/dragon_trials_board.gd")
 const TrialArt=preload("res://scripts/dragon_trials_art.gd")
 const TrialClient=preload("res://scripts/dragon_trials_client.gd")
 const TRIAL_HINTS:=["Suba o pico e desvie das pedras gigantes.","Colete cristais e pule a corrente, mesmo com o guardião dormindo.","Pule correntes baixas e abaixe nas altas. Sobreviva!"]
-const TRIAL_RULES:=["Arraste para mover em qualquer direção. Sem salto ou esquiva baixa. Pedras atingem o Draco e o empurram montanha abaixo. Chegue ao cume antes dos rivais.","Arraste para andar e toque em PULAR. A corrente machuca mesmo com o guardião dormindo. Salte sobre ela; ele acorda e gira. Impactos derrubam e retiram 30% dos cristais. ×2 dura 8 s; armadura dura 7 s. Quem tiver mais cristais no fim vence.","Na sela da mamãe Draco, toque em PULAR para as correntes vermelhas baixas e ABAIXAR para as amarelas altas. Cada Draco tem três vidas. A velocidade aumenta com o tempo. O último sobrevivente vence."]
+const TRIAL_RULES:=["Arraste para mover em qualquer direção. Sem salto ou esquiva baixa. Pedras atingem o Felidraco e o empurram montanha abaixo. Chegue ao cume antes dos rivais.","Arraste para andar e toque em PULAR. A corrente machuca mesmo com o guardião dormindo. Salte sobre ela; ele acorda e gira. Impactos derrubam e retiram 30% dos cristais. ×2 dura 8 s; armadura dura 7 s. Quem tiver mais cristais no fim vence.","Na sela da mamãe Felidraco, toque em PULAR para as correntes vermelhas baixas e ABAIXAR para as amarelas altas. Cada Felidraco tem três vidas. A velocidade aumenta com o tempo. O último sobrevivente vence."]
 var trial_client
 var trial_board
 var trial_mode:="mountain"
@@ -658,7 +658,7 @@ func learn_contact(kind:String)->bool:
 	return true
 
 func tick_growth(delta:float) -> void:
-	# Only foreground time spent with the active Draco or in a minigame.
+	# Only foreground time spent with the active Felidraco or in a minigame.
 	# OS suspension/large resume deltas cannot jump developmental stages.
 	if not app_active or not pet.born or not screen in ["house","game","garden","echo","routine","trail","plaza"]: return
 	if screen=="game" and game_paused: return
@@ -693,7 +693,7 @@ func draw_journey_choice()->void:
 	var hero=make_art(Rect2(30,172,420,340),pet.species,"farewell",3)
 	hero.stage=4
 	label(Rect2(28,526,424,42),pet.pet_name+" completou a jornada!",24,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	world_wrap(Rect2(30,576,420,100),"Seu Draco pode continuar morando com você pelo tempo que quiser. Se preferir, ele pode viajar ao Mundo Encantado e deixar um novo ovo. A lembrança ficará no álbum.",15,CREAM,BOLD)
+	world_wrap(Rect2(30,576,420,100),"Seu Felidraco pode continuar morando com você pelo tempo que quiser. Se preferir, ele pode viajar ao Mundo Encantado e deixar um novo ovo. A lembrança ficará no álbum.",15,CREAM,BOLD)
 	button(Rect2(28,695,424,62),"Continuar juntos",home,TEAL,BG,20)
 	button(Rect2(28,773,424,56),"Celebrar e receber o ovo",begin_departure,PANEL,GOLD,17)
 	footer("É uma escolha sua. Não tem prazo nem punição.")
@@ -723,12 +723,12 @@ func begin_legacy_egg() -> void:
 func draw_farewell() -> void:
 	brand("O MUNDO ENCANTADO")
 	var d:Dictionary=pet.pending_legacy
-	label(Rect2(25,151,430,45),"A jornada de "+str(d.get("parent_name","Seu Draco")),27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,151,430,45),"A jornada de "+str(d.get("parent_name","Seu Felidraco")),27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	var farewell_art=make_art(Rect2(20,210,440,400),int(d.get("parent_species",pet.species)),"farewell",3)
 	farewell_art.stage=4
 	farewell_art.growth_fraction=1.0
 	farewell_art.cosmetic_style=pet.worn
-	label(Rect2(30,618,420,31),"É hora de viver no mundo dos Dracos.",16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(30,618,420,31),"É hora de viver no mundo dos Felidracos.",16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(30,650,420,27),"O carinho de vocês virou uma nova magia.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var next:int=int(d.get("species",0))
 	menu_icon(Rect2(54,690,88,88),"egg")
@@ -742,7 +742,7 @@ func show_loss() -> bool:
 	if pet.pending_loss.is_empty(): return false
 	pet.recover_legacy_loss(now())
 	pet.save()
-	status="Seu Draco está seguro com o guardião."
+	status="Seu Felidraco está seguro com o guardião."
 	screen="house" if pet.born else "select"
 	redraw()
 	return true
@@ -962,7 +962,7 @@ func redraw() -> void:
 	account_input=null
 	if is_instance_valid(content):
 		if location_changed and DisplayServer.get_name()!="headless" and app_active:
-			# Retain the whole outgoing scene, not only the Draco illustration.
+			# Retain the whole outgoing scene, not only the Felidraco illustration.
 			outgoing_content=content
 			outgoing_content.process_mode=Node.PROCESS_MODE_DISABLED
 			outgoing_content.modulate.a=1.0
@@ -1170,7 +1170,7 @@ func footer(line: String) -> void:
 	label(Rect2(25,852,430,25),line,13,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_select() -> void:
-	brand("O DESPERTAR DOS DRACOS")
+	brand("O DESPERTAR DOS FELIDRACOS")
 	label(Rect2(25,158,430,44),"Escolha um novo ovo" if pet.born else "Escolha seu ovo",27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,195,430,26),"Cada elemento tem seu próprio jeito de viver.",16,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(6):
@@ -1246,7 +1246,7 @@ func load_incubation() -> void:
 func start_incubation() -> void:
 	if show_loss(): return
 	if pet.born and (pet.owns(selected) or pet.coins<Pet.EGG_PRICE or pet.free_slot()<0):
-		collection_notice="Você já tem esse Draco." if pet.owns(selected) else "Jogue para conseguir mais moedas."
+		collection_notice="Você já tem esse Felidraco." if pet.owns(selected) else "Jogue para conseguir mais moedas."
 		screen="collection"
 		redraw()
 		return
@@ -1283,9 +1283,9 @@ func advance_incubation(seconds: float) -> void:
 		redraw()
 
 func draw_hatch() -> void:
-	brand("O OVO DE LEGADO" if not pet.pending_legacy.is_empty() else "O DESPERTAR DOS DRACOS")
+	brand("O OVO DE LEGADO" if not pet.pending_legacy.is_empty() else "O DESPERTAR DOS FELIDRACOS")
 	label(Rect2(20,146,440,32),"Ovo de "+Pet.SPECIES[selected].element,25,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	var story:=world_wrap(Rect2(30,181,420,45),"Você está prestes a conhecer seu melhor amigo Draco.",15,TEAL,BOLD)
+	var story:=world_wrap(Rect2(30,181,420,45),"Você está prestes a conhecer seu melhor amigo Felidraco.",15,TEAL,BOLD)
 	story.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	panel(Rect2(20,228,440,388),PANEL,14,Color("#597476"))
 	art=make_art(Rect2(20,228,440,388),selected,"egg")
@@ -1349,7 +1349,7 @@ func advance_birth(delta:float)->void:
 		vocalize("happy")
 
 func draw_birth()->void:
-	brand("O DESPERTAR DOS DRACOS")
+	brand("O DESPERTAR DOS FELIDRACOS")
 	label(Rect2(20,151,440,41),"O ovo está se abrindo!",28,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(20,214,440,400),selected,"birth")
 	art.birth_elapsed=birth_elapsed
@@ -1360,11 +1360,11 @@ func draw_birth()->void:
 
 func draw_name() -> void:
 	brand("UMA NOVA GERAÇÃO" if not pet.pending_legacy.is_empty() else "UMA NOVA AMIZADE")
-	label(Rect2(25,150,430,44),"Seu Draco nasceu!",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,150,430,44),"Seu Felidraco nasceu!",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(20,214,440,400),selected,"newborn")
 	art.birth_elapsed=Birth.DURATION
 	label(Rect2(28,626,424,34),Pet.SPECIES[selected].kind,21,palette(),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(32,663,416,31),"Como seu Draco vai se chamar?",17,MUTED,BOLD)
+	label(Rect2(32,663,416,31),"Como seu Felidraco vai se chamar?",17,MUTED,BOLD)
 	name_field=LineEdit.new()
 	name_field.position=Vector2(32,700)
 	name_field.size=Vector2(416,55)
@@ -1372,7 +1372,7 @@ func draw_name() -> void:
 	name_field.add_theme_font_size_override("font_size",22)
 	name_field.max_length=18
 	name_field.text=Pet.SPECIES[selected].name
-	name_field.placeholder_text="Nome do seu Draco"
+	name_field.placeholder_text="Nome do seu Felidraco"
 	var s:=StyleBoxFlat.new()
 	s.bg_color=PANEL
 	s.border_color=TEAL
@@ -1383,7 +1383,7 @@ func draw_name() -> void:
 	content.add_child(name_field)
 	name_field.text_submitted.connect(func(_s): adopt())
 	button(Rect2(32,770,416,62),"Ir para casa",adopt,palette(),BG,21)
-	footer("Cuide do seu Draco e desperte sua magia.")
+	footer("Cuide do seu Felidraco e desperte sua magia.")
 
 func adopt() -> void:
 	if screen!="name" or incubation_elapsed<incubation_seconds(): return
@@ -1498,9 +1498,9 @@ func draw_house() -> void:
 	if room==1: art.world.select_prop("fruit",false)
 	art.world.instruction.connect(func(message):
 		if is_instance_valid(warning_button): warning_button.hide()
-		if message=="Leve o item até a boca do Draco." and not stock_selected.is_empty():
+		if message=="Leve o item até a boca do Felidraco." and not stock_selected.is_empty():
 			var item:=Catalog.item(stock_selected)
-			if not item.is_empty(): message="Ofereça "+str(item.name).to_lower()+" ao Draco."
+			if not item.is_empty(): message="Ofereça "+str(item.name).to_lower()+" ao Felidraco."
 		if room==2 and is_instance_valid(wash_button): fit_icon_title(wash_button,"Enxaguar" if art.world.wash_ready() else "Sabonete")
 		feedback(message,false))
 	art.world.exertion.connect(on_exertion)
@@ -1623,10 +1623,10 @@ func on_room_action(kind:String)->void:
 	if kind=="arcade":
 		call_deferred("open_arcade")
 		return
-	var messages:Dictionary={"lamp":"Luminária ajustada.","window":"Uma brisa passa pela janela.","cauldron":"A poção borbulha e solta vapor.","hearth":"O fogo encantado mudou.","pantry":"A dispensa se abre…","tub":"Splash! Hora do banho.","mirror":"O Draco observa o próprio reflexo.","faucet":"A torneira encantada mudou.","flowers":"O Draco mexeu nas flores!","fountain":"A fonte responde com ondas de água.","arch":"O Draco observa a trilha.","toys":"Escolha um brinquedo na estante."}
+	var messages:Dictionary={"lamp":"Luminária ajustada.","window":"Uma brisa passa pela janela.","cauldron":"A poção borbulha e solta vapor.","hearth":"O fogo encantado mudou.","pantry":"A dispensa se abre…","tub":"Splash! Hora do banho.","mirror":"O Felidraco observa o próprio reflexo.","faucet":"A torneira encantada mudou.","flowers":"O Felidraco mexeu nas flores!","fountain":"A fonte responde com ondas de água.","arch":"O Felidraco observa a trilha.","toys":"Escolha um brinquedo na estante."}
 	if kind=="pantry": food_menu_index=art.world.menu_index
 	play_game_foley("pour" if kind in ["faucet","tub","fountain","cauldron"] else "object",-6)
-	feedback(messages.get(kind,"O Draco descobriu algo novo!"),false)
+	feedback(messages.get(kind,"O Felidraco descobriu algo novo!"),false)
 	if kind in ["mirror","flowers","arch","fountain","cauldron"]:
 		art.world.begin_expression("sniff" if kind=="flowers" else "scan")
 	refresh_stats()
@@ -1722,7 +1722,7 @@ func routine_action(stat:int) -> void:
 	if stat==2:
 		toggle_sleep()
 	elif pet.sleeping:
-		feedback("Acorde seu Draco antes de cuidar dele.",false)
+		feedback("Acorde seu Felidraco antes de cuidar dele.",false)
 	elif stat==1:
 		room=2;screen="house";redraw();wash_action();return
 	elif stat==3:
@@ -1736,7 +1736,7 @@ func routine_action(stat:int) -> void:
 	refresh_routine()
 
 func draw_routine() -> void:
-	label(Rect2(28,29,424,42),"Rotina do Draco",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,29,424,42),"Rotina do Felidraco",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(28,73,424,24),"CUIDADOS POR TOQUE",13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var accent:=Color(Pet.SPECIES[pet.species].color)
 	panel(Rect2(28,108,424,147),PANEL,19,accent,true)
@@ -1808,7 +1808,7 @@ func refresh_routine() -> void:
 		if sleeping: guidance="Descansando e recuperando energia."
 		elif pet.needs[3]<40: guidance="Que tal um carinho ou o jogo favorito?"
 		elif pet.needs[5]<25 and pet.can_play(): guidance="O cristal pode renovar a magia."
-		else: guidance="Ótimo! Seu Draco está bem cuidado."
+		else: guidance="Ótimo! Seu Felidraco está bem cuidado."
 	var message:String=routine_notice if elapsed<routine_notice_until else guidance
 	if pet.save_error: message="Não foi possível salvar. Tente novamente."
 	status_label.text=message
@@ -1858,7 +1858,7 @@ func market_use(key:String) -> void:
 	var d:=Catalog.item(key)
 	if pet.quantity(key)<=0 or d.is_empty(): return
 	if pet.sleeping:
-		market_notice="Acorde seu Draco antes de usar o item."
+		market_notice="Acorde seu Felidraco antes de usar o item."
 		redraw()
 		return
 	room=1 if d.group=="food" else 2
@@ -1871,7 +1871,7 @@ func market_use(key:String) -> void:
 	art.world.stock_liquid=d.form in ["bottle","bowl"]
 	art.world.stock_form=d.form
 	art.world.select_prop("stock_food" if d.group=="food" else "stock_wash" if d.form=="soap" else "stock_treatment")
-	feedback("Esfregue o sabonete no Draco." if d.form=="soap" else "Arraste "+str(d.name)+" até a boca.",false)
+	feedback("Esfregue o sabonete no Felidraco." if d.form=="soap" else "Arraste "+str(d.name)+" até a boca.",false)
 
 func use_selected_stock() -> void:
 	pet.advance(now())
@@ -1983,7 +1983,7 @@ func refusal_phrase(reason:String)->String:
 		"sick": return "Não estou bem... preciso de cuidados."
 		"tired": return "Estou cansado... vamos descansar?"
 		"hungry": return "Estou com fome. Primeiro, comida?"
-		"sleep": return "Shhh... deixe seu Draco dormir."
+		"sleep": return "Shhh... deixe seu Felidraco dormir."
 		"coins": return "Moedas insuficientes."
 		"stock": return "Esse item acabou."
 		"clean": return "Estou limpinho! Vamos brincar?"
@@ -1995,7 +1995,7 @@ func on_care_refusal(reason:String)->void:
 	feedback(refusal_phrase(reason),false)
 	if is_instance_valid(warning_button): warning_button.hide()
 	# The refusal clock owns the vocal cue. Never play a generic voice before
-	# the Draco looks away or sinks its head.
+	# the Felidraco looks away or sinks its head.
 	if reason in ["full","sick","tired","hungry"]: voice_next=elapsed+4
 
 func on_meal_sound(kind:String,food:String)->void:
@@ -2031,13 +2031,13 @@ func wash_action()->void:
 	if not authorize_care(w.prop_kind).is_empty(): w.reject(authorize_care(w.prop_kind));return
 	if w.room==2 and w.scrub<=0.0 and w.perch_progress<=.02 and w.pending_scene!="tub":
 		w.request_room_object("tub")
-		feedback("O Draco pula na banheira! Depois, esfregue o sabonete.",false)
+		feedback("O Felidraco pula na banheira! Depois, esfregue o sabonete.",false)
 	else: feedback("Esfregue o sabonete nos quatro lados do corpo.",false)
 
 func choose_object(kind: String) -> void:
 	if not is_instance_valid(art) or not is_instance_valid(art.world): return
 	if pet.sleeping:
-		feedback("Acorde seu Draco antes de cuidar dele.",false)
+		feedback("Acorde seu Felidraco antes de cuidar dele.",false)
 		return
 	if kind=="soap": wash_action();return
 	if art.world.care_kind==kind and kind!="": return
@@ -2049,7 +2049,7 @@ func choose_object(kind: String) -> void:
 	if is_instance_valid(warning_button): warning_button.hide()
 	match kind:
 		"soap": feedback("Hora do banho! Espuma pra todo lado.",false)
-		"ball": feedback("Arraste e solte. Seu Draco devolve a bola!",false)
+		"ball": feedback("Arraste e solte. Seu Felidraco devolve a bola!",false)
 		"feather": feedback("Cócegas!",false)
 		"magic": feedback("O cristal desperta a magia.",false)
 		_: feedback("Hora de comer..." if kind!="potion" else "Um golinho de poção...",false)
@@ -2251,7 +2251,7 @@ func care(stat: int, amount: float, cost: int, message: String,food_key:String="
 	pet.advance(now())
 	if show_loss(): return
 	if pet.sleeping and stat!=2:
-		feedback("Acorde seu Draco antes de cuidar dele.",false)
+		feedback("Acorde seu Felidraco antes de cuidar dele.",false)
 		return
 	if stat==5 and not pet.can_play():
 		feedback("Cuide da comida, saúde e energia antes da magia.",false)
@@ -2412,14 +2412,14 @@ func leave_plaza()->void:
 	room=3;home()
 
 func draw_plaza()->void:
-	label(Rect2(24,20,325,44),"Praça dos Dracos",30,GOLD,DISPLAY_FONT)
+	label(Rect2(24,20,325,44),"Praça dos Felidracos",25,GOLD,DISPLAY_FONT)
 	button(Rect2(360,24,96,40),"Voltar",leave_plaza,PANEL,CREAM,15,10)
 	var residents:=SocialPlaza.roster(pet)
 	var local_count:=0
 	for member in residents:
 		if member.resident: local_count+=1
 	label(Rect2(25,67,430,26),"%d da coleção  ·  %d visitantes locais" % [local_count,residents.size()-local_count],14,TEAL,BOLD)
-	label(Rect2(25,94,430,25),"Toque no caminho, em um Draco ou nos objetos.",13,CREAM,BOLD)
+	label(Rect2(25,94,430,25),"Toque no caminho, em um Felidraco ou nos objetos.",13,CREAM,BOLD)
 	panel(Rect2(17,122,446,556),PANEL,10,Color("#b09a64"))
 	plaza=SocialPlaza.new()
 	plaza.members=residents
@@ -2433,7 +2433,7 @@ func draw_plaza()->void:
 	plaza_status.max_lines_visible=2
 	plaza_energy=label(Rect2(34,740,412,22),"",13,TEAL,BOLD)
 	button(Rect2(20,780,215,54),"Voltar ao jardim",leave_plaza,TEAL,BG,16)
-	button(Rect2(245,780,215,54),"Copa dos Dracos",func(): pet.save();open_competition_cup(),GOLD,BG,16)
+	button(Rect2(245,780,215,54),"Copa dos Felidracos",func(): pet.save();open_competition_cup(),GOLD,BG,16)
 	label(Rect2(24,845,432,25),"Visitantes controlados pelo jogo · Sem conexão",12,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	refresh_plaza()
 
@@ -2549,7 +2549,7 @@ func draw_garden()->void:
 		label(Rect2(140,y+88,182,23),"Rende 2 itens" if not plot.is_empty() else "Escolha uma semente",12,c)
 	label(Rect2(25,790,430,30),garden_notice if not garden_notice.is_empty() else "Cresce no tempo real. Volte para regar.",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,830,207,42),"Voltar ao jardim",func(): room=3; home(),TEAL,BG,15)
-	button(Rect2(245,830,207,42),"Praça dos Dracos",open_plaza,GOLD,BG,15)
+	button(Rect2(245,830,207,42),"Praça dos Felidracos",open_plaza,GOLD,BG,15)
 	refresh_garden()
 
 func refresh_garden()->void:
@@ -2635,7 +2635,7 @@ func draw_echo()->void:
 	brand("ECO ENCANTADO")
 	var col:=Color(Pet.SPECIES[pet.species].color)
 	label(Rect2(28,151,424,42),"Fale com "+pet.pet_name,27,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(28,194,424,26),"30 segundos de voz · sem acordar o Draco" if pet.sleeping else "Ele repete com uma voz cheia de magia!",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,194,424,26),"30 segundos de voz · sem acordar o Felidraco" if pet.sleeping else "Ele repete com uma voz cheia de magia!",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	art=make_art(Rect2(26,231,428,296),pet.species,"pet",4)
 	art.stage=pet.growth_stage()
 	art.cosmetic_style=pet.worn
@@ -2670,7 +2670,7 @@ func draw_echo()->void:
 func refresh_echo()->void:
 	if screen!="echo" or not is_instance_valid(echo_record_button) or not is_instance_valid(echo_session): return
 	var st:String=echo_session.state
-	echo_status.text=echo_session.message if pet.sound else "Ative os sons para ouvir seu Draco."
+	echo_status.text=echo_session.message if pet.sound else "Ative os sons para ouvir seu Felidraco."
 	echo_status.add_theme_color_override("font_color",Color("#ffc0ae") if st=="recording" else CREAM)
 	echo_record_button.text="Ativar sons" if not pet.sound else "Parar e ouvir" if st=="recording" else "Aguardando permissão..." if st=="permission" else "Preparando..." if st=="opening" else "Gravar outra fala" if st in ["ready","playing"] else "Gravar minha voz"
 	echo_record_button.disabled=st in ["permission","playing","opening"]
@@ -2793,13 +2793,13 @@ func draw_arcade_menu()->void:
 			trial_thumbnail(Rect2(33,y+5,151,122),j)
 			var title:=world_wrap(Rect2(194,y+9,249,60),TrialRules.TITLES[j],20,GOLD,DISPLAY_FONT)
 			title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-			label(Rect2(194,y+69,249,22),"4 Dracos · solo / online",13,CREAM,BOLD)
+			label(Rect2(194,y+69,249,22),"4 Felidracos · solo / online",13,CREAM,BOLD)
 			label(Rect2(194,y+95,249,25),"Jogar  ›",16,TEAL,BOLD)
 	var daily_key:String=pet.daily_game()
 	if arcade_page==4:
 		button(Rect2(28,731,245,60),"",open_competition_cup,Color("#355e6b"),CREAM,15,13)
 		menu_icon(Rect2(38,739,44,44),"cup_trophy")
-		label(Rect2(85,735,181,25),"COPA DOS DRACOS",15,GOLD,BOLD)
+		label(Rect2(85,735,181,25),"COPA DOS FELIDRACOS",12,GOLD,BOLD)
 		label(Rect2(85,760,181,22),"Copa clássica · 3 provas",12,CREAM,BOLD)
 	else:
 		button(Rect2(28,731,245,60),"",func():open_station(daily_key),Color("#4c534b"),CREAM,15,13)
@@ -2877,7 +2877,7 @@ func draw_cup_table(top_y:float,values:Array)->void:
 		label(Rect2(365,y+9,76,41),str(values[i]),23,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_competition_cup()->void:
-	label(Rect2(27,20,335,44),"Copa dos Dracos",31,GOLD,DISPLAY_FONT)
+	label(Rect2(27,20,335,44),"Copa dos Felidracos",26,GOLD,DISPLAY_FONT)
 	button(Rect2(365,25,87,37),"Voltar",return_from_cup,PANEL,CREAM,14,10)
 	scene_thumbnail(Rect2(28,78,424,180),3,true)
 	panel(Rect2(28,78,424,180),Color(0,0,0,0),14,GOLD)
@@ -2936,7 +2936,7 @@ func draw_competition_game()->void:
 	button(Rect2(366,19,91,43),"Pausa",pause_game,PANEL,CREAM,15,11)
 	var detail:=world_wrap(Rect2(25,65,430,49),GAME_INFO[game_kind][2],14,CREAM,BOLD)
 	detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	label(Rect2(27,122,218,30),"Copa · Prova %d/3" % (cup.cursor+1) if competition_in_cup else "Você + 3 Dracos IA",15,TEAL,BOLD)
+	label(Rect2(27,122,218,30),"Copa · Prova %d/3" % (cup.cursor+1) if competition_in_cup else "Você + 3 Felidracos IA",15,TEAL,BOLD)
 	game_timer_label=label(Rect2(248,118,90,39),"%02d s"%ceili(game_left),21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	game_score_label=label(Rect2(340,118,116,39),"0 pts",21,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(32,161,416,5),PANEL_DARK,2)
@@ -3008,7 +3008,7 @@ func draw_arcade_detail()->void:
 	var subtitle:="Meta: %d cristais · %d jogadas"%[60+(arcade_level-1)*12,18-(arcade_level-1)] if key=="match" else "Velocidade inicial +%d%% · deslize para desviar"%roundi((arcade_level-1)*3.0/19.0*100) if key=="dash" else "%d segundos · ritmo mais rápido"%ceili(Games.duration(key,arcade_level)) if Games.duration(key,arcade_level)>0 else "Sem relógio · desafios de lógica mais complexos"
 	label(Rect2(28,689,424,26),subtitle,14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,734,424,75),"Jogar com a projeção" if not pet.can_play() else "Jogar com "+pet.pet_name,func():start_game(key,arcade_level),TEAL,BG,22)
-	footer("Jogue sem gastar energia do Draco." if not pet.can_play() else "Fases avançam na partida." if key in Games.LIVE_LEVELS else "As próximas fases abrem com o recorde.")
+	footer("Jogue sem gastar energia do Felidraco." if not pet.can_play() else "Fases avançam na partida." if key in Games.LIVE_LEVELS else "As próximas fases abrem com o recorde.")
 
 func open_arcade_tutorial()->void:
 	if arcade_selected not in GAME_ORDER: return
@@ -3194,7 +3194,7 @@ func draw_game() -> void:
 	game_goal_fill=panel(Rect2(203,728,1,9),GOLD,5)
 	for mark in [5,12]: panel(Rect2(203+245*float(mark)/20-1,726,2,13),CREAM,1)
 	update_game_goal()
-	label(Rect2(25,756,430,28),"2 moedas/ponto · Sem gastar energia do Draco" if game_projection else "2 moedas por ponto · Energia %d%%"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,756,430,28),"2 moedas/ponto · Sem gastar energia do Felidraco" if game_projection else "2 moedas por ponto · Energia %d%%"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(25,800,430,55),"Encerrar e receber recompensa",finish_game,PANEL,CREAM,17,14)
 
 func update_game_goal()->void:
@@ -3340,8 +3340,8 @@ func draw_result() -> void:
 	button(Rect2(246,823,206,43),"Voltar para casa",func(): screen="house"; room=4; status=growth_announcement if not growth_announcement.is_empty() else "Que aventura!"; growth_announcement=""; redraw(),PANEL,CREAM,15)
 
 func score_caption()->String:
-	if game_kind=="dash": return "Encantics ✦ "+pet.pet_name+" · Disparada dos Cristais\n%d cristais e %dm!\n#Encantics #MeuDraco"%[game_hits,int(dash_result.get("meters",0))]
-	return "Encantics ✦ "+pet.pet_name+" · Draco de "+Pet.SPECIES[pet.species].element+"\n"+str(GAME_INFO[game_kind][0])+": %d/20 — %s!\n#Encantics #MeuDraco" % [game_hits,Games.medal_name(game_hits)]
+	if game_kind=="dash": return "Encantics ✦ "+pet.pet_name+" · Disparada dos Cristais\n%d cristais e %dm!\n#Encantics #MeuFelidraco"%[game_hits,int(dash_result.get("meters",0))]
+	return "Encantics ✦ "+pet.pet_name+" · Felidraco de "+Pet.SPECIES[pet.species].element+"\n"+str(GAME_INFO[game_kind][0])+": %d/20 — %s!\n#Encantics #MeuFelidraco" % [game_hits,Games.medal_name(game_hits)]
 
 func copy_score()->void:
 	DisplayServer.clipboard_set(score_caption())
@@ -3480,8 +3480,8 @@ func restore_progress()->void:
 func draw_progress()->void:
 	brand("PROGRESSO E PRIVACIDADE")
 	panel(Rect2(26,178,428,150),PANEL,18)
-	label(Rect2(42,190,396,34),"Seu Draco está seguro",21,CREAM,BOLD)
-	world_wrap(Rect2(42,232,396,90),"Todos jogam com as mesmas regras. O guardião cuida do Draco nas pausas, ele sempre pode se recuperar e você não perde seu amigo por ficar longe.",16,MUTED)
+	label(Rect2(42,190,396,34),"Seu Felidraco está seguro",21,CREAM,BOLD)
+	world_wrap(Rect2(42,232,396,90),"Todos jogam com as mesmas regras. O guardião cuida do Felidraco nas pausas, ele sempre pode se recuperar e você não perde seu amigo por ficar longe.",16,MUTED)
 	panel(Rect2(26,334,428,206),PANEL,18)
 	label(Rect2(42,346,396,30),"Cópia de segurança",20,CREAM,BOLD)
 	label(Rect2(42,380,396,24),"Guarde ou restaure o progresso deste aparelho.",14,MUTED)
@@ -3518,7 +3518,7 @@ func demo_balance()->void:
 	screen="house"
 	redraw()
 	if not is_instance_valid(art) or not is_instance_valid(art.world) or not art.world.request_balance_demo():
-		feedback("O Draco precisa estar acordado, saudável e descansado para brincar.",false)
+		feedback("O Felidraco precisa estar acordado, saudável e descansado para brincar.",false)
 
 func on_world_balance(phase:String)->void:
 	if screen!="house" or not is_instance_valid(art): return
@@ -3560,10 +3560,10 @@ func draw_network() -> void:
 		"unconfigured":["Servidor não configurado","Aguardando publicação da API.","O jogo continua disponível offline.",MUTED],
 		"idle":["Pronto para conectar","Toque abaixo para verificar o servidor.","Nenhuma conexão automática.",GOLD],
 		"checking":["Verificando conexão…","Aguarde a resposta do servidor.","Limite de espera: 5 segundos.",GOLD],
-		"online":["Conexão confirmada","A Rede Encantada respondeu corretamente.","Você pode continuar cuidando do Draco.",TEAL],
+		"online":["Conexão confirmada","A Rede Encantada respondeu corretamente.","Você pode continuar cuidando do Felidraco.",TEAL],
 		"offline":["Não foi possível conectar","Confira a internet e tente novamente.","Você pode jogar offline normalmente.",Color("#f3aaa0")],
 		"unavailable":["Servidor indisponível","A resposta não pôde ser validada.","Você pode jogar offline normalmente.",Color("#f3aaa0")],
-		"maintenance":["Rede em manutenção","O servidor está temporariamente em pausa.","Seu Draco continua disponível.",GOLD],
+		"maintenance":["Rede em manutenção","O servidor está temporariamente em pausa.","Seu Felidraco continua disponível.",GOLD],
 		"incompatible":["Protocolo incompatível","Uma atualização da rede será necessária.","O cuidado offline não será afetado.",Color("#f3aaa0")]
 	}
 	var data:Array=info.get(state,info.idle)
@@ -3636,6 +3636,16 @@ func world_wrap(rect:Rect2, value:String, fs:int=16, color:Color=MUTED, font:Fon
 	l.vertical_alignment=VERTICAL_ALIGNMENT_TOP
 	return l
 
+# Older published news can keep its wording in storage; only adapt its display.
+func world_felidraco_text(value:String)->String:
+	var pattern:=RegEx.create_from_string("\\b(Dracos|Draco|DRACOS|DRACO)\\b")
+	var replacements:={"Dracos":"Felidracos","Draco":"Felidraco","DRACOS":"FELIDRACOS","DRACO":"FELIDRACO"}
+	var matches:=pattern.search_all(value)
+	matches.reverse()
+	for hit in matches:
+		value=value.substr(0,hit.get_start())+str(replacements[hit.get_string()])+value.substr(hit.get_end())
+	return value
+
 func draw_world() -> void:
 	world_clock_key=world_view_key()
 	brand("REDE ENCANTADA")
@@ -3644,7 +3654,7 @@ func draw_world() -> void:
 	button(Rect2(246,209,206,47),"Notícias",func(): world_tab="news"; world_notice=""; redraw(),TEAL if world_tab=="news" else PANEL,BG if world_tab=="news" else CREAM,18)
 	var feed_state:String=world_feed.state
 	var fresh:bool=world_feed.fresh()
-	var state_message:Dictionary={"idle":"Toque em atualizar para abrir o mural.","checking":"Buscando novidades…","offline":"Sem conexão. Cuide do Draco normalmente.","unavailable":"Mural indisponível. Tente novamente.","maintenance":"O mural está em manutenção.","incompatible":"Atualize o jogo para acessar o mural.","unconfigured":"Servidor ainda não configurado.","stale":"Mural desatualizado. Atualize para resgatar."}
+	var state_message:Dictionary={"idle":"Toque em atualizar para abrir o mural.","checking":"Buscando novidades…","offline":"Sem conexão. Cuide do Felidraco normalmente.","unavailable":"Mural indisponível. Tente novamente.","maintenance":"O mural está em manutenção.","incompatible":"Atualize o jogo para acessar o mural.","unconfigured":"Servidor ainda não configurado.","stale":"Mural desatualizado. Atualize para resgatar."}
 	var msg:String="Mural atualizado • horário do servidor (UTC)" if fresh else state_message.get(feed_state,"Mural desatualizado. Atualize para resgatar.")
 	if not fresh and world_feed.has_snapshot and feed_state!="checking": msg="Última leitura • resgates indisponíveis"
 	panel(Rect2(28,268,424,39),PANEL_DARK,10,Color("#50676a"))
@@ -3662,21 +3672,21 @@ func draw_world() -> void:
 			var is_event:=world_tab=="events"
 			panel(Rect2(28,y,424,198),PANEL,18,Color("#8d815f") if is_event else Color("#526c70"),true)
 			menu_icon(Rect2(40,y+9,42,42),"daily" if is_event else "book")
-			label(Rect2(83,y+10,349,28),item.title,18,CREAM,BOLD)
+			label(Rect2(83,y+10,349,28),world_felidraco_text(item.title),18,CREAM,BOLD)
 			if is_event:
 				var opened:bool=world_feed.event_open(item)
 				var state_label:="ATIVO" if opened else "EM BREVE" if fresh and world_feed.current_time()<item.starts_at else "ENCERRADO" if fresh else "SEM CONFIRMAÇÃO"
 				label(Rect2(83,y+37,350,23),state_label+" • "+world_date(item.starts_at)+" a "+world_date(item.ends_at),12,TEAL if opened else GOLD,BOLD)
-				world_wrap(Rect2(43,y+65,394,59),item.body,15,MUTED)
+				world_wrap(Rect2(43,y+65,394,59),world_felidraco_text(item.body),15,MUTED)
 				var known:bool=WorldFeed.REWARDS.has(item.reward)
 				var claimed:bool=item.id in pet.world_claimed
 				var eligible:bool=known and pet.world_reward_eligible(item.reward)
-				var reward_label:="Recebido" if claimed else "Atualize o mural" if not fresh else "Em breve" if not opened else "Atualize o jogo" if not known else "Adote um Draco" if not pet.born else "Complete o desafio" if not eligible else "Resgatar +%d moedas" % int(WorldFeed.REWARDS[item.reward])
+				var reward_label:="Recebido" if claimed else "Atualize o mural" if not fresh else "Em breve" if not opened else "Atualize o jogo" if not known else "Adote um Felidraco" if not pet.born else "Complete o desafio" if not eligible else "Resgatar +%d moedas" % int(WorldFeed.REWARDS[item.reward])
 				var b:=button(Rect2(43,y+134,394,49),reward_label,world_claim.bind(item.id),GOLD,BG,16)
 				b.disabled=claimed or not opened or not eligible
 			else:
 				label(Rect2(83,y+37,350,23),world_date(item.published_at),13,TEAL,BOLD)
-				world_wrap(Rect2(43,y+69,394,104),item.body,18,CREAM)
+				world_wrap(Rect2(43,y+69,394,104),world_felidraco_text(item.body),18,CREAM)
 	label(Rect2(30,742,420,28),world_notice,14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var update:=button(Rect2(28,777,205,58),"Atualizando…" if feed_state=="checking" else "Atualizar mural",world_fetch,TEAL,BG,17)
 	update.disabled=feed_state in ["checking","unconfigured"]
@@ -3768,7 +3778,7 @@ func draw_account() -> void:
 	elif account_mode in ["login","delete"]:
 		panel(Rect2(28,280,424,345),PANEL,20,Color("#927b61") if account_mode=="delete" else Color("#58746c"))
 		label(Rect2(43,295,394,40),"Excluir conta?" if account_mode=="delete" else "Entre com seu código",23,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-		world_wrap(Rect2(43,350,394,92),"A exclusão é permanente; não apaga o Draco local. Confirme com seu código secreto." if account_mode=="delete" else "Cole o código que você guardou ao criar a Conta Encantada.",17,CREAM)
+		world_wrap(Rect2(43,350,394,92),"A exclusão é permanente; não apaga o Felidraco local. Confirme com seu código secreto." if account_mode=="delete" else "Cole o código que você guardou ao criar a Conta Encantada.",17,CREAM)
 		account_input_field(Rect2(43,448,394,56))
 		var submit:=button(Rect2(43,529,394,57),"Excluir definitivamente" if account_mode=="delete" else "Entrar",account_submit,Color("#e6a3a0") if account_mode=="delete" else GOLD,BG,18)
 		submit.disabled=busy or not account.available
@@ -3794,7 +3804,7 @@ func draw_account() -> void:
 		panel(Rect2(28,280,424,250),PANEL,20,Color("#58746c"))
 		menu_icon(Rect2(196,293,88,88),"account")
 		label(Rect2(43,385,394,38),"Crie sua identidade mágica",23,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-		world_wrap(Rect2(48,433,384,84),"Sem nome real, e-mail ou telefone. O acesso usa um código secreto; o progresso do Draco continua local.",16,MUTED)
+		world_wrap(Rect2(48,433,384,84),"Sem nome real, e-mail ou telefone. O acesso usa um código secreto; o progresso do Felidraco continua local.",16,MUTED)
 		var create:=button(Rect2(28,550,424,55),"Criar Conta Encantada",begin_account,GOLD,BG,19)
 		create.disabled=busy or not account.available
 		var login:=button(Rect2(28,618,424,55),"Já tenho um código",func(): account_mode="login"; redraw(),TEAL,BG,18)
@@ -3802,7 +3812,7 @@ func draw_account() -> void:
 		var retry:=button(Rect2(28,686,424,46),"Verificar disponibilidade",func(): account.check_status(),PANEL,TEAL,16)
 		retry.disabled=busy
 		button(Rect2(28,755,424,58),"Voltar",func(): open_network(network_return),PANEL,CREAM,18)
-	footer("Conta opcional • nada do Draco vai para o servidor")
+	footer("Conta opcional • nada do Felidraco vai para o servidor")
 
 func open_cloud() -> void:
 	# Prototype preview only. Opening this screen never makes a request.
@@ -3831,9 +3841,9 @@ func draw_cloud() -> void:
 	panel(Rect2(28,427,424,190),PANEL_DARK,18,Color("#57756c"))
 	label(Rect2(44,438,392,30),"O cofre vai proteger",20,CREAM,BOLD)
 	for i in range(4):
-		var texts=["Dracos, idade e estados de cuidado","Ovos, gerações e memórias","Moedas, itens, recordes e jardim","Cópias com revisão, sem sobrescrever"]
+		var texts=["Felidracos, idade e estados de cuidado","Ovos, gerações e memórias","Moedas, itens, recordes e jardim","Cópias com revisão, sem sobrescrever"]
 		label(Rect2(44,475+i*31,390,29),"• "+texts[i],15,TEAL if i==3 else CREAM,REG)
-	var detail:="Simule sem enviar nada ao servidor." if cloud_summary.is_empty() else "%d Dracos • %d memórias • %d moedas%s" % [int(cloud_summary.dracos),int(cloud_summary.memories),int(cloud_summary.coins)," • ovo" if cloud_summary.egg else ""]
+	var detail:="Simule sem enviar nada ao servidor." if cloud_summary.is_empty() else "%d Felidracos • %d memórias • %d moedas%s" % [int(cloud_summary.dracos),int(cloud_summary.memories),int(cloud_summary.coins)," • ovo" if cloud_summary.egg else ""]
 	label(Rect2(34,628,412,32),detail,15,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var preview:=button(Rect2(28,666,424,55),"Validar cópia local (simulação)",preview_cloud_archive,TEAL,BG,17)
 	preview.disabled=CloudClient.RELEASED
@@ -3857,7 +3867,7 @@ func open_growth() -> void:
 	redraw()
 
 func draw_growth() -> void:
-	brand("CRESCIMENTO DO DRACO")
+	brand("CRESCIMENTO DO FELIDRACO")
 	label(Rect2(25,151,430,40),pet.pet_name+" está crescendo",26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,194,430,28),str(pet.profile().trait)+" • Vínculo "+str(floori(pet.bond))+"% • "+pet.format_age(pet.growth_seconds),16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var current:int=pet.growth_stage()
@@ -3950,7 +3960,7 @@ func memorial_move(step:int) -> void:
 
 func draw_memorial() -> void:
 	brand("ÁLBUM DE MEMÓRIAS")
-	label(Rect2(25,151,430,44),"Dracos que fizeram história",26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,151,430,44),"Felidracos que fizeram história",26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,197,430,27),"%d lembrança%s" % [pet.legacy.size(),"" if pet.legacy.size()==1 else "s"],16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	if pet.legacy.is_empty():
 		var m=make_art(Rect2(55,255,370,335),pet.species,"farewell",3)
@@ -3981,7 +3991,7 @@ func draw_memorial() -> void:
 	button(Rect2(28,813,424,49),"Voltar à coleção" if pet.born else "Voltar à escolha",open_collection if pet.born else home,TEAL,BG,18)
 
 func draw_collection() -> void:
-	brand("SANTUÁRIO DOS DRACOS")
+	brand("SANTUÁRIO DOS FELIDRACOS")
 	label(Rect2(25,153,430,38),"Minha coleção",30,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,195,430,26),"%d/6 elementos • %d no lar • %d moedas" % [pet.discovered_count(),pet.owned_count(),pet.coins],15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var needs_attention:=0
@@ -3997,17 +4007,17 @@ func draw_collection() -> void:
 		var mini=make_art(Rect2(x+7,y+5,83,102),spec,"pet_icon" if owned else "egg_icon")
 		if owned: mini.stage=pet.growth_stage_for(float(c.get("growth_seconds",0.0)))
 		label(Rect2(x+91,y+16,109,28),Pet.SPECIES[spec].element if owned else "Novo ovo",16,col,BOLD)
-		label(Rect2(x+91,y+46,109,24),str(c.get("name","Draco")) if owned else "Vaga livre",14,CREAM,BOLD)
+		label(Rect2(x+91,y+46,109,24),str(c.get("name","Felidraco")) if owned else "Vaga livre",14,CREAM,BOLD)
 		if owned:
 			var diagnosis:String=Catalog.diagnosis(c.needs,str(c.get("condition","healthy")))
 			var priority:int=Guide.priority(c.needs,diagnosis,bool(c.sleeping))
 			if priority>=0: needs_attention+=1
 			var resident_status:String=Guide.SHORT_NEEDS[priority]+"!" if priority>=0 else "Dormindo" if c.sleeping else Pet.GROWTH_STAGES[pet.growth_stage_for(float(c.get("growth_seconds",0.0)))]
 			label(Rect2(x+91,y+72,109,22),resident_status,12,Color("#ff9696") if priority>=0 else MUTED,BOLD)
-		label(Rect2(x+8,y+106,191,28),"EM CASA" if is_active else "Visitar Draco" if owned else "Retomar ovo" if incubation_species>=0 else "Incubar • %d M" % Pet.EGG_PRICE,14,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	var sanctuary_status:="Cada Draco vive sua própria jornada."
+		label(Rect2(x+8,y+106,191,28),"EM CASA" if is_active else "Visitar Felidraco" if owned else "Retomar ovo" if incubation_species>=0 else "Incubar • %d M" % Pet.EGG_PRICE,14,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var sanctuary_status:="Cada Felidraco vive sua própria jornada."
 	if needs_attention>0:
-		sanctuary_status="1 Draco precisa de cuidados." if needs_attention==1 else "%d Dracos precisam de cuidados." % needs_attention
+		sanctuary_status="1 Felidraco precisa de cuidados." if needs_attention==1 else "%d Felidracos precisam de cuidados." % needs_attention
 	label(Rect2(25,712,430,35),collection_notice if not collection_notice.is_empty() else sanctuary_status,13,GOLD if needs_attention>0 else MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	icon_button(Rect2(28,760,135,59),"Ateliê","brush",open_wardrobe,GOLD,BG,17)
 	button(Rect2(171,760,135,59),"Memórias",open_memorial,PANEL,CREAM,17)
@@ -4083,7 +4093,7 @@ func draw_decor()->void:
 		label(Rect2(95,y+4,239,28),d.name,17,CREAM,BOLD)
 		label(Rect2(95,y+32,246,24),d.desc,13,MUTED)
 		label(Rect2(326,y+9,98,41),"Equipado" if pet.room_decor==key else "Equipar" if key in pet.decor_owned else "%d M" % d.price,14,col,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-	label(Rect2(28,786,424,26),decor_notice if not decor_notice.is_empty() else "Cada Draco escolhe seu próprio ambiente.",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,786,424,26),decor_notice if not decor_notice.is_empty() else "Cada Felidraco escolhe seu próprio ambiente.",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,819,424,49),"Voltar ao ateliê",open_wardrobe,PANEL,CREAM,17)
 
 func open_achievements()->void:
@@ -4165,7 +4175,7 @@ func draw_daily() -> void:
 		label(Rect2(42,y+99,230,30),"%d / %d concluído" % [progress,goal],14,TEAL,BOLD)
 		var b:=button(Rect2(285,y+76,152,58),"Recebido" if claimed else "Resgatar +%d" % task.coins,func(): claim_task(key),GOLD,BG,15,13)
 		b.disabled=claimed or progress<goal
-	button(Rect2(28,724,154,42),"Meu Draco  ›",open_habits,PANEL,GOLD,15,11)
+	button(Rect2(28,724,154,42),"Meu Felidraco  ›",open_habits,PANEL,GOLD,15,11)
 	label(Rect2(187,727,265,38),daily_notice if daily_notice!="" else "Sem pressão: jogue quando quiser.",12,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,773,205,59),"Jogo do dia",func(): start_game(pet.daily_game()),GOLD,BG,18)
 	button(Rect2(241,773,211,59),"Voltar",home,TEAL,BG,18)
@@ -4203,7 +4213,7 @@ func draw_habits()->void:
 	world_wrap(Rect2(36,714,408,58),"As preferências aparecem com a convivência e podem mudar. Não é preciso completar nenhuma lista.",15,MUTED)
 	button(Rect2(28,791,207,55),"Diário",open_daily,PANEL,CREAM,17)
 	button(Rect2(246,791,206,55),"Voltar ao lar",home,TEAL,BG,17)
-	footer("Cada Draco tem sua própria história.")
+	footer("Cada Felidraco tem sua própria história.")
 
 func open_photo() -> void:
 	photo_pose="happy"
@@ -4212,7 +4222,7 @@ func open_photo() -> void:
 	redraw()
 
 func photo_caption() -> String:
-	return "Conheça "+pet.pet_name+", meu "+Pet.SPECIES[pet.species].kind+" no Encantics! "+pet.stage()+" • Nível "+str(pet.level())+" • "+str(pet.discovered_count())+"/6 Dracos descobertos. Qual elemento você escolheria?"
+	return "Conheça "+pet.pet_name+", meu "+Pet.SPECIES[pet.species].kind+" no Encantics! "+pet.stage()+" • Nível "+str(pet.level())+" • "+str(pet.discovered_count())+"/6 Felidracos descobertos. Qual elemento você escolheria?"
 
 func photo_select_pose(pose:String) -> void:
 	photo_pose=pose
@@ -4240,7 +4250,7 @@ func perform_share()->void:
 # --- Compartilhar conquistas, resultados, foto e Eco ---
 # So acao explicita: toque em Compartilhar -> confirmacao com previa ->
 # folha nativa (plugin) ou arquivo salvo + legenda copiada (fallback).
-# Cartao e legenda nunca levam nome do Draco nem dado da crianca.
+# Cartao e legenda nunca levam nome do Felidraco nem dado da crianca.
 func share_handoff_active()->bool:
 	return share_handoff_until>Time.get_ticks_msec()
 
@@ -4253,7 +4263,7 @@ func open_share_result()->void:
 	var kind_name:=str(GAME_INFO[game_kind][0])
 	open_share(card_payload(kind_name,"Medalha de "+Games.medal_name(game_hits) if game_hits>=5 else "Bela aventura!",
 		"%d/20 pontos · Nível %d" % [game_hits,game_difficulty],
-		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" fez %d/20 em %s — %s! #Encantics #MeuDraco" % [game_hits,kind_name,Games.medal_name(game_hits)],
+		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" fez %d/20 em %s — %s! #Encantics #MeuFelidraco" % [game_hits,kind_name,Games.medal_name(game_hits)],
 		"encantics-"+game_kind,Games.medal(game_hits),"trophy",Games.medal_color(game_hits)))
 
 func open_share_dash()->void:
@@ -4262,7 +4272,7 @@ func open_share_dash()->void:
 	var points:int=int(dash_result.get("points",Games.dash_points(crystals)))
 	open_share(card_payload("Disparada dos Cristais","Medalha de "+Games.medal_name(points) if points>=5 else "Corrida concluída!",
 		"%d cristais · %d m" % [crystals,meters],
-		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" coletou %d cristais e correu %d m na Disparada dos Cristais! #Encantics #MeuDraco" % [crystals,meters],
+		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" coletou %d cristais e correu %d m na Disparada dos Cristais! #Encantics #MeuFelidraco" % [crystals,meters],
 		"encantics-disparada",Games.medal(points),"trophy",Games.medal_color(points)))
 
 func open_share_competition()->void:
@@ -4270,15 +4280,15 @@ func open_share_competition()->void:
 	var rank:int=CompetitionCup.placements(values)[0]
 	var kind_name:=str(GAME_INFO[game_kind][0])
 	open_share(card_payload(kind_name,"%dº lugar na prova" % rank,
-		"Medalha de "+Games.medal_name(game_hits) if game_hits>=5 else "Copa dos Dracos",
-		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" ficou em %dº lugar em %s! #Encantics #MeuDraco" % [rank,kind_name],
+		"Medalha de "+Games.medal_name(game_hits) if game_hits>=5 else "Copa dos Felidracos",
+		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" ficou em %dº lugar em %s! #Encantics #MeuFelidraco" % [rank,kind_name],
 		"encantics-"+game_kind,Games.medal(game_hits),"cup_trophy",Games.medal_color(game_hits)))
 
 func open_share_cup()->void:
 	var rank:int=CompetitionCup.placements(cup.totals)[0]
-	open_share(card_payload("Copa dos Dracos","Campeão da copa!" if rank==1 else "%dº lugar na copa" % rank,
+	open_share(card_payload("Copa dos Felidracos","Campeão da copa!" if rank==1 else "%dº lugar na copa" % rank,
 		"%d pontos em 3 provas" % int(cup.totals[0]),
-		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" terminou a Copa dos Dracos em %dº lugar, com %d pontos! #Encantics #MeuDraco" % [rank,int(cup.totals[0])],
+		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" terminou a Copa dos Felidracos em %dº lugar, com %d pontos! #Encantics #MeuFelidraco" % [rank,int(cup.totals[0])],
 		"encantics-copa",3 if rank==1 else 2 if rank==2 else 1,"cup_trophy",GOLD))
 
 func open_share_medals()->void:
@@ -4287,18 +4297,18 @@ func open_share_medals()->void:
 	var tier:=3 if golds>0 else 2 if pet.medal_count(medal_species,2)>0 else 1
 	open_share(card_payload("Atlas de Medalhas","Maestria de "+str(Pet.SPECIES[medal_species].element),
 		"%d medalhas · %d de ouro" % [total,golds],
-		"Encantics ✦ Meu "+str(Pet.SPECIES[medal_species].kind)+" já tem %d medalhas no Atlas, %d de ouro! #Encantics #MeuDraco" % [total,golds],
+		"Encantics ✦ Meu "+str(Pet.SPECIES[medal_species].kind)+" já tem %d medalhas no Atlas, %d de ouro! #Encantics #MeuFelidraco" % [total,golds],
 		"encantics-medalhas",tier,"trophy",Color(Pet.SPECIES[medal_species].color),medal_species))
 
 func open_share_achievement(a:Dictionary)->void:
 	open_share(card_payload(str(a.name),"Conquista do Livro de Conquistas",str(a.desc),
-		"Encantics ✦ Conquista desbloqueada: "+str(a.name)+"! #Encantics #MeuDraco",
+		"Encantics ✦ Conquista desbloqueada: "+str(a.name)+"! #Encantics #MeuFelidraco",
 		"encantics-conquista-"+str(a.key),0,"achievements",Color(str(a.color))))
 
 func open_share_photo()->void:
 	open_share(card_payload("Momento Encantado",pet.stage()+" · Nível "+str(pet.level()),
 		"%d/6 elementos descobertos" % pet.discovered_count(),
-		"Encantics ✦ Conheça meu "+str(Pet.SPECIES[pet.species].kind)+"! Qual elemento você escolheria? #Encantics #MeuDraco",
+		"Encantics ✦ Conheça meu "+str(Pet.SPECIES[pet.species].kind)+"! Qual elemento você escolheria? #Encantics #MeuFelidraco",
 		"encantics-foto",0,"camera",Color(Pet.SPECIES[pet.species].color)))
 
 func open_share_echo()->void:
@@ -4306,7 +4316,7 @@ func open_share_echo()->void:
 	var style_name:String=EchoDSP.STYLE_NAMES[maxi(0,EchoDSP.STYLES.find(echo_session.style))]
 	open_share({"kind":"audio","title":"Eco Encantado","subtitle":"Voz "+style_name,
 		"detail":"%.1f segundos de áudio" % echo_session.clip.get_length(),
-		"caption":"Encantics ✦ Ouça a voz engraçada do meu "+str(Pet.SPECIES[pet.species].kind)+" no Eco Encantado! #Encantics #MeuDraco",
+		"caption":"Encantics ✦ Ouça a voz engraçada do meu "+str(Pet.SPECIES[pet.species].kind)+" no Eco Encantado! #Encantics #MeuFelidraco",
 		"filename":"encantics-eco-"+echo_session.style,"species":pet.species,"stage":pet.growth_stage()})
 
 # Renderiza o cartao no proprio jogo (SubViewport 1080x1350).
@@ -4511,7 +4521,7 @@ func draw_photo() -> void:
 	button(Rect2(28,762,137,51),"Compartilhar",open_share_photo,GOLD,BG,14,12)
 	button(Rect2(173,762,137,51),"Legenda",copy_caption,PANEL,CREAM,14,12)
 	button(Rect2(318,762,134,51),"WhatsApp",share_whatsapp,TEAL,BG,14,12)
-	status_label=label(Rect2(25,816,430,23),photo_notice if not photo_notice.is_empty() else "O cartão vai sem o nome do Draco.",12,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	status_label=label(Rect2(25,816,430,23),photo_notice if not photo_notice.is_empty() else "O cartão vai sem o nome do Felidraco.",12,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,842,424,42),"Voltar",home,PANEL,CREAM,15,11)
 
 func play_game_foley(kind:String,volume:float=-9.0)->void:
@@ -4713,7 +4723,7 @@ func social_react(kind:String)->void:
 		var reaction:Array=SocialPreview.GESTURES[kind]
 		social_art.react(reaction[1],reaction[0])
 		if is_instance_valid(social_feedback): social_feedback.text="Demonstração: "+reaction[0]
-	elif is_instance_valid(social_feedback): social_feedback.text="Espere o Draco terminar o gesto."
+	elif is_instance_valid(social_feedback): social_feedback.text="Espere o Felidraco terminar o gesto."
 
 func social_scene(rect:Rect2,species:int,which_room:int)->Control:
 	var preview:=Art.new()
@@ -4750,7 +4760,7 @@ func draw_social_menu()->void:
 	panel(Rect2(28,512,424,130),PANEL_DARK,18,Color("#776b4b"))
 	menu_icon(Rect2(38,524,63,63),"camera")
 	label(Rect2(108,524,332,34),"Minha vitrine",22,GOLD,DISPLAY_FONT)
-	label(Rect2(108,559,329,24),"Escolha um Draco e um cenário.",15,MUTED)
+	label(Rect2(108,559,329,24),"Escolha um Felidraco e um cenário.",15,MUTED)
 	button(Rect2(108,593,327,36),"Montar prévia",func(): social_page("portrait"),PANEL,CREAM,16,10)
 	panel(Rect2(28,658,424,106),Color("#1b3740"),17,Color("#54696a"))
 	label(Rect2(38,664,404,29),"Expedições e duelos",20,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -4764,7 +4774,7 @@ func draw_social_portrait()->void:
 	label(Rect2(28,188,424,27),"APENAS VISUAL · NÃO PUBLICADA",13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(28,224,424,286),PANEL,20,TEAL.darkened(.5))
 	social_scene(Rect2(37,233,406,268),social_preview.species,social_preview.room)
-	label(Rect2(29,520,422,29),"Escolha um Draco",19,CREAM,BOLD)
+	label(Rect2(29,520,422,29),"Escolha um Felidraco",19,CREAM,BOLD)
 	for i in range(6):
 		var x:=28+(i%3)*145
 		var y:=555+int(i/3)*48
@@ -4800,7 +4810,7 @@ func draw_social_visit()->void:
 		gesture_button.tooltip_text=titles[i]
 		menu_icon(Rect2(x+39,648,56,56),icons[i])
 		label(Rect2(x+3,702,128,24),titles[i],15,colors[i],BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	social_feedback=label(Rect2(29,736,422,34),"Toque para ver a reação do Draco.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
+	social_feedback=label(Rect2(29,736,422,34),"Toque para ver a reação do Felidraco.",15,MUTED,REG,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,791,424,50),"Voltar ao jardim",func(): social_page("menu"),TEAL,BG,18)
 	footer("Nenhuma visita, gesto ou recompensa é registrada")
 
@@ -4994,7 +5004,7 @@ func draw_journey()->void:
 		var mini=make_art(Rect2(154,340,172,154),pet.species,"pet_icon")
 		mini.stage=pet.growth_stage()
 		label(Rect2(33,500,414,44),"Lenda de Encantics!",30,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-		var msg:=world_wrap(Rect2(50,552,380,75),"Todos os capítulos foram concluídos. Continue cuidando, explorando e colecionando medalhas com seus Dracos.",17,CREAM,BOLD)
+		var msg:=world_wrap(Rect2(50,552,380,75),"Todos os capítulos foram concluídos. Continue cuidando, explorando e colecionando medalhas com seus Felidracos.",17,CREAM,BOLD)
 		msg.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		var ch:Dictionary=Trails.CHAPTERS[chapter]
@@ -5052,7 +5062,7 @@ func enter_trail(region:int)->void:
 		if not pet.trail_ours():
 			var slot:int=pet.trails.active.slot
 			if not pet.switch_slot(slot,now()) or not pet.trail_ours():
-				trails_notice="O Draco desta trilha não está no santuário."
+				trails_notice="O Felidraco desta trilha não está no santuário."
 				redraw()
 				return
 	else:
@@ -5169,8 +5179,8 @@ func move_trail(target:int)->void:
 			redraw()
 			return
 		"care": trails_notice=refusal_phrase(result.reason)+" A trilha fica salva."
-		"owner": trails_notice="Esta trilha pertence a outro Draco."
-		"adjacent": trails_notice="Escolha uma casa ao lado do Draco."
+		"owner": trails_notice="Esta trilha pertence a outro Felidraco."
+		"adjacent": trails_notice="Escolha uma casa ao lado do Felidraco."
 		"wall": trails_notice="A rocha bloqueia essa passagem. Procure outro caminho."
 		"closed": trails_notice="O portal abrirá quando você tiver as 3 runas."
 		"budget": trails_notice="Faltam passos. Use a magia ou procure outro caminho."
@@ -5224,12 +5234,12 @@ func draw_trail_result()->void:
 		label(Rect2(40,660,400,26),"Alegria e vínculo aumentaram!",14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		label(Rect2(40,510,400,40),"%d/3 runas encontradas"%int(trail_result.runes),25,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-		var msg:=world_wrap(Rect2(52,567,376,92),"Os passos acabaram. Seu Draco está a salvo. Planeje outro caminho ou use magia na próxima tentativa.",18,CREAM,BOLD)
+		var msg:=world_wrap(Rect2(52,567,376,92),"Os passos acabaram. Seu Felidraco está a salvo. Planeje outro caminho ou use magia na próxima tentativa.",18,CREAM,BOLD)
 		msg.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	var next_region:=region+1 if won and region<5 else region
 	button(Rect2(28,716,424,55),"Próxima trilha" if next_region!=region else "Tentar novamente",func(): screen="trails"; enter_trail(next_region),GOLD,BG,19,13)
 	button(Rect2(28,784,206,67),"Ver o mapa",open_trails,TEAL,BG,18,13)
-	button(Rect2(244,784,208,67),"Cuidar do Draco",home,PANEL,CREAM,17,13)
+	button(Rect2(244,784,208,67),"Cuidar do Felidraco",home,PANEL,CREAM,17,13)
 
 # A true pause freezes the arena, its timer and touch input without creating
 # a new round. App background automatically pauses instead of burning time.
@@ -5359,7 +5369,7 @@ func draw_dash_result()->void:
 	panel(Rect2(28,573,424,109),PANEL_DARK,13,Color("#655071"))
 	label(Rect2(40,580,400,30),"Maior marca: %d cristais  ·  %dm"%[best.crystals,best.meters],16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(40,611,400,26),"%d desafios desviados · Combo %d"%[int(dash_result.get("dodged",0)),int(dash_result.get("combo",0))],14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	var msg:String="O Draco precisa descansar." if why=="tired" else "Hora de comer antes de correr." if why=="hungry" else "O Draco se recuperou dos obstáculos." if why=="collision" else "Uma aventura favorita!" if crystals>0 and pet.learned_preference("game")=="dash" else "Até a próxima corrida!"
+	var msg:String="O Felidraco precisa descansar." if why=="tired" else "Hora de comer antes de correr." if why=="hungry" else "O Felidraco se recuperou dos obstáculos." if why=="collision" else "Uma aventura favorita!" if crystals>0 and pet.learned_preference("game")=="dash" else "Até a próxima corrida!"
 	label(Rect2(40,641,400,29),msg,14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(28,690,424,28),"Energia %d%%  ·  Ouro: 60 cristais"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,733,424,57),"Próximo nível · %d"%next_game_level() if next_game_level()>game_initial_difficulty else "Correr novamente",func(): start_game("dash",next_game_level()),GOLD,BG,20,13)
@@ -5383,7 +5393,7 @@ func open_trial_detail(index:int)->void:
 func draw_trials_menu()->void:
 	label(Rect2(26,18,340,48),"Arenas Míticas",33,GOLD,DISPLAY_FONT)
 	button(Rect2(365,23,88,40),"Voltar",open_arcade,PANEL,CREAM,15,11)
-	label(Rect2(27,74,426,32),"Solo contra 3 Dracos · salas online privadas",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(27,74,426,32),"Solo contra 3 Felidracos · salas online privadas",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(3):
 		var y:=120.0+i*230
 		button(Rect2(28,y,424,213),"",func():open_trial_detail(i),PANEL_DARK,CREAM,15,15)
@@ -5471,7 +5481,7 @@ func on_trial_online_started()->void:
 	trial_result={};trial_reward=0;screen="trials_game";redraw()
 func draw_trials_game()->void:
 	var i:=trial_index()
-	var short:String=["Pico das Escamas","Guardião Acorrentado","Voo da Mamãe Draco"][i]
+	var short:String=["Pico das Escamas","Guardião Acorrentado","Voo da Mamãe Felidraco"][i]
 	label(Rect2(18,15,354,42),short,24,GOLD,DISPLAY_FONT)
 	trial_timer=label(Rect2(365,15,95,42),"%02d s"%int(TrialRules.DURATIONS[i]),20,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(20,61,290,32),"Sala privada · tempo real" if trial_online else "Você × 3 rivais · "+["Fácil","Normal","Difícil"][trial_level-1],14,CREAM,BOLD)

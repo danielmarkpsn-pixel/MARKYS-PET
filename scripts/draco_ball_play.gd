@@ -13,7 +13,7 @@ static func run_scale(stage:int)->float:
 
 static func round_seconds(species:int,stage:int)->float:
 	# Includes looking and preparation; adults get less active pursuit
-	# than younger Dracos but enough time to cross the room once.
+	# than younger Felidracos but enough time to cross the room once.
 	return maxf(3.6,Personality.chase_seconds(species,stage)+1.4)
 
 static func reach(width:float)->float:

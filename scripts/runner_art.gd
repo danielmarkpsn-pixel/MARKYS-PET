@@ -1,7 +1,6 @@
 extends RefCounted
 # Original back-facing sprites, generated specifically for Encantics.
 # Keep each cell center and planted-foot baseline stable across the gait.
-const Design=preload("res://scripts/draco_design.gd")
 const A_PATH:="res://assets/runner_rear_a.webp"
 const B_PATH:="res://assets/runner_rear_b.webp"
 const PROPS_PATH:="res://assets/runner_props.webp"
@@ -61,12 +60,11 @@ static func frame_info(species:int,height:float,phase:float,action:="run")->Dict
 	return {"tex":tex,"path":path,"region":region,"rect":Rect2(pos,wh),"scale":factor}
 
 static func rear(canvas:CanvasItem,foot:Vector2,species:int,height:float,phase:float,alpha:=1.0,action:="run")->void:
-	var info:=Design.form(species,1,"rear")
-	var region:Rect2=info.region
-	var h:=height*(.60 if action=="slide" else 1.0)
-	var wh:=region.size*h/maxf(1.0,region.size.y)
-	var rect:=Rect2(foot-Vector2(wh.x*.5,wh.y),wh)
-	Design.draw(canvas,info,rect,phase*.71,phase,1.0 if action=="run" else .35,Color(1,1,1,alpha),0,0,Vector2.ZERO,species,1,"rear")
+	var frame:=frame_info(species,height,phase,action)
+	if frame.is_empty():return
+	var rect:Rect2=frame.rect
+	rect.position+=foot
+	canvas.draw_texture_rect_region(frame.tex,rect,frame.region,Color(1,1,1,alpha))
 
 static func prop(canvas:CanvasItem,foot:Vector2,id:int,height:float,tint:=Color.WHITE)->bool:
 	var tex:=atlas(PROPS_PATH)

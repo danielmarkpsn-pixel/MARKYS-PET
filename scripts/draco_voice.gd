@@ -1,6 +1,6 @@
 extends RefCounted
 class_name DracoVoice
-# Draco voice built from real CC0 recordings (creature cute/grunt/burble,
+# Felidraco voice built from real CC0 recordings (creature cute/grunt/burble,
 # cat chirp/meow/purr, yawn — see docs/SONS-FONTES-E-LICENCAS.md), sequenced
 # as syllables and reshaped per species/stage/emotion with pitch, a formant-
 # style EQ tilt and breath/purr layers. No sine beeps: the rhythm-game notes

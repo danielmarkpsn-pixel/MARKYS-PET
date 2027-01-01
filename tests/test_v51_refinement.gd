@@ -1,6 +1,7 @@
 extends SceneTree
 const Rules=preload("res://scripts/dragon_trials_state.gd")
-const Design=preload("res://scripts/draco_design.gd")
+const Runner=preload("res://scripts/runner_art.gd")
+const Pet=preload("res://scripts/pet_state.gd")
 const Voice=preload("res://scripts/draco_voice.gd")
 const Birth=preload("res://scripts/draco_birth_motion.gd")
 const Rig=preload("res://scripts/draco_motion_library.gd")
@@ -15,10 +16,20 @@ func check(ok:bool,what:String)->void:
 func run()->void:
 	check(Rig.sample("flight",0)[3]<-.5 and Rig.sample("flight",.5)[3]>.7,"Blender baked wing cycle")
 	check(Rig.sample("walk",0)[5]!=Rig.sample("walk",0)[6] and Rig.sample("walk",0)==Rig.sample("walk",1),"baked alternating and seamless gait")
+	var poses:=Board.new()
 	for spec in range(6):
-		for f in [Design.form(spec,0),Design.form(spec,4),Design.form(spec,1,"rest"),Design.form(spec,1,"rear")]:
-			check(f.tex!=null and f.region.size.x>100 and f.region.size.y>100,"original sprite %d"%spec)
+		for form in range(5):
+			var f:=poses.pose_resources(spec,form)
+			check(f.stand!=null and f.walk!=null and f.jump!=null and f.region.has_area() and f.walk_frames.size()==20 and f.jump_frames.size()==20,"restored stage and motion %d/%d"%[spec,form])
+		var run_a:=Runner.frame_info(spec,50,0.0)
+		var run_b:=Runner.frame_info(spec,50,.6)
+		var jump:=Runner.frame_info(spec,50,0.0,"jump")
+		var crouch:=Runner.frame_info(spec,50,0.0,"slide")
+		check(run_a.path!=run_b.path and jump.path!=run_a.path and crouch.path!=jump.path,"distinct rear movement frames %d"%spec)
+		check(str(Pet.SPECIES[spec].kind).begins_with("Felidraco"),"official creature identity %d"%spec)
 		check(Voice.creature_sample("hungry",spec,1,0)!=null,"creature Foley %d"%spec)
+	poses.free()
+	check(Rules.TITLES[2].contains("Felidraco") and Games.INFO.rhythm[0].contains("Felidracos"),"updated game names")
 	var sim:=Rules.new();sim.setup("vault",[0,1,2,3],[],1,123);sim.begin()
 	sim.items.clear();sim.item_due=99;sim.power_due=99
 	var a:=sim.players[0];a.p=Rules.CENTER+Vector2(0,-94);a.crystals=20
@@ -53,7 +64,11 @@ func run()->void:
 	for key in Games.ORDER:
 		check(Games.phase_name(key,1)!=Games.phase_name(key,2) and Games.phase_name(key,2)!=Games.phase_name(key,3),"named phases for "+key)
 	var ui=Scene.instantiate();ui.pet.save_path="user://v51_test.json";root.add_child(ui);await process_frame
-	ui.pet.start(0,"Fagulha",ui.now());ui.screen="house";ui.redraw();await process_frame
+	ui.pet.start(0,"Draco",ui.now());ui.screen="house";ui.redraw();await process_frame
+	check(ui.pet.pet_name=="Draco","custom names remain untouched")
+	check(ui.world_felidraco_text("Dracos FELIDRACO Draco e Felidraco DRACOS")=="Felidracos FELIDRACO Felidraco e Felidraco FELIDRACOS","historic news display migration")
+	ui.art.load_movement()
+	check(ui.art.walk_cycle_regions.size()==20 and ui.art.jump_cycle_regions.size()==20,"home motion restored")
 	ui.pet_says("Eu tô com fome, me alimenta?",true)
 	check(ui.art.speech_text=="Eu tô com fome, me alimenta?" and ui.art.speech_until>ui.art.t,"direct speech bubble with expiry")
 	ui.release_presentation_audio();ui.queue_free();await process_frame

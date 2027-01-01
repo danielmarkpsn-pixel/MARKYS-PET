@@ -43,7 +43,7 @@ static func severity(stat:int, amount:float) -> int:
 static func warning(n:Array, diagnosis:String, sleeping:bool) -> String:
 	var p:=priority(n,diagnosis,sleeping)
 	if p<0: return ""
-	if sleeping: return "Acorde seu Draco para cuidar dele!"
+	if sleeping: return "Acorde seu Felidraco para cuidar dele!"
 	if n[4]<=25:
 		match p:
 			0: return "URGENTE: saúde crítica! Alimente primeiro."
@@ -51,9 +51,9 @@ static func warning(n:Array, diagnosis:String, sleeping:bool) -> String:
 			2: return "URGENTE: saúde crítica! Hora de dormir."
 			_: return "URGENTE: saúde crítica! Procure a poção."
 	match p:
-		0: return "Muita fome! Alimente seu Draco." if n[0]<15 else "Está com fome. Hora de comer!"
-		1: return "Muito sujo! Leve seu Draco ao banho." if n[1]<15 else "Está sujo. Hora do banho!"
-		2: return "Exausto! Seu Draco precisa dormir." if n[2]<15 else "Está com sono. Hora de descansar!"
-		4: return "Seu Draco está doente. Precisa de cuidados." if n[4]<60 else "Em recuperação. Abra a ficha de saúde."
+		0: return "Muita fome! Alimente seu Felidraco." if n[0]<15 else "Está com fome. Hora de comer!"
+		1: return "Muito sujo! Leve seu Felidraco ao banho." if n[1]<15 else "Está sujo. Hora do banho!"
+		2: return "Exausto! Seu Felidraco precisa dormir." if n[2]<15 else "Está com sono. Hora de descansar!"
+		4: return "Seu Felidraco está doente. Precisa de cuidados." if n[4]<60 else "Em recuperação. Abra a ficha de saúde."
 	return ""
 

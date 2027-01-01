@@ -85,4 +85,4 @@ static func caption(seconds:float)->String:
 	if seconds<YAWN_AT:return "Olha! Ele está espiando você."
 	if seconds<JUMP_AT:return "Um bocejo… e o primeiro sonzinho!"
 	if seconds<LAND_AT:return "Um saltinho para o mundo!"
-	return "Seu melhor amigo Draco chegou!"
+	return "Seu melhor amigo Felidraco chegou!"

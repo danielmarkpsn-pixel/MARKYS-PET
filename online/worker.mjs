@@ -17,8 +17,8 @@ const json = (data, status = 200, extraHeaders = {}) =>
 const epoch = (date) => Math.floor(Date.parse(date + "T00:00:00Z") / 1000);
 // UTC dates; ids are permanent and must never be reused for another event.
 const NEWS = [
-  { id: "rede-inauguracao", title: "O portal se abriu!", body: "A Rede Encantada chegou. Descubra celebrações e presentes sem deixar de cuidar do seu Draco.", published_at: epoch("2026-12-24") },
-  { id: "desafio-anuncio", title: "Estrelas no horizonte", body: "Prepare seus minijogos: em janeiro, um novo desafio celebrará os talentos dos Dracos.", published_at: epoch("2026-12-24") },
+  { id: "rede-inauguracao", title: "O portal se abriu!", body: "A Rede Encantada chegou. Descubra celebrações e presentes sem deixar de cuidar do seu Felidraco.", published_at: epoch("2026-12-24") },
+  { id: "desafio-anuncio", title: "Estrelas no horizonte", body: "Prepare seus minijogos: em janeiro, um novo desafio celebrará os talentos dos Felidracos.", published_at: epoch("2026-12-24") },
 ];
 const EVENTS = [
   { id: "aurora-2026", title: "Festival da Aurora", body: "Celebre a abertura da Rede Encantada com um presente para o seu santuário.", starts_at: epoch("2026-12-24"), ends_at: epoch("2027-01-07"), reward: "welcome" },

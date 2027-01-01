@@ -38,11 +38,11 @@ const CARE_SERVINGS=preload("res://assets/care_servings.webp")
 const BIRTH_CRACKS=preload("res://assets/birth_cracks.webp")
 const PANTRY=preload("res://assets/pantry.webp")
 const BATH_PROPS=preload("res://assets/bath_props.webp")
-# Pantry cabinet beside the Draco in the kitchen; the middle shelf is
+# Pantry cabinet beside the Felidraco in the kitchen; the middle shelf is
 # where the served item rests before it travels to the mouth.
 const PANTRY_RECT:=Rect2(322,148,118,186)
 const PANTRY_SHELF:=Vector2(381,246)
-# Shower fixture mounted over the tub; the head rains on the Draco inside.
+# Shower fixture mounted over the tub; the head rains on the Felidraco inside.
 const SHOWER_RECT:=Rect2(14,34,142,142)
 const SHOWER_HEAD:=Vector2(112,88)
 const Mouth=preload("res://scripts/draco_mouth_motion.gd")
@@ -68,7 +68,6 @@ const Personality=preload("res://scripts/draco_personality.gd")
 var trust:=0.0
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const ATLAS_PATH := "res://assets/rooms.webp"
-const Design=preload("res://scripts/draco_design.gd")
 var speech_text:=""
 var speech_until:=0.0
 func say(message:String,seconds:=4.8)->void:
@@ -76,7 +75,7 @@ func say(message:String,seconds:=4.8)->void:
 	speech_until=t+seconds
 	queue_redraw()
 func draw_speech()->void:
-	if speech_text.is_empty() or t>=speech_until:return
+	if not is_instance_valid(world) or speech_text.is_empty() or t>=speech_until:return
 	var hp:Vector2=world.head_pos()
 	var lines:=PackedStringArray()
 	var row:=""
@@ -496,7 +495,7 @@ func room_occluder(vertices:Array)->void:
 	draw_polygon(pts,PackedColorArray([Color.WHITE]),uv,atlas)
 
 func draw_pantry()->void:
-	# Illustrated pantry beside the Draco. Doors crossfade closed ->
+	# Illustrated pantry beside the Felidraco. Doors crossfade closed ->
 	# half -> open; warm light spills out as they part. The served item
 	# rests on the middle shelf and travels from there to the mouth.
 	var open_u:float=world.pantry_open if is_instance_valid(world) else 0.0
@@ -519,7 +518,7 @@ func bath_prop(index:int,rect:Rect2,tint:Color=Color.WHITE)->void:
 
 func draw_shower_fixture()->void:
 	# Brass-and-crystal shower mounted over the tub, always part of the
-	# room; the water only runs while the Draco is inside being rinsed.
+	# room; the water only runs while the Felidraco is inside being rinsed.
 	bath_prop(0,SHOWER_RECT)
 
 func draw_bath_splash()->void:
@@ -549,7 +548,7 @@ func draw_room_activity(foreground:bool)->void:
 	var scene:Dictionary=world.scene_state
 	var pulses:Dictionary=world.scene_pulses
 	if foreground:
-		# The actual painted furniture is composited in front of the Draco
+		# The actual painted furniture is composited in front of the Felidraco
 		# when it overlaps that surface. It is no longer a single flat image.
 		if room==0 and world.rest_progress>.58:
 			room_occluder([Vector2(36,194),Vector2(76,198),Vector2(154,198),Vector2(219,192),Vector2(225,226),Vector2(38,238)])
@@ -653,7 +652,7 @@ func _draw() -> void:
 		return
 	if mode in ["pet_icon","care_portrait"] and pet_atlas!=null and pet_regions.size()==6:
 		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
-		var form:=Design.form(species,stage)
+		var form:=form_sprite()
 		var region:Rect2=form.region
 		var scl:=minf((size.x-5)/region.size.x,(size.y-5)/region.size.y)
 		var target:=region.size*scl
@@ -842,21 +841,26 @@ func advance_life(delta:float)->void:
 	pose_ready=true
 	if is_instance_valid(world):
 		var selected:=presentation_selection()
-		if not selected.resting and selected.source!="dizzy":
-			var form:=Design.form(species,stage)
-			var region:Rect2=form.region
+		if selected.source=="growth" and motion_plan().is_empty():
+			var region:Rect2=selected.region
+			var tex:Texture2D=selected.tex
+			life.prepare(species,stage,region,Vector2(tex.get_size()))
 			var h:float=selected.height
 			var w:=h*region.size.x/region.size.y
+			var loc:Vector2=Vector2(-w*.5,91-h)+life.mouth_uv()*Vector2(w,h)
 			var body:=visual_body_pose()
 			var shape:Vector2=body.shape
 			var anchor:Vector2=body.anchor
 			var factor:float=body.factor
-			var loc:=Vector2(-w*.5,91-h)+Design.landmark(form,species,stage,true)*Vector2(w,h)
 			loc=anchor+(loc*shape*factor*Vector2(body.direction,1)).rotated(body.spin)
 			world.set_art_mouth_offset(loc-world.visual_feet(),true)
-			var head_local:=Vector2(-w*.5,91-h)+Design.landmark(form,species,stage,false)*Vector2(w,h)
+			var head_l:Vector4=life.landmarks[3]
+			var hp:=Vector2(head_l.x,head_l.y)
+			var head_uv:=life.deformed(hp,life.influences(hp))
+			var head_local:=Vector2(-w*.5,91-h)+head_uv*Vector2(w,h)
 			var head_world:Vector2=anchor+(head_local*shape*factor*Vector2(body.direction,1)).rotated(body.spin)
-			world.set_art_head(head_world-world.visual_feet(),Vector2(w*.22,h*.21)*shape*factor,true)
+			var radii:=Vector2(head_l.z*w,head_l.w*h)*shape*factor
+			world.set_art_head(head_world-world.visual_feet(),radii,true)
 		else:
 			world.set_art_mouth_offset(Vector2.ZERO,false)
 			world.set_art_head(Vector2.ZERO,Vector2(32,38),false)
@@ -1096,7 +1100,7 @@ func update_footsteps(delta:float)->void:
 	if footstep_dust.size()>8: footstep_dust.pop_front()
 
 func draw_footstep_trail()->void:
-	# Puffs stay on the floor at the contact location, not attached to the Draco.
+	# Puffs stay on the floor at the contact location, not attached to the Felidraco.
 	for dust in footstep_dust:
 		var u:float=float(dust.age)/.42
 		var p:Vector2=dust.pos+Vector2(-float(dust.dir)*u*8,-u*4)
@@ -1114,13 +1118,21 @@ func draw_living_sprite(tex:Texture2D,region:Rect2,rect:Rect2,modulate_color:Col
 
 func sprite_pet() -> void:
 	var selected:=presentation_selection()
+	var plan:=motion_plan()
+	if not plan.is_empty():
+		selected=motion_pose(int(plan.pose))
+	var tex:Texture2D=selected.tex
+	var region:Rect2=selected.region
 	var h:float=selected.height
 	var is_resting:bool=selected.resting
-	var pose:="rest" if is_resting or selected.source=="dizzy" else "front"
-	var form:=Design.form(species,stage,pose)
-	var region:Rect2=form.region
-	if is_resting or pose=="rest":h=minf(h,224.0*region.size.y/region.size.x)
+	if is_resting and is_instance_valid(world) and world.rest_progress<1.0:
+		var crouch_height:float=motion_pose(5).height
+		h=lerpf(minf(crouch_height,h*1.12),h,smoothstep(.53,1.0,world.rest_progress))
 	var w:=h*region.size.x/region.size.y
+	if not plan.is_empty():
+		var blended:=motion_blended_size(plan,Vector2(w,h))
+		w=blended.x
+		h=blended.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
 	if not is_instance_valid(world):
 		for i in range(6):
@@ -1138,9 +1150,9 @@ func sprite_pet() -> void:
 			var a:=TAU*i/sparks+t*.6
 			light.a=.20+.14*sin(t*3+i)
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
-	var activity:float=world.walk_presence if is_instance_valid(world) and pose=="front" else 0.0
-	var gait:float=world.gait if is_instance_valid(world) else t*.18
-	Design.draw(self,form,rect,t,gait,activity,modulate_color,life.jaw if life!=null and pose=="front" else 0.0,life.eyes if life!=null else 0.0,life.head if life!=null else Vector2.ZERO,species,stage,pose,"jump" if selected.source in ["airborne","crouch"] else "auto",clampf(world.air_time/.8,0,1) if is_instance_valid(world) and selected.source=="airborne" else -1.0)
+	if plan.is_empty() or not render_motion(plan,selected,rect,modulate_color):
+		draw_living_sprite(tex,region,rect,modulate_color,selected.source)
+		if selected.source=="growth": draw_oral_cavity(rect,modulate_color)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
 	var grime:=clampi(ceili((88-hygiene)/7.0),0,13)
@@ -1174,9 +1186,10 @@ func sprite_pet() -> void:
 		for i in range(2):
 			var u:=fposmod(t*1.35+i*.47,1)
 			var origin:=Vector2(w*.20*(1 if i==0 else -1),81-h*.64)
-			if pose=="front":
-				var eye:=Design.landmark(form,species,stage,false)+Vector2((i-.5)*.17,.06)
-				origin=rect.position+eye*rect.size
+			if selected.source=="growth" and life!=null and life.landmarks.size()==8:
+				var eye:Vector4=life.landmarks[i]
+				var uv:=Vector2(eye.x,eye.y+eye.w*.60)
+				origin=rect.position+life.deformed(uv,life.influences(uv))*rect.size
 			var p:=origin+Vector2((1 if i==0 else -1)*u*2,u*minf(h*.24,37))
 			var alpha:=smoothstep(0.0,.14,u)*(1.0-smoothstep(.66,1.0,u))
 			oval(p,Vector2(2.8,5.8),Color(.56,.89,1,alpha*.9),Color(1,1,1,alpha*.4),.8)
@@ -1264,7 +1277,7 @@ func draw_sleep_ritual(sc: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO,0,sc)
 
 func draw_oral_cavity(rect:Rect2,tint:Color)->void:
-	# Four Dracos use ONLY the original texture, already deformed by the
+	# Four Felidracos use ONLY the original texture, already deformed by the
 	# facial rig. The two whose original mouth is a closed smile reveal
 	# just the inside of their mouth as their own lower jaw moves.
 	if life==null or life.mouth_profile.is_empty() or species not in [2,5]: return
@@ -1353,7 +1366,7 @@ func draw_care_effects(sc: Vector2) -> void:
 			var crown:Vector2=world.head_pos()-Vector2(0,world.head_radii().y*.72)
 			bath_prop(2,Rect2(crown-Vector2(34,20),Vector2(68,40)),Color(1,1,1,.80*foam_u))
 		if world.shower_on():
-			# The mounted shower rains over the Draco inside the tub:
+			# The mounted shower rains over the Felidraco inside the tub:
 			# streams leave the illustrated head, strike the coat and
 			# burst into droplets and ripples on the water.
 			var width:float=world.body_width*world.visual_scale()
@@ -1415,7 +1428,7 @@ func draw_prop(sc: Vector2) -> void:
 	if world.stock_hidden: return
 	if world.serve_kind!="":
 		# A dotted golden trail makes the item's path out of the pantry
-		# and across to the Draco easy to follow.
+		# and across to the Felidraco easy to follow.
 		draw_set_transform(Vector2.ZERO,0,sc)
 		for i in range(9):
 			var f:=float(i)/8.0
@@ -1629,8 +1642,6 @@ func crack_overlay(center:Vector2,wh:Vector2,level:int)->void:
 	var region:=Rect2(Vector2((level-1)*384,0),Vector2(384,384))
 	draw_texture_rect_region(BIRTH_CRACKS,Rect2(center-wh*.5,wh),region,tint)
 
-# The upper cap and the lower cup share the same irregular cut. Both
-# pieces use the original egg texture, so scales/patterns stay aligned.
 func shell_fragment(region:Rect2,upper:bool,center:Vector2,wh:Vector2,angle:float,sc:Vector2)->void:
 	var seam:Array=Birth.SEAM
 	var points:Array=seam.duplicate()
@@ -1682,8 +1693,8 @@ func draw_nest(sc:Vector2)->void:
 	# The cap is pushed up and tips aside. The cup remains on the nest,
 	# occluding the baby's lower body until it jumps physically across the rim.
 	var split:float=pose.split
-	var baby:=Design.form(species,0)
-	var baby_region:Rect2=baby.region
+	var baby_region:Rect2=growth_regions[species] if growth_regions.size()>=6 else pet_regions[species]
+	var baby_tex:Texture2D=growth_atlas if growth_regions.size()>=6 else pet_atlas
 	var baby_h:=140.0
 	var baby_size:=Vector2(baby_h*baby_region.size.x/maxf(1,baby_region.size.y),baby_h)
 	var feet:Vector2=pose.baby_feet
@@ -1700,8 +1711,13 @@ func draw_nest(sc:Vector2)->void:
 		oval(Vector2(feet.x,nest.y+8),Vector2(29,6),Color(.15,.10,.07,.15*float(pose.baby_alpha)))
 		draw_set_transform(feet*sc,float(pose.baby_tilt),sc*shape)
 		var rect:=Rect2(-baby_size.x*.5,-baby_h,baby_size.x,baby_h)
-		var expression:=Birth.face(clock,species)
-		Design.draw(self,baby,rect,t,0.0,0.0,Color(1,1,1,pose.baby_alpha),float(expression.get("open",0)),float(expression.get("eyes",0)),Vector2(expression.get("look",Vector2.ZERO)),species,0,"front","jump" if float(pose.leap)>0 and float(pose.leap)<1 else "idle",float(pose.leap))
+		if life!=null and growth_regions.size()>=6:
+			life.prepare(species,0,baby_region,Vector2(baby_tex.get_size()))
+			draw_mesh(life.update_mesh(),baby_tex,
+				Transform2D(0.0,rect.size,0.0,rect.position),
+				Color(1,1,1,pose.baby_alpha))
+		else:
+			draw_texture_rect_region(baby_tex,rect,baby_region,Color(1,1,1,pose.baby_alpha))
 	shell_fragment(region,true,cap_center,wh,cap_tilt,sc)
 	if float(pose.leap)>.18:
 		shell_fragment(region,false,center,wh,0.0,sc)

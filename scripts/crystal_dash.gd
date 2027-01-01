@@ -195,7 +195,7 @@ func burst(center:Vector2,col:Color,n:int)->void:
 	while particles.size()>60: particles.pop_front()
 
 # A pinhole perspective camera looking along the road. A single distance
-# controls ground, shadows, roadside decoration, obstacle depth and the Draco.
+# controls ground, shadows, roadside decoration, obstacle depth and the Felidraco.
 func curve_at(world:float)->float:
 	return 2.3*sin(world/72.0)+1.12*sin(world/41.0)
 

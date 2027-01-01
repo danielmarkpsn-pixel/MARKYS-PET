@@ -6,19 +6,19 @@ num endereço público e informe esse endereço na ficha do aplicativo.
 
 ## O que fica só no aparelho
 
-- O progresso do jogo (Dracos, moedas, itens, recordes) é salvo **localmente**
+- O progresso do jogo (Felidracos, moedas, itens, recordes) é salvo **localmente**
   no aparelho, com uma cópia automática de segurança. Não é enviado para
   nenhum servidor no uso normal do jogo.
 - As preferências (som e movimento do celular) também ficam no
   aparelho.
-- A voz gravada no Eco da voz (até 30 segundos por gravação) é processada **no aparelho** para o Draco
+- A voz gravada no Eco da voz (até 30 segundos por gravação) é processada **no aparelho** para o Felidraco
   repetir com voz de fantasia. Não é enviada para servidor nenhum e é apagada
   ao sair da brincadeira ou fechar o jogo. Ela só vira arquivo se a pessoa
   tocar em Compartilhar/Salvar áudio e confirmar; aí sai apenas para o
   aplicativo escolhido na folha do sistema (ou fica salva no aparelho).
 - O cartão de conquista/resultado/foto para compartilhar é gerado no
-  aparelho e não leva nome do Draco nem dado da criança — só o tipo de
-  Draco, a conquista ou jogo, a medalha e o placar.
+  aparelho e não leva nome do Felidraco nem dado da criança — só o tipo de
+  Felidraco, a conquista ou jogo, a medalha e o placar.
 
 ## Permissões
 

@@ -1,8 +1,8 @@
 extends Control
 # Cartao ilustrado de conquista/resultado, desenhado pelo proprio jogo
-# (arte do Draco + medalha ilustrada do lote 2 + marca Encantics) e
+# (arte do Felidraco + medalha ilustrada do lote 2 + marca Encantics) e
 # renderizado num SubViewport em 1080x1350 para compartilhar/salvar.
-# Privacidade por construcao: este cartao nao recebe nome do Draco nem
+# Privacidade por construcao: este cartao nao recebe nome do Felidraco nem
 # nenhum dado da crianca — so especie/elemento, conquista ou jogo,
 # medalha e placar. Quem monta o payload e o main.gd.
 const Art = preload("res://scripts/art.gd")
@@ -87,11 +87,11 @@ func _draw() -> void:
 	panel.set_border_width_all(int(3 * s))
 	panel.set_corner_radius_all(int(30 * s))
 	draw_style_box(panel, Rect2(Vector2(48, 142) * s, Vector2(444, 304) * s))
-	# Marca e textos (sem nome pessoal: so o tipo de Draco).
+	# Marca e textos (sem nome pessoal: so o tipo de Felidraco).
 	draw_string(DISPLAY_FONT, Vector2(110, 72) * s, "ENCANTICS",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, int(40 * s), GOLD)
 	_centered("Meu " + str(Pet.SPECIES[clampi(species, 0, 5)].kind), 128, BOLD, int(27 * s), accent.lightened(0.25), s)
 	_centered(title, 570, DISPLAY_FONT, int(40 * s), CREAM, s)
 	_centered(subtitle, 600, BOLD, int(27 * s), GOLD, s)
 	_centered(detail, 626, BOLD, int(22 * s), MUTED, s)
-	_centered("Um mundo de Dracos encantados", 650, BOLD, int(19 * s), MUTED, s)
+	_centered("Um mundo de Felidracos encantados", 650, BOLD, int(19 * s), MUTED, s)

@@ -1,5 +1,4 @@
 extends Control
-const Design=preload("res://scripts/draco_design.gd")
 const Pointer=preload("res://scripts/touch_pointer.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 var pointer:=Pointer.new()
@@ -303,9 +302,9 @@ func _gui_input(event:InputEvent)->void:
 
 func handle_pointer(phase:String,p:Vector2)->void:
 	if mode=="catch":
-		# Toque longe: o Draco corre pra lá na hora. Toque perto dele:
+		# Toque longe: o Felidraco corre pra lá na hora. Toque perto dele:
 		# arrasto relativo (ganho 1.25), o dedo não precisa ficar em cima
-		# do Draco cobrindo a queda dos cristais.
+		# do Felidraco cobrindo a queda dos cristais.
 		match phase:
 			"down":
 				catch_anchor=p;catch_dragged=false
@@ -393,10 +392,8 @@ func star_at(p:Vector2,r:float,c:Color,points:=5) -> void:
 	draw_colored_polygon(pts,c)
 
 func draco(p:Vector2,height:float) -> void:
-	var form:=Design.form(species,growth_stage)
-	var region:Rect2=form.region
-	var wh:=region.size*height/region.size.y
-	draw_texture_rect_region(form.tex,Rect2(p-Vector2(wh.x/2,wh.y),wh),region,Color.WHITE)
+	var wh:=Vector2(draco_region.size.x/draco_region.size.y*height,height)
+	draw_texture_rect_region(draco_texture,Rect2(p-Vector2(wh.x/2,wh.y),wh),draco_region,Color.WHITE)
 
 func classic_burst(p:Vector2,c:Color,count:int=10)->void:
 	for i in range(count):
@@ -416,14 +413,27 @@ func hero_info(id:int,h:float)->Dictionary:
 	return {"region":region,"tex":tex,"size":Vector2(height*region.size.x/region.size.y,height),"ratio":ratio}
 
 func animated_draco(foot:Vector2,h:float)->void:
-	var form:=Design.form(species,growth_stage)
-	var region:Rect2=form.region
-	var wh:=region.size*h/region.size.y
+	if hero_walk_regions.size()!=20 or hero_jump_regions.size()!=20:
+		draco(foot,h);return
+	var plan:=Pose.cycle_plan(hero_gait,hero_presence if mode=="catch" else 1.0)
+	if mode=="runner":
+		if runner_windup>0: plan=Pose.pair_plan(0,5,1-runner_windup/.065)
+		elif player_y<405 or vy<0:
+			var lift:=smoothstep(0,42,405-player_y)
+			plan=Pose.pair_plan(5,6,minf(lift,runner_air/.10) if vy<0 else lift)
+		elif runner_land>0: plan=Pose.pair_plan(0,5,runner_land/.16)
+	var info:=hero_info(plan.pose,h)
+	var target:Vector2=info.size
+	for i in range(plan.targets.size()): target+=(hero_info(plan.targets[i],h).size-info.size)*float(plan.weights[i])
+	var tex:Texture2D=info.tex
+	hero_pose.prepare(info.region,Vector2(tex.get_size()))
+	var mesh:=hero_pose.deform(species,growth_stage,plan,info.size,target,h)
 	var sc:=size/Vector2(428,470)
 	var facing:=signf(hero_turn) if mode=="catch" else 1.0
+	var width:=.70+.30*absf(hero_turn) if mode=="catch" else 1.0
 	var col:=Color(1,1,1,.52) if flash>0 and not flash_good and int(elapsed*18)%2==0 else Color.WHITE
-	draw_set_transform(foot*sc,hero_lean if mode=="catch" else 0.0,sc*Vector2(facing,1))
-	Design.draw(self,form,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),elapsed,hero_gait,hero_presence if mode=="catch" else 1.0,col,0,0,Vector2.ZERO,species,growth_stage)
+	draw_set_transform(foot*sc,hero_lean if mode=="catch" else 0.0,sc*Vector2(facing*width,1))
+	draw_mesh(mesh,tex,Transform2D(0.0,target,0.0,Vector2(-target.x*.5,-target.y)),col)
 	draw_set_transform(Vector2.ZERO,0,sc)
 
 func runner_obstacle(ob:Dictionary)->void:
@@ -452,10 +462,9 @@ func runner_obstacle(ob:Dictionary)->void:
 		ArenaArt.gem(self,base+Vector2(4,-h*.49),minf(10,h*.24),(species+5)%6)
 
 func portrait(p:Vector2,index:int,h:float)->void:
-	var info:=Design.form(index,1)
-	var r:Rect2=info.region
+	var r:=portrait_regions[index]
 	var sz:=r.size*(h/r.size.y)
-	draw_texture_rect_region(info.tex,Rect2(p-Vector2(sz.x/2,sz.y/2),sz),r)
+	draw_texture_rect_region(PETS,Rect2(p-Vector2(sz.x/2,sz.y/2),sz),r)
 
 func tau_angle(i:int)->float:
 	return TAU*i/3+elapsed*.7
@@ -487,7 +496,7 @@ func _draw() -> void:
 			draw_arc(aura,43,PI*.1,PI*.9,28,Color("#ffdf9c99"),3,true)
 			animated_draco(Vector2(player_x,player_y+24),104)
 			box(Rect2(8,436,412,28),Color("#142334d9"),Color.TRANSPARENT,8)
-			title_at("Arraste o Draco · apanhe os cristais",Rect2(8,437,412,25),Color.WHITE,13)
+			title_at("Arraste o Felidraco · apanhe os cristais",Rect2(8,437,412,25),Color.WHITE,13)
 		else:
 			# Ground moves at exactly the speed of the obstacles. The illustrated
 			# forest stays behind the running lane, preserving the horizon.
@@ -506,7 +515,7 @@ func _draw() -> void:
 			title_at("Toque para saltar · alcance os cristais no ar",Rect2(8,437,412,25),Color.WHITE,13)
 	elif mode=="memory":
 		box(Rect2(8,7,412,40),Color("#132a36e8"),Color("#b6a46a"),11)
-		title_at("%d / 6 pares de Dracos"%(found.size()/2),Rect2(9,8,410,38),Color("#ffe8a1"),21)
+		title_at("%d / 6 pares de Felidracos"%(found.size()/2),Rect2(9,8,410,38),Color("#ffe8a1"),21)
 		for i in range(cards.size()):
 			var r:=card_rect(i)
 			var angle:=card_flip[i] if i<card_flip.size() else 0.0

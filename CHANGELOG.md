@@ -1,3 +1,9 @@
+# v0.57 — Felidracos e retorno ao visual original
+- Felidracos é a identidade oficial das criaturas felinas com características dracônicas, em toda a interface, espécies, tutoriais e catálogo.
+- Retorna à arte original e às animações específicas de caminhada, salto, repouso e corrida, preservando a biblioteca de poses por espécie e fase de crescimento.
+- Mantém nascimento com a tampa do ovo, balões de conversa, Foley, física, fases, joystick, nomes dos rivais e desafios da v0.56.
+- Mantém dados, identificadores internos, nomes personalizados e recordes. Os atlas experimentais ficam no histórico de desenvolvimento e não são exportados no APK.
+
 # v0.56 — Dracos, nascimento e Arenas Míticas
 - Seis espécies remodeladas em arte original: focinho reptiliano, escamas, chifres, asas e cauda; versões juvenil, madura, repouso e traseira.
 - Nascimento em seis segundos: ovo trinca em três etapas, tampa tomba, filhote emerge, explora, emite seu primeiro som e salta.

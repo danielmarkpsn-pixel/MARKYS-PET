@@ -67,7 +67,7 @@ static func prop(canvas:CanvasItem,foot:Vector2,id:int,height:float,max_width:fl
 	var factor:=minf(height/maxf(1.0,r.size.y),max_width/maxf(1.0,r.size.x))
 	var extent:=r.size*factor
 	# The arch must visually span a whole playable lane and have a
-	# genuinely open passage when the Draco ducks.
+	# genuinely open passage when the Felidraco ducks.
 	if id==3: extent=Vector2(max_width,height)
 	canvas.draw_texture_rect_region(props,Rect2(foot-Vector2(extent.x*.5,extent.y),extent),r,tint)
 	return true

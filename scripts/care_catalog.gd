@@ -37,7 +37,7 @@ const ACHIEVEMENTS := [
 	{"key":"care","name":"Coração cuidador","desc":"Realize 20 cuidados","goal":20,"reward":25,"color":"#e4a4bf"},
 	{"key":"food","name":"Chefe do santuário","desc":"Sirva 15 refeições","goal":15,"reward":25,"color":"#ebbf82"},
 	{"key":"games","name":"Companheiros de diversão","desc":"Conclua 15 partidas","goal":15,"reward":35,"color":"#a9d5eb"},
-	{"key":"bond","name":"Amizade verdadeira","desc":"Alcance vínculo 50 com um Draco","goal":50,"reward":40,"color":"#c8b5eb"},
+	{"key":"bond","name":"Amizade verdadeira","desc":"Alcance vínculo 50 com um Felidraco","goal":50,"reward":40,"color":"#c8b5eb"},
 	{"key":"elements","name":"Explorador elemental","desc":"Descubra os seis elementos","goal":6,"reward":60,"color":"#a4d0a2"},
 	{"key":"journey","name":"Uma vida de histórias","desc":"Acompanhe uma jornada de 100h","goal":1,"reward":100,"color":"#efd187"}
 ]
