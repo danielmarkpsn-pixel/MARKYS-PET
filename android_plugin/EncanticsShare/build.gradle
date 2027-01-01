@@ -1,0 +1,27 @@
+// Biblioteca Android do plugin EncanticsShare (Godot 4.x, plugin v2).
+// Compilar gera o .aar que vai para addons/encantics_share/bin/{debug,release}/.
+// Ver docs/COMPARTILHAR.md para o passo a passo e o que falta no aparelho.
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'com.markys.encantics.share'
+    compileSdk 34
+
+    defaultConfig {
+        minSdk 24
+        targetSdk 34
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Biblioteca do Godot para Android (godot-lib) da mesma versao do motor
+    // usado no export (4.8). Ajustar o caminho/versao ao compilar:
+    // implementation files('libs/godot-lib.4.8.stable.release.aar')
+    implementation 'androidx.core:core:1.13.1'
+}
