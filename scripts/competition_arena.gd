@@ -1,4 +1,5 @@
 extends Control
+const Design=preload("res://scripts/draco_design.gd")
 # Three original real-time games, one shared physical arena and four Dracos.
 signal scored(points:int)
 signal cue(kind:String)
@@ -451,16 +452,13 @@ func actor_draw(a:Dictionary)->void:
 	draw_circle(p+Vector2(0,5),21,Color(.04,.03,.09,.37))
 	draw_circle(p+Vector2(0,4),19,Color(col.r,col.g,col.b,.16))
 	draw_arc(p+Vector2(0,4),20,0,TAU,36,col,2.1,true)
-	var tex:Texture2D=a.stand
-	var region:Rect2=a.region
-	var frames:Array=a.frames
-	if Vector2(a.v).length()>14 and frames.size()==20:
-		tex=a.walk;region=frames[growth_stage*4+posmod(floori(float(a.gait)*2),4)]
+	var info:=Design.form(int(a.spec),growth_stage)
+	var region:Rect2=info.region
 	var h:=56.0+float(growth_stage)*2
 	var wh:=Vector2(h*region.size.x/region.size.y,h)
 	var bob:float=0.0 if Vector2(a.v).length()<14 else sin(float(a.gait)*TAU)*1.1
 	draw_set_transform((p+Vector2(0,8+bob))*size/Vector2(W,H),0,size/Vector2(W,H)*Vector2(a.face,1))
-	draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region,Color(1,1,1, .74 if a.stun>0 else 1.0))
+	Design.draw(self,info,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),clock,float(a.gait),clampf(Vector2(a.v).length()/100.0,0,1),Color(1,1,1,.74 if a.stun>0 else 1.0),0,0,Vector2.ZERO,int(a.spec),growth_stage)
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
 	if a.stun>0: draw_arc(p-Vector2(0,22),32,0,TAU,42,Color(.75,.67,1,.73),2.0,true)
 	if a.id==0:

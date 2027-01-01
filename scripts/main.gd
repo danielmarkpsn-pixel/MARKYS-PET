@@ -74,7 +74,7 @@ const TrialBoard=preload("res://scripts/dragon_trials_board.gd")
 const TrialArt=preload("res://scripts/dragon_trials_art.gd")
 const TrialClient=preload("res://scripts/dragon_trials_client.gd")
 const TRIAL_HINTS:=["Suba o pico e desvie das pedras gigantes.","Colete cristais. Pule a corrente quando o guardião acordar.","Pule correntes baixas e abaixe nas altas. Sobreviva!"]
-const TRIAL_RULES:=["Arraste para mover em qualquer direção. Sem salto ou esquiva baixa. Pedras atingem o Draco e o empurram montanha abaixo. Chegue ao cume antes dos rivais.","Arraste para andar e toque em PULAR. O guardião acorda, avisa e gira a corrente. Impactos derrubam e retiram 30% dos cristais. ×2 dura 8 s; armadura dura 7 s. Quem tiver mais cristais no fim vence.","Na sela da mamãe Draco, toque em PULAR para as correntes baixas e ABAIXAR para as altas. Cada Draco tem três vidas. A velocidade aumenta com o tempo. O último sobrevivente vence."]
+const TRIAL_RULES:=["Arraste para mover em qualquer direção. Sem salto ou esquiva baixa. Pedras atingem o Draco e o empurram montanha abaixo. Chegue ao cume antes dos rivais.","Arraste para andar e toque em PULAR. A corrente machuca mesmo com o guardião dormindo. Salte sobre ela; ele acorda e gira. Impactos derrubam e retiram 30% dos cristais. ×2 dura 8 s; armadura dura 7 s. Quem tiver mais cristais no fim vence.","Na sela da mamãe Draco, toque em PULAR para as correntes vermelhas baixas e ABAIXAR para as amarelas altas. Cada Draco tem três vidas. A velocidade aumenta com o tempo. O último sobrevivente vence."]
 var trial_client
 var trial_board
 var trial_mode:="mountain"
@@ -134,6 +134,8 @@ var selected := 0
 var cracks := 0
 var content: Control
 var art: Control
+var speech_next:=0.0
+var speech_last:=""
 var status_label: Label
 var coin_label: Label
 var level_label: Label
@@ -1305,6 +1307,7 @@ func advance_birth(delta:float)->void:
 		birth_split_played=true
 		play_game_foley("cap_crack",-6)
 		play_game_foley("hatch",-13)
+		vocalize("hatch")
 	if is_instance_valid(birth_caption): birth_caption.text=Birth.caption(birth_elapsed)
 	if not birth_leap_played and birth_elapsed>=Birth.JUMP_AT:
 		birth_leap_played=true
@@ -2233,6 +2236,13 @@ func care(stat: int, amount: float, cost: int, message: String,food_key:String="
 		feedback(message,true,CARE_EFFECTS[stat])
 	else: feedback("Essa necessidade está completa.",false)
 
+func pet_says(message:String,force:=false)->void:
+	if screen!="house" or not is_instance_valid(art) or message.is_empty():return
+	if not force and (elapsed<speech_next or (speech_last==message and elapsed<speech_next+25)):return
+	art.say(message)
+	speech_next=elapsed+18.0
+	speech_last=message
+
 func vocalize(kind: String) -> void:
 	timed_voice=false
 	if screen=="echo" and is_instance_valid(echo_session) and echo_session.state in ["opening","recording","playing"]: return
@@ -2240,7 +2250,8 @@ func vocalize(kind: String) -> void:
 	voice_player.pitch_scale=1.0
 	voice_player.volume_db=-8.0 if kind in ["sleep","purr","cuddle"] else -2.5
 	voice_variant=(voice_variant+1)%3
-	voice_player.stream=Voice.voice(kind,pet.species,pet.growth_stage(),voice_variant)
+	var sample:=Voice.creature_sample(kind,selected if screen in ["birth","name"] and not pet.born else pet.species,0 if screen in ["birth","name"] and not pet.born else pet.growth_stage(),voice_variant)
+	voice_player.stream=sample if sample!=null else Voice.voice(kind,pet.species,pet.growth_stage(),voice_variant)
 	voice_player.play()
 
 func express(mood: String,duration:float,sound_kind:String) -> void:
@@ -2290,6 +2301,10 @@ func update_mood() -> void:
 		if next=="attention" and emotion_override=="attention": emotion_until=maxf(emotion_until,elapsed+world.expression_duration+.1)
 		var message:=mood_phrase(next)
 		if not message.is_empty() and is_instance_valid(status_label): status_label.text=message
+		var phrase:String={"tired":"Tô tão cansado… hora de ir pra caminha!","angry":"Ei, pega leve comigo!","cry":"Eu tô com fome, me alimenta?" if pet.needs[0]<36 else "Quero um pouquinho de carinho!","attention":"Vamos brincar juntos?","sick":"Não tô me sentindo muito bem."}.get(next,message)
+		if pet.needs[0]<36:phrase="Eu tô com fome, me alimenta?"
+		elif pet.needs[1]<27:phrase="Tô sujinho. Vamos tomar banho?"
+		pet_says(phrase)
 		voice_next=elapsed+maxf(14.0,attention*(.58 if changed else .95))
 	elif next=="sleep" and is_instance_valid(art.world) and art.world.resting:
 		vocalize("sleep")
@@ -3081,7 +3096,7 @@ func draw_game() -> void:
 	var avatar=make_art(Rect2(28,126,66,62),pet.species,"pet_icon")
 	avatar.stage=pet.growth_stage()
 	label(Rect2(100,126,160,29),"Projeção mágica" if game_projection else pet.pet_name,15 if game_projection else 17,CREAM,BOLD)
-	game_level_label=label(Rect2(100,157,160,25),"Nível %d · %s"%[game_difficulty,Games.level_name(game_difficulty)],12,accent,BOLD)
+	game_level_label=label(Rect2(100,157,160,25),"Fase %d · %s"%[game_difficulty,Games.phase_name(game_kind,game_difficulty)],11,accent,BOLD)
 	game_timer_label=label(Rect2(258,126,85,52),"%02d s" % ceili(game_left) if game_left>0 else "Livre",21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	game_score_label=label(Rect2(345,126,106,52),"%d pts" % game_hits,21,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	if game_left>0:
@@ -3123,7 +3138,7 @@ func update_game_goal()->void:
 	var tier:=Games.medal(game_hits)
 	var target:int=[5,12,20,20][tier]
 	var name:String=["Bronze","Prata","Ouro","Ouro!"][tier]
-	game_goal_label.text="Meta: "+name+" · %d/%d" % [mini(game_hits,target),target] if tier<3 else "Medalha de ouro!"
+	game_goal_label.text=Games.next_objective(game_kind,game_difficulty,game_hits) if game_kind in Games.LIVE_LEVELS else ("Meta: "+name+" · %d/%d" % [mini(game_hits,target),target] if tier<3 else "Medalha de ouro!")
 	var col:=Games.medal_color(target)
 	game_goal_label.add_theme_color_override("font_color",col)
 	game_goal_fill.size.x=maxf(1,245*float(game_hits)/20.0)
@@ -3172,7 +3187,7 @@ func update_live_level(points:int)->void:
 		arcade.difficulty=unlocked
 		if game_kind=="dash": arcade.run.difficulty=unlocked
 	if is_instance_valid(game_level_label):
-		game_level_label.text="Nível %d · %s"%[unlocked,Games.level_name(unlocked)]
+		game_level_label.text="Fase %d · %s"%[unlocked,Games.phase_name(game_kind,unlocked)]
 		game_level_label.add_theme_color_override("font_color",GOLD)
 		if DisplayServer.get_name()!="headless":
 			game_level_label.pivot_offset=game_level_label.size*.5
@@ -3295,7 +3310,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.50")
+	footer("Encantics • Versão 0.51")
 
 func load_music_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -3414,7 +3429,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.50")
+	footer("Encantics • Versão 0.51")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -3451,6 +3466,8 @@ func on_world_balance(phase:String)->void:
 	art.mood=mood_key
 	if is_instance_valid(mood_label): mood_label.text=MOOD_LABELS.get(mood_key,"Contente")
 	feedback(Personality.text(mood_key,pet.species),false)
+	if phase=="angry":pet_says("Você me deixou tonto, tô irritado!",true)
+	elif phase=="dizzy":pet_says("Ufa… tá tudo girando!",true)
 	if phase=="fall": play_game_foley("landing",-5)
 	vocalize({"sway":"wobble","fall":"fall","dizzy":"dizzy","rise":"rise","angry":"angry"}.get(phase,"happy"))
 	voice_next=elapsed+5
@@ -5177,7 +5194,7 @@ func draw_trials_result()->void:
 		panel(Rect2(28,y,424,72),PANEL if id==trial_local_id else PANEL_DARK,13)
 		label(Rect2(38,y+10,45,48),"%dº"%int(trial_result.ranks[id]),23,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		var icon=make_art(Rect2(86,y+6,64,60),a.species,"pet_icon");icon.stage=int(a.get("stage",1))
-		label(Rect2(162,y+9,148,50),"Você" if id==trial_local_id else "IA %d"%(id+1) if a.bot else "P%d"%(id+1),18,TEAL if id==trial_local_id else CREAM,BOLD)
+		label(Rect2(162,y+9,148,50),"Você" if id==trial_local_id else TrialRules.rival_name(a,trial_local_id),18,TEAL if id==trial_local_id else CREAM,BOLD)
 		var score:=str(roundi(a.p.y))+" m" if trial_mode=="mountain" else str(a.crystals)+" cristais" if trial_mode=="vault" else "%d vidas · %ds"%[int(a.lives),roundi(a.survival)]
 		label(Rect2(300,y+10,140,48),score,15,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(28,638,424,42),"Recompensa solo: +%d moedas"%trial_reward if not trial_online else "Partida online de teste · sem prêmios persistentes",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)

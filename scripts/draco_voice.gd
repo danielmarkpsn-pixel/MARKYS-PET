@@ -105,3 +105,19 @@ static func voice(kind:String,species:int,stage:int=1,variant:int=0)->AudioStrea
 	if cache.size()>=96: cache.erase(cache.keys()[0])
 	cache[key]=stream
 	return stream
+
+# Original recorded creature Foley, with element/age-specific playback rate.
+# Musical note generation remains independent of the creature samples.
+const SAMPLE_IDS:={"hatch":"hatch","hungry":"hungry","cry":"hungry","angry":"angry","huff":"angry","dizzy":"dizzy","fall":"dizzy","wobble":"dizzy","yawn":"yawn","tired":"yawn","happy":"happy","laugh":"happy","attention":"happy","curious":"hatch"}
+static func creature_sample(kind:String,species:int,stage:int,variant:int)->AudioStreamWAV:
+	if not SAMPLE_IDS.has(kind):return null
+	var key:="sample:%s:%d:%d:%d"%[kind,species,stage,variant]
+	if cache.has(key):return cache[key]
+	var path:="res://assets/foley/draco/"+str(SAMPLE_IDS[kind])+".wav"
+	if not ResourceLoader.exists(path):return null
+	var original:AudioStreamWAV=load(path)
+	var stream:AudioStreamWAV=original.duplicate()
+	var ratio:float=[1.01,1.12,.90,1.18,1.07,.82][clampi(species,0,5)]*[1.11,1.0,.95,.88,.78][clampi(stage,0,4)]*[.97,1.0,1.04][clampi(variant,0,2)]
+	stream.mix_rate=roundi(original.mix_rate*ratio)
+	cache[key]=stream
+	return stream

@@ -1,4 +1,5 @@
 extends Control
+const Design=preload("res://scripts/draco_design.gd")
 # A quiet shared space; no competition, currency or automatic care farming.
 signal interaction(kind:String,who:String,species:int)
 signal walked(distance:float)
@@ -314,10 +315,8 @@ func draw_actor(a:Dictionary)->void:
 	# Elliptical shadow; actual pose is a cropped stage-specific sprite.
 	draw_set_transform(p*scale_screen,0,scale_screen*Vector2(1,.28))
 	draw_circle(Vector2.ZERO,h*.29,Color(.08,.12,.16,.27))
-	var tex:Texture2D=a.stand;var region:Rect2=a.region
-	var frames:Array=a.frames
-	if a.v.length()>10 and frames.size()>=20:
-		tex=a.walk;region=frames[int(a.stage)*4+posmod(floori(float(a.gait)),4)]
+	var info:=Design.form(int(a.spec),int(a.stage))
+	var region:Rect2=info.region
 	var bob:=0.0
 	var tilt:=0.0
 	if a.action=="greet" or a.action=="cuddle":
@@ -326,7 +325,7 @@ func draw_actor(a:Dictionary)->void:
 	elif a.action=="pass": tilt=sin(PI*clampf((float(a.until)-clock)/.65,0,1))*.11*a.face
 	var wh:=region.size*(h/maxf(1,region.size.y))
 	draw_set_transform((p-Vector2(0,bob))*scale_screen,tilt,scale_screen*Vector2(a.face,1))
-	draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region)
+	Design.draw(self,info,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),clock,float(a.gait),clampf(Vector2(a.v).length()/100.0,0,1),Color.WHITE,0,0,Vector2.ZERO,int(a.spec),int(a.stage))
 	draw_set_transform(Vector2.ZERO,0,scale_screen)
 	var title:String=str(a.name).substr(0,18)
 	var width:=minf(140,FONT.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+14)

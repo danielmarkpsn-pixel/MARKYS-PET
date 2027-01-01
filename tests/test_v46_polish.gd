@@ -33,7 +33,7 @@ func run()->void:
 	check(ui.screen=="hatch" and is_equal_approx(ui.incubation_elapsed,20),"background does not incubate")
 	ui.app_active=true;ui.advance_incubation(40)
 	check(ui.screen=="birth" and not ui.pet.born,"birth starts at 60 seconds")
-	var peeking:=Birth.sample(2.1,0)
+	var peeking:=Birth.sample(Birth.JUMP_AT-.25,0)
 	check(peeking.split>.9 and peeking.peek>.9 and peeking.leap==0,"cap breaks and eyes peek before jumping")
 	ui.advance_birth(Birth.DURATION)
 	check(ui.screen=="name" and not ui.pet.born,"name remains a deliberate adoption")

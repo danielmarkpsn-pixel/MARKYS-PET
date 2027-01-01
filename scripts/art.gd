@@ -58,6 +58,32 @@ const Personality=preload("res://scripts/draco_personality.gd")
 var trust:=0.0
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const ATLAS_PATH := "res://assets/rooms.webp"
+const Design=preload("res://scripts/draco_design.gd")
+var speech_text:=""
+var speech_until:=0.0
+func say(message:String,seconds:=4.8)->void:
+	speech_text=message
+	speech_until=t+seconds
+	queue_redraw()
+func draw_speech()->void:
+	if speech_text.is_empty() or t>=speech_until:return
+	var hp:Vector2=world.head_pos()
+	var lines:=PackedStringArray()
+	var row:=""
+	for word in speech_text.split(" "):
+		var next:=word if row.is_empty() else row+" "+word
+		if BOLD.get_string_size(next,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>203 and not row.is_empty():
+			lines.append(row);row=word
+		else:row=next
+	if not row.is_empty():lines.append(row)
+	var width:=0.0
+	for ln in lines:width=maxf(width,BOLD.get_string_size(ln,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x)
+	var wh:=Vector2(width+28,lines.size()*20+18)
+	var pos:=Vector2(clampf(hp.x-wh.x*.5,8,432-wh.x),maxf(8,hp.y-world.head_radii().y-wh.y-13))
+	var tail:=Vector2(clampf(hp.x,pos.x+17,pos.x+wh.x-17),pos.y+wh.y)
+	poly([tail+Vector2(-8,-3),tail+Vector2(8,-3),tail+Vector2(0,12)],Color("#fff0d6"),Color("#b18d65"),1.4)
+	rounded(Rect2(pos,wh),Color("#fff0d6"),Color("#b18d65"),13,2)
+	for i in range(lines.size()):draw_string(BOLD,pos+Vector2(14,20+i*20),lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#49334c"))
 const PET_ATLAS_PATH := "res://assets/pets.webp"
 const EGG_ATLAS_PATH := "res://assets/eggs.webp"
 const WorldScript=preload("res://scripts/pet_world.gd")
@@ -564,7 +590,7 @@ func _draw() -> void:
 		return
 	if mode in ["pet_icon","care_portrait"] and pet_atlas!=null and pet_regions.size()==6:
 		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
-		var form:=form_sprite()
+		var form:=Design.form(species,stage)
 		var region:Rect2=form.region
 		var scl:=minf((size.x-5)/region.size.x,(size.y-5)/region.size.y)
 		var target:=region.size*scl
@@ -626,6 +652,7 @@ func _draw() -> void:
 			var strength:float=world.petting_strength
 			draw_arc(world.pointer,9.0+4.0*strength,0,TAU,30,Color(1,.93,.72,.30*strength),1.3,true)
 		if world.rest_progress>.02: draw_sleep_ritual(sc)
+		draw_speech()
 	if mode=="pet" and is_instance_valid(world) and world.gesture_kind!="":
 		elemental_trace(world.visual_feet()-Vector2(0,83*growth_scale()),world.gesture_progress(),.75)
 	if mode == "pet" and reaction_until > t and not reaction_is_face:
@@ -739,26 +766,21 @@ func advance_life(delta:float)->void:
 	pose_ready=true
 	if is_instance_valid(world):
 		var selected:=presentation_selection()
-		if selected.source=="growth" and motion_plan().is_empty():
-			var region:Rect2=selected.region
-			var tex:Texture2D=selected.tex
-			life.prepare(species,stage,region,Vector2(tex.get_size()))
+		if not selected.resting and selected.source!="dizzy":
+			var form:=Design.form(species,stage)
+			var region:Rect2=form.region
 			var h:float=selected.height
 			var w:=h*region.size.x/region.size.y
-			var loc:Vector2=Vector2(-w*.5,91-h)+life.mouth_uv()*Vector2(w,h)
 			var body:=visual_body_pose()
 			var shape:Vector2=body.shape
 			var anchor:Vector2=body.anchor
 			var factor:float=body.factor
+			var loc:=Vector2(-w*.5,91-h)+Design.landmark(form,species,stage,true)*Vector2(w,h)
 			loc=anchor+(loc*shape*factor*Vector2(body.direction,1)).rotated(body.spin)
 			world.set_art_mouth_offset(loc-world.visual_feet(),true)
-			var head_l:Vector4=life.landmarks[3]
-			var hp:=Vector2(head_l.x,head_l.y)
-			var head_uv:=life.deformed(hp,life.influences(hp))
-			var head_local:=Vector2(-w*.5,91-h)+head_uv*Vector2(w,h)
+			var head_local:=Vector2(-w*.5,91-h)+Design.landmark(form,species,stage,false)*Vector2(w,h)
 			var head_world:Vector2=anchor+(head_local*shape*factor*Vector2(body.direction,1)).rotated(body.spin)
-			var radii:=Vector2(head_l.z*w,head_l.w*h)*shape*factor
-			world.set_art_head(head_world-world.visual_feet(),radii,true)
+			world.set_art_head(head_world-world.visual_feet(),Vector2(w*.22,h*.21)*shape*factor,true)
 		else:
 			world.set_art_mouth_offset(Vector2.ZERO,false)
 			world.set_art_head(Vector2.ZERO,Vector2(32,38),false)
@@ -1005,21 +1027,13 @@ func draw_living_sprite(tex:Texture2D,region:Rect2,rect:Rect2,modulate_color:Col
 
 func sprite_pet() -> void:
 	var selected:=presentation_selection()
-	var plan:=motion_plan()
-	if not plan.is_empty():
-		selected=motion_pose(int(plan.pose))
-	var tex:Texture2D=selected.tex
-	var region:Rect2=selected.region
 	var h:float=selected.height
 	var is_resting:bool=selected.resting
-	if is_resting and is_instance_valid(world) and world.rest_progress<1.0:
-		var crouch_height:float=motion_pose(5).height
-		h=lerpf(minf(crouch_height,h*1.12),h,smoothstep(.53,1.0,world.rest_progress))
+	var pose:="rest" if is_resting or selected.source=="dizzy" else "front"
+	var form:=Design.form(species,stage,pose)
+	var region:Rect2=form.region
+	if is_resting or pose=="rest":h=minf(h,224.0*region.size.y/region.size.x)
 	var w:=h*region.size.x/region.size.y
-	if not plan.is_empty():
-		var blended:=motion_blended_size(plan,Vector2(w,h))
-		w=blended.x
-		h=blended.y
 	var rect:=Rect2(-w/2,-h+91,w,h)
 	if not is_instance_valid(world):
 		for i in range(6):
@@ -1037,9 +1051,9 @@ func sprite_pet() -> void:
 			var a:=TAU*i/sparks+t*.6
 			light.a=.20+.14*sin(t*3+i)
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
-	if plan.is_empty() or not render_motion(plan,selected,rect,modulate_color):
-		draw_living_sprite(tex,region,rect,modulate_color,selected.source)
-		if selected.source=="growth": draw_oral_cavity(rect,modulate_color)
+	var activity:float=world.walk_presence if is_instance_valid(world) and pose=="front" else 0.0
+	var gait:float=world.gait if is_instance_valid(world) else t*.18
+	Design.draw(self,form,rect,t,gait,activity,modulate_color,life.jaw if life!=null and pose=="front" else 0.0,life.eyes if life!=null else 0.0,life.head if life!=null else Vector2.ZERO,species,stage,pose)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
 	# Dirt really accumulates on the lower coat and is removed as hygiene rises.
 	var grime:=clampi(ceili((88-hygiene)/7.0),0,13)
@@ -1073,10 +1087,9 @@ func sprite_pet() -> void:
 		for i in range(2):
 			var u:=fposmod(t*1.35+i*.47,1)
 			var origin:=Vector2(w*.20*(1 if i==0 else -1),81-h*.64)
-			if selected.source=="growth" and life!=null and life.landmarks.size()==8:
-				var eye:Vector4=life.landmarks[i]
-				var uv:=Vector2(eye.x,eye.y+eye.w*.60)
-				origin=rect.position+life.deformed(uv,life.influences(uv))*rect.size
+			if pose=="front":
+				var eye:=Design.landmark(form,species,stage,false)+Vector2((i-.5)*.17,.06)
+				origin=rect.position+eye*rect.size
 			var p:=origin+Vector2((1 if i==0 else -1)*u*2,u*minf(h*.24,37))
 			var alpha:=smoothstep(0.0,.14,u)*(1.0-smoothstep(.66,1.0,u))
 			oval(p,Vector2(2.8,5.8),Color(.56,.89,1,alpha*.9),Color(1,1,1,alpha*.4),.8)
@@ -1549,8 +1562,9 @@ func draw_nest(sc:Vector2)->void:
 	else:
 		var split:float=pose.split
 		var alpha:float=pose.shell_alpha
-		var baby_region:Rect2=growth_regions[species] if growth_regions.size()>=6 else pet_regions[species]
-		var baby_tex:Texture2D=growth_atlas if growth_regions.size()>=6 else pet_atlas
+		var baby:=Design.form(species,0)
+		var baby_region:Rect2=baby.region
+		var baby_tex:Texture2D=baby.tex
 		var baby_h:=116.0
 		var baby_size:=Vector2(baby_h*baby_region.size.x/maxf(1,baby_region.size.y),baby_h)
 		var feet:Vector2=pose.baby_feet
@@ -1578,7 +1592,7 @@ func draw_nest(sc:Vector2)->void:
 		if float(pose.leap)<=.32:
 			shell_piece(region,bottom,shell_center,wh,0,alpha,sc)
 		# Cap lifts, tips over and comes to rest on the left of the nest.
-		var cap:=center+Vector2(-68*split,-48*sin(PI*split)+103*split)
+		var cap:=center+Vector2(-78*split,-61*sin(PI*split)+100*split)
 		shell_piece(region,top,cap,wh,-split*1.35,alpha,sc)
 		draw_set_transform(Vector2.ZERO,0,sc)
 		var u:=clampf((clock-Birth.SPLIT_AT)/.69,0,1)

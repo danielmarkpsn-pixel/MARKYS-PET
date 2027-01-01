@@ -42,7 +42,7 @@ func run()->void:
 	ui.advance_incubation(30)
 	await process_frame
 	check(ui.screen=="birth","incubation reaches the birth animation")
-	ui.advance_birth(5.0)
+	ui.advance_birth(preload("res://scripts/draco_birth_motion.gd").DURATION)
 	check(ui.screen=="name","second egg hatches on elapsed foreground time")
 	ui.name_field.text="Maré"
 	ui.adopt()

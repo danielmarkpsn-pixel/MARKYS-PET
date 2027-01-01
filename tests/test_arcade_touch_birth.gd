@@ -32,7 +32,7 @@ func run()->void:
 	check(Games.max_level(0)==1 and Games.max_level(5)==2 and Games.max_level(12)==3 and Games.mastery_goal(3)==Games.FEATURED.size()+Games.COMPETITIONS.size(),"level and mastery unlocks based on actual records")
 	for spec in range(6):
 		var first:=Birth.sample(0,spec)
-		var peek:=Birth.sample(2.10,spec)
+		var peek:=Birth.sample(Birth.JUMP_AT-.25,spec)
 		var flight:=Birth.sample((Birth.JUMP_AT+Birth.LAND_AT)*.5,spec)
 		var end:=Birth.sample(Birth.DURATION,spec)
 		check(first.split==0 and first.baby_alpha==0 and flight.baby_feet.y<Birth.NEST.y-40 and peek.peek>.95 and peek.leap==0 and end.baby_feet.y==Birth.NEST.y+8 and end.baby_feet.x>Birth.NEST.x and end.shell_alpha>.5,"element %d egg anticipation, peek, leap, landing and retained shells"%spec)
@@ -45,7 +45,7 @@ func run()->void:
 	ui.advance_birth(1.0)
 	ui.app_active=false;ui.advance_birth(5)
 	check(ui.screen=="birth" and ui.birth_elapsed==1.0,"birth animation freezes in background")
-	ui.app_active=true;ui.advance_birth(5)
+	ui.app_active=true;ui.advance_birth(Birth.DURATION)
 	check(ui.screen=="name" and ui.art.mode=="newborn","landing reveals name form in the same nest")
 	ui.name_field.text="Broto";ui.adopt()
 	healthy(ui)

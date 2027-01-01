@@ -78,3 +78,28 @@ const TUTORIALS:={
 	"orb_match":["Guie o Draco pelo campo até o orbe encantado.","Quando estiver perto do orbe, deslize na direção do chute.","Faça gols no lado de cima com seu parceiro e proteja o gol de baixo."],
 	"storm_circle":["Toque no chão para caminhar e observe os círculos marcados.","Saia das zonas de magia antes da explosão. Procure os escudos.","Fique seguro e desvie das áreas para acumular pontos até o fim."]
 }
+
+const PHASE_NAMES:={
+	"stars":["Vale dos desejos","Jardim astral","Templo das estrelas"],
+	"catch":["Chuva tranquila","Céu das faíscas","Tempestade mágica"],
+	"memory":["Bosque dos pares","Santuário das runas","Câmara dos ecos"],
+	"rhythm":["Primeira melodia","Coro das asas","Sinfonia elemental"],
+	"alchemy":["Ervas das fontes","Misturas lunares","Essências raras"],
+	"mosaic":["Pátio celeste","Jardim dos signos","Observatório"],
+	"portals":["Portão do vale","Passagem lunar","Portal ancestral"],
+	"dash":["Cascatas","Bosque âmbar","Cavernas"],
+	"match":["Cristais do vale","Gruta luminosa","Templo arcano"],
+	"islands":["Ilhas baixas","Mirantes do vento","Cume das nuvens"],
+	"wings":["Brisa da aurora","Correntes de vento","Horizonte dourado"],
+	"hurdles":["Trilha de cinzas","Caldeira","Coração vulcânico"],
+	"blasts":["Campo de mira","Alvos errantes","Santuário elemental"],
+	"lanterns":["Praça das luzes","Jardim dos espíritos","Festival lunar"],
+	"rune_claim":["Pátio de runas","Círculo místico","Santuário antigo"],
+	"orb_match":["Campo das fontes","Pátio solar","Estádio arcano"],
+	"storm_circle":["Clareira","Tempestade","Olho do ciclone"]
+}
+static func phase_name(game:String,level:int)->String:
+	return str(PHASE_NAMES.get(game,LEVEL_NAMES)[clampi(level,1,3)-1])
+static func next_objective(game:String,level:int,points:int)->String:
+	if level>=3:return "Fase final · "+str(maxi(0,20-points))+" p/ ouro" if points<20 else "Fase final concluída"
+	return "%d pts até a fase %d"%[maxi(0,(5 if level==1 else 12)-points),level+1]
