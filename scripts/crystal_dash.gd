@@ -1,7 +1,7 @@
 extends Control
 const RearArt=preload("res://scripts/runner_art.gd")
 const Pointer=preload("res://scripts/touch_pointer.gd")
-const ArenaArt=preload("res://scripts/arcade_art.gd")
+const Landscape=preload("res://scripts/dash_landscape.gd")
 var pointer:=Pointer.new()
 var difficulty:=1
 # Portrait three-lane runner. Art, pose fields and creature stages come from
@@ -14,10 +14,14 @@ const Pet=preload("res://scripts/pet_state.gd")
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
 const DISPLAY_FONT=preload("res://fonts/Fraunces_700Bold.ttf")
 const W:=436.0
-const H:=650.0
+const H:=725.0
 const CX:=218.0
-const HORIZON:=188.0
-const NEAR:=559.0
+const HORIZON:=156.0
+const NEAR:=582.0
+const CAMERA_DEPTH:=20.0
+const FAR:=250.0
+const LANE_WIDTH:=112.0
+const ROAD_HALF:=1.57
 const GOLD:=Color("#ffdf92")
 const PAPER:=Color("#fff3d7")
 const PALETTES:=[
@@ -34,6 +38,12 @@ var food_start:=100.0
 var fixed_seed:=-1
 var run:=Run.new()
 var last_tilt:=0.0
+var camera_lane:=0.0
+var camera_curve:=0.0
+var run_phase:=0.0
+var hit_pose:=0.0
+var landed:=0.0
+var dust_clock:=0.0
 var gesture_down:=false
 var gesture_consumed:=false
 var gesture_origin:=Vector2.ZERO
@@ -54,6 +64,7 @@ var score:int:
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	clip_contents=true
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var seed_value:int=fixed_seed if fixed_seed>=0 else int(Time.get_ticks_usec())+randi()
 	run.difficulty=difficulty
 	run.independent_stamina=independent_stamina
@@ -78,7 +89,7 @@ func _gui_input(event:InputEvent)->void:
 		"down":
 			gesture_origin=ev.position;gesture_down=true;gesture_consumed=false
 		"move":
-			if gesture_down and swipe(ev.position-gesture_origin): gesture_origin=ev.position
+			if gesture_down and not gesture_consumed: swipe(ev.position-gesture_origin)
 		"up":
 			if gesture_down and not gesture_consumed:
 				swipe(ev.position-gesture_origin)
@@ -88,7 +99,7 @@ func _gui_input(event:InputEvent)->void:
 	accept_event()
 
 func swipe(delta:Vector2)->bool:
-	if maxf(absf(delta.x),absf(delta.y))<29.0: return false
+	if gesture_consumed or maxf(absf(delta.x),absf(delta.y))<21.0: return false
 	gesture_consumed=true
 	if absf(delta.x)>absf(delta.y):
 		command("left" if delta.x<0 else "right")
@@ -110,15 +121,33 @@ func _unhandled_key_input(event:InputEvent)->void:
 func _process(delta:float)->void:
 	if not active and finish_emitted: return
 	var before:=run.lane_pos
+	var was_airborne:=run.airborne()
+	var old_step:=floori(run_phase*2.0)
 	run.advance(delta)
 	var direction:=run.lane_pos-before
-	last_tilt=lerpf(last_tilt,clampf(direction/maxf(.001,delta)*.025,-.19,.19),1.0-exp(-delta*18.0))
+	last_tilt=lerpf(last_tilt,clampf(direction/maxf(.001,delta)*.033,-.22,.22),1.0-exp(-delta*15.0))
+	camera_lane=lerpf(camera_lane,run.lane_pos-1.0,1.0-exp(-delta*5.5))
+	camera_curve=lerpf(camera_curve,curve_slope(run.distance),1.0-exp(-delta*3.0))
+	if run.countdown<=0 and not run.airborne() and not run.sliding():
+		run_phase+=delta*(2.9+run.speed*.035)
+		if floori(run_phase*2.0)!=old_step: cue.emit("footstep")
+	if was_airborne and not run.airborne():
+		landed=.22
+		cue.emit("landing")
+	landed=maxf(0,landed-delta)
+	hit_pose=maxf(0,hit_pose-delta)
+	if run.countdown<=0 and not run.airborne() and not run.sliding():
+		dust_clock+=delta
+		if dust_clock>=.095:
+			dust_clock=0
+			var p:=project(run.lane_pos,-.7)
+			particles.append({"pos":p+Vector2(randf_range(-17,17),-3),"vel":Vector2(randf_range(-20,20),24),"ttl":.26,"color":Color("#d2c5a2"),"dust":true})
 	flash=maxf(0,flash-delta)
 	for i in range(particles.size()-1,-1,-1):
 		var particle:=particles[i]
 		particle.ttl-=delta
 		particle.pos+=particle.vel*delta
-		particle.vel.y+=delta*120
+		particle.vel.y+=delta*(50 if particle.get("dust",false) else 120)
 		if particle.ttl<=0: particles.remove_at(i)
 	for i in range(notices.size()-1,-1,-1):
 		notices[i].ttl-=delta
@@ -128,11 +157,12 @@ func _process(delta:float)->void:
 			"crystal":
 				scored.emit(run.crystals)
 				cue.emit("crystal")
-				burst(Vector2(project_x(run.lane_pos,0),NEAR-45),GOLD,7)
+				burst(project(run.lane_pos,0)-Vector2(0,45+run.lift()*88),GOLD,7)
 			"jump","slide","lane":
 				cue.emit(event.kind)
 			"hit":
-				flash=.33
+				flash=.22
+				hit_pose=.65
 				flash_good=false
 				cue.emit("miss")
 				notice("Cuidado!","hit")
@@ -164,19 +194,34 @@ func burst(center:Vector2,col:Color,n:int)->void:
 		particles.append({"pos":center,"vel":Vector2.from_angle(angle)*(60+float(i%3)*24),"ttl":.38,"color":col})
 	while particles.size()>60: particles.pop_front()
 
+# A pinhole perspective camera looking along the road. A single distance
+# controls ground, shadows, roadside decoration, obstacle depth and the Draco.
+func curve_at(world:float)->float:
+	return 2.3*sin(world/72.0)+1.12*sin(world/41.0)
+
+func curve_slope(world:float)->float:
+	return 2.3/72.0*cos(world/72.0)+1.12/41.0*cos(world/41.0)
+
 func depth(z:float)->float:
-	return pow(clampf(1.0-z/Run.LOOK,0,1.30),1.65)
+	return CAMERA_DEPTH/maxf(10.0,CAMERA_DEPTH+z)
 
 func project_x(lane_value:float,z:float)->float:
-	var d:=depth(z)
-	return CX+(lane_value-1.0)*(12.0+124.0*d)
+	var q:=depth(z)
+	var bend:=curve_at(run.distance+z)-curve_at(run.distance)-z*curve_slope(run.distance)*.80
+	bend/=1.0+maxf(0,z)*.0045
+	return CX+((lane_value-1.0+bend)*LANE_WIDTH-camera_lane*26.0)*q
 
 func project(lane_value:float,z:float)->Vector2:
-	var d:=depth(z)
-	return Vector2(project_x(lane_value,z),lerpf(HORIZON,NEAR,d))
+	return Vector2(project_x(lane_value,z),HORIZON+(NEAR-HORIZON)*depth(z))
 
 func obj_scale(z:float)->float:
-	return .12+.88*depth(z)
+	return depth(z)
+
+func fog_alpha(z:float)->float:
+	return 1.0-smoothstep(120.0,FAR,z)
+
+func shoulder_width(world:float,side:int)->float:
+	return .85+.17*sin(world*.16+side*2.7)+.13*cos(world*.31+side)
 
 func polygon(coords:Array,col:Color)->void:
 	draw_colored_polygon(PackedVector2Array(coords),col)
@@ -185,9 +230,15 @@ func quad(a:Vector2,b:Vector2,c:Vector2,d:Vector2,col:Color)->void:
 	polygon([a,b,c,d],col)
 
 func track_strip_visible(far_z:float,near_z:float)->bool:
-	# A clamped sliver at the horizon can project to less than a fraction
-	# of a pixel: no actual stone is visible, and the four vertices collapse.
-	return far_z>near_z and project(1.0,near_z).y-project(1.0,far_z).y>=.25
+	return far_z>near_z and project(1.0,near_z).y-project(1.0,far_z).y>=.17
+
+func ground_shadow(p:Vector2,radius:float,opacity:=.38)->void:
+	# Ellipse lies on the road, not a circular sticker floating behind art.
+	var pts:=PackedVector2Array()
+	for i in range(24):
+		var a:=TAU*float(i)/24.0
+		pts.append(p+Vector2(cos(a)*radius,sin(a)*radius*.25))
+	draw_colored_polygon(pts,Color(.055,.042,.065,opacity))
 
 func box(rect:Rect2,col:Color,edge:Color,radius:=10,width:=1)->void:
 	var key:=str(col)+str(edge)+str(radius)+str(width)
@@ -222,64 +273,99 @@ func heart(p:Vector2,col:Color)->void:
 	draw_circle(p+Vector2(5,-3),6,col)
 	polygon([p+Vector2(-11,0),p+Vector2(11,0),p+Vector2(0,12)],col)
 
-func draw_track(palette:Array)->void:
-	# Existing illustrated portal scene remains visible in the sky/sides.
+func draw_track()->void:
 	var index:int=run.biome()
-	var blend:=1.0 if run.distance<Run.BIOME_LENGTH else smoothstep(0.0,36.0,fposmod(run.distance,Run.BIOME_LENGTH))
-	if blend<1.0:
-		ArenaArt.scenario(self,Rect2(0,0,W,H),[1,4,5][posmod(index-1,3)])
-	ArenaArt.scenario(self,Rect2(0,0,W,H),[1,4,5][index],blend)
-	draw_rect(Rect2(0,0,W,H),Color(palette[0],.28))
-	# Project road and sides beyond the collision plane so the Draco stands
-	# on actual ground. Every stripe is attached to world distance.
-	var far_left:=project(-.50,Run.LOOK)
-	var far_right:=project(2.50,Run.LOOK)
-	var near_left:=project(-.50,-15)
-	var near_right:=project(2.50,-15)
-	quad(far_left,far_right,near_right,near_left,palette[4])
-	var stripe_length:=7.0
-	var first:=floori((run.distance-15.0)/stripe_length)
-	var last:=ceili((run.distance+Run.LOOK)/stripe_length)
-	for n in range(last,first-1,-1):
-		var far_z:=clampf((n+1)*stripe_length-run.distance,-15,Run.LOOK)
-		var near_z:=clampf(n*stripe_length-run.distance,-15,Run.LOOK)
-		if not track_strip_visible(far_z,near_z): continue
-		for i in range(3):
-			var lo:=float(i)-.5
-			var hi:=float(i)+.5
-			var left:=project(lo,far_z)
-			var right:=project(hi,far_z)
-			var lower_right:=project(hi,near_z)
-			var lower_left:=project(lo,near_z)
-			var tint:Color=palette[1].darkened(.12 if (n+i)%2==0 else .21)
-			tint=tint.lerp(palette[0],.24*(1.0-depth(near_z)))
-			quad(left,right,lower_right,lower_left,tint)
-			# Bevel each stone slab. Small subdivisions grow with perspective.
-			var upper:=left.lerp(right,.50)
-			var lower:=lower_left.lerp(lower_right,.50)
-			draw_line(left,right,Color(palette[3],.22),maxf(.6,depth(near_z)*1.4),true)
-			draw_line(lower_left,lower_right,Color(palette[0],.54),maxf(.8,depth(near_z)*2.1),true)
-			if (n+i)%2==0: draw_line(upper,lower,Color(palette[0],.21),maxf(.6,depth(near_z)*1.2),true)
-			if i<2 and n%2==0:
-				var middle:=hi
-				var z1:=near_z+.30*(far_z-near_z)
-				draw_line(project(middle,far_z),project(middle,z1),Color(palette[3],.63),maxf(1.0,depth(near_z)*3.0),true)
-	for edge in [-.5,2.5]:
-		draw_line(project(edge,Run.LOOK),project(edge,-15),palette[3],2.5,true)
-	# Lanterns and faceted flagstones along the edges move with the road.
-	var deco:float=14.0
-	for n in range(ceili((run.distance+Run.LOOK)/deco),floori((run.distance-9)/deco)-1,-1):
-		var z:=float(n)*deco-run.distance
-		if z>Run.LOOK or z< -9: continue
-		var s:=obj_scale(z)
-		for side in [-.61,2.61]:
-			var p:=project(side,z)
-			draw_circle(p,7*s,Color("#272739"))
-			draw_line(p,p-Vector2(0,27*s),Color("#604936"),maxf(1,4*s),true)
-			if not RearArt.prop(self,p-Vector2(0,24*s),5,20*s): gem(p-Vector2(0,29*s),6*s,palette[2])
-			draw_circle(p-Vector2(0,29*s),12*s,Color(palette[2],.12))
-	# Soft horizon fog makes deep objects legible, not a solid opaque overlay.
-	draw_rect(Rect2(0,0,W,95),Color("#130d26a8"))
+	var blend:=1.0 if run.distance<Run.BIOME_LENGTH else smoothstep(0.0,65.0,fposmod(run.distance,Run.BIOME_LENGTH))
+	var pan:=clampf(-camera_curve*150.0-camera_lane*7.0,-20.0,20.0)
+	var scene_rect:=Rect2(-35+pan,0,W+70,H)
+	if blend<1.0: Landscape.background(self,scene_rect,posmod(index-1,3))
+	Landscape.background(self,scene_rect,index,blend)
+	# Atmospheric aerial perspective: distant surfaces naturally merge into
+	# the realm, instead of converging into a hard trapezoid pasted on a photo.
+	draw_rect(Rect2(0,0,W,108),Color("#130d2650"))
+	# Level of detail anchored to the masonry tiles: the nearby surface
+	# retains six perspective strips, the distant road needs only two.
+	const TILE:=15.0
+	var first:=floori((run.distance-8.0)/TILE)
+	var last:=ceili((run.distance+FAR)/TILE)
+	for tile in range(last,first-1,-1):
+		var center:=float(tile)*TILE+TILE*.5-run.distance
+		var cuts:=6 if center<62.0 else 3 if center<122.0 else 2
+		var step:=TILE/float(cuts)
+		for segment in range(cuts-1,-1,-1):
+			var world:=float(tile)*TILE+float(segment)*step
+			var far_z:=clampf(world+step-run.distance,-8,FAR)
+			var near_z:=clampf(world-run.distance,-8,FAR)
+			if not track_strip_visible(far_z,near_z): continue
+			var zone:=posmod(floori(world/Run.BIOME_LENGTH)+run.origin_biome,3)
+			var theme:Array=PALETTES[zone]
+			var q:=depth(near_z)
+			var haze:=smoothstep(52.0,FAR,far_z)*.78
+			var fog:Color=theme[0].lightened(.12)
+			var fade:=fog_alpha(far_z)
+			var stone:Color=Color(Color.WHITE.lerp(fog,haze),fade)
+			var road_l:=1.0-ROAD_HALF
+			var road_r:=1.0+ROAD_HALF
+			var far_left:=project(road_l,far_z)
+			var far_right:=project(road_r,far_z)
+			var near_right:=project(road_r,near_z)
+			var near_left:=project(road_l,near_z)
+			var v0:=fposmod(world,15.0)/15.0
+			var v1:=v0+step/15.0
+			var v_far:=lerpf(v0,v1,(far_z+run.distance-world)/step)
+			var v_near:=lerpf(v0,v1,(near_z+run.distance-world)/step)
+			# Raised masonry shoulders, with a stone lip and dark bevel, follow
+			# the very same curve. No static outline or checkerboard lane tiles.
+			for side in [-1,1]:
+				var inner:float=1.0+side*ROAD_HALF
+				var outer_far:float=1.0+side*(ROAD_HALF+shoulder_width(run.distance+far_z,side))
+				var outer_near:float=1.0+side*(ROAD_HALF+shoulder_width(run.distance+near_z,side))
+				var a:=project(inner,far_z)
+				var b:=project(outer_far,far_z)
+				var c:=project(outer_near,near_z)
+				var d:=project(inner,near_z)
+				var thickness:=Vector2(0,17*q)
+				var bank:Color=theme[0].lightened(.26).lerp(fog,haze)
+				Landscape.road(self,PackedVector2Array([a,b,c,d] if side>0 else [b,a,d,c]),zone,v_far,v_near,tile%2==0,Color(bank,fade))
+				var col:Color=theme[1].darkened(.27).lerp(fog,haze)
+				# At a tangent the vertical stone face becomes edge-on; its
+				# polygon has no screen area and must not be submitted.
+				if absf(b.x-c.x)>.35:
+					quad(b,c,c+thickness,b+Vector2(0,17*depth(far_z)),Color(col,fade))
+				var lip:float=inner+side*.10
+				quad(a,project(lip,far_z),project(lip,near_z),d,Color(theme[3].darkened(.42).lerp(fog,haze),fade))
+			var corners:=PackedVector2Array([far_left,far_right,near_right,near_left])
+			# Small projected strips sample a continuous world-space material.
+			# Subdividing the material corrects affine texture warping near camera.
+			Landscape.road(self,corners,zone,v_far,v_near,tile%2==0,stone)
+			# A small inlaid guide between drivable lanes; attached to the road
+			# rather than a stripe scrolling vertically at fixed screen speed.
+			if segment in [1,2] and q>.30 and cuts==6:
+				for boundary in [.5,1.5]:
+					var half:=.013
+					quad(project(boundary-half,far_z),project(boundary+half,far_z),project(boundary+half,near_z),project(boundary-half,near_z),Color(theme[3].lightened(.1),.48*(1.0-haze)))
+	# Physical roadside features are sorted with on-road objects in _draw.
+	# Here distant arches/coast always use the projection and biome palette.
+
+func draw_roadside(z:float,side:int,serial:int)->void:
+	var s:=obj_scale(z)
+	var fade:=fog_alpha(z)
+	if fade<.08: return
+	var x:=1.0+side*(ROAD_HALF+.43+(float(posmod(serial,3))*.10))
+	var p:=project(x,z)
+	if p.x < -95 or p.x>W+95: return
+	var zone:=posmod(floori((run.distance+z)/Run.BIOME_LENGTH)+run.origin_biome,3)
+	var col:Color=PALETTES[zone][2]
+	ground_shadow(p,22*s,.30*fade)
+	if serial%3==0:
+		Landscape.prop(self,p,7,116*s,51*s,Color(1,1,1,fade))
+		draw_circle(p-Vector2(0,75*s),13*s,Color(col,(.12+.03*sin(run.elapsed*3+serial))*fade))
+	else:
+		# Alternating ruined stone clusters and mineral outcrops, not an
+		# endless row of the exact same lantern.
+		Landscape.prop(self,p,0,(42.0+float(posmod(serial+side,4))*9)*s,72*s,Color(col.lightened(.37),.90*fade))
+		if serial%3==1:
+			Landscape.prop(self,p+Vector2(side*15*s,-7*s),4,24*s,18*s,Color(col.lightened(.45),.92*fade))
 
 func draw_rock(p:Vector2,s:float,col:Color)->void:
 	var base:=p
@@ -307,59 +393,56 @@ func draw_hazard(ob:Dictionary,z:float,palette:Array)->void:
 	var p:=project(ob.lane,z)
 	var s:=obj_scale(z)
 	var id:int={"rock":0,"fire":1,"thorns":2,"arch":3}.get(ob.kind,-1)
-	if id>=0:
-		var height:float=[65.0,72.0,47.0,102.0][id]*s
-		if RearArt.prop(self,p,id,height):
-			if id==1:
-				draw_circle(p-Vector2(0,25*s),26*s,Color(1,.47,.12,.12+.05*sin(run.elapsed*7.0)))
-			return
-	match ob.kind:
-		"rock":
-			draw_rock(p,s,palette[4].lightened(.17))
-		"fire":
-			draw_circle(p-Vector2(0,5)*s,35*s,Color("#fd783444"))
-			for i in range(3): flame(p+Vector2((i-1)*20,0)*s,s*(.8 if i!=1 else 1.0),float(i)*1.7)
-			draw_line(p+Vector2(-35,0)*s,p+Vector2(35,0)*s,Color("#ffdb87"),maxf(1,2*s),true)
-		"thorns":
-			for i in range(5):
-				var x:float=(i-2)*13.0
-				polygon([p+Vector2(x-8,0)*s,p+Vector2(x+4,-36-4*(i%2))*s,p+Vector2(x+9,0)*s],Color("#688d6c").lightened(.05*(i%2)))
-				draw_line(p+Vector2(x-8,0)*s,p+Vector2(x+4,-36-4*(i%2))*s,Color("#b8d5ab"),maxf(.8,1.4*s),true)
-		"arch":
-			var col:Color=palette[4].lightened(.25)
-			for sign_value in [-1,1]:
-				var x:float=sign_value*37.0
-				quad(p+Vector2(x-7,0)*s,p+Vector2(x+7,0)*s,p+Vector2(x+7,-69)*s,p+Vector2(x-7,-69)*s,col)
-				draw_line(p+Vector2(x,-2)*s,p+Vector2(x,-69)*s,palette[3],maxf(.7,2*s),true)
-			var top:=p+Vector2(0,-55)*s
-			quad(top+Vector2(-45,-14)*s,top+Vector2(45,-14)*s,top+Vector2(45,10)*s,top+Vector2(-45,10)*s,col)
-			draw_line(top+Vector2(-45,10)*s,top+Vector2(45,10)*s,GOLD,maxf(.7,2*s),true)
-			gem(top,9*s,palette[2])
-			# Down arrow tells the player to slide beneath (not jump).
-			polygon([top+Vector2(-6,16)*s,top+Vector2(6,16)*s,top+Vector2(0,24)*s],GOLD)
+	var height:float=[99.0,47.0,54.0,130.0][id]*s if id>=0 else 60.0*s
+	var width:float=[105.0,105.0,104.0,112.0][id]*s if id>=0 else 90.0*s
+	ground_shadow(p,42*s,.36)
+	if id>=0 and Landscape.prop(self,p,id,height,width,Color.WHITE):
+		if id==1:
+			# A bed of glowing embers and little dancing tongues of flame.
+			draw_circle(p-Vector2(0,9*s),28*s,Color(1,.32,.08,.12+.07*sin(run.elapsed*7.0)))
+			for i in range(3):
+				var offset:=float(i-1)*21*s
+				var y:=13.0+5.0*sin(run.elapsed*8.0+float(ob.at)+i*3)
+				draw_circle(p+Vector2(offset,-y*s),maxf(1.0,2.1*s),Color("#fff3b8"))
+		return
+	if id==0: draw_rock(p,s,palette[4].lightened(.17))
+	elif id==1:
+		for i in range(3): flame(p+Vector2((i-1)*20,0)*s,s*.73,float(i)*1.7)
+	elif id==2:
+		for i in range(5):
+			var x:float=(i-2)*13.0
+			polygon([p+Vector2(x-8,0)*s,p+Vector2(x+4,-36-4*(i%2))*s,p+Vector2(x+9,0)*s],Color("#688d6c"))
+	elif id==3:
+		for side in [-1,1]:
+			draw_rect(Rect2(p+Vector2(side*37-5,-76)*s,Vector2(11,76)*s),palette[4])
+		draw_rect(Rect2(p+Vector2(-44,-83)*s,Vector2(88,22)*s),palette[3])
 
 func draw_pickup(ob:Dictionary,z:float)->void:
 	var s:=obj_scale(z)
-	var p:=project(ob.lane,z)-Vector2(0,(57.0 if ob.high else 24.0)+sin(run.elapsed*5+float(ob.at)) * 2.0)*s
+	var base:=project(ob.lane,z)
+	var lift:float=64.0 if ob.high else 22.0
+	var p:=base-Vector2(0,lift+sin(run.elapsed*4.2+float(ob.at)*.43)*3.8)*s
+	ground_shadow(base,11*s,.21)
 	if ob.kind=="crystal":
-		if RearArt.prop(self,p+Vector2(0,12*s),4,29*s): return
-		gem(p,16*s,GOLD if not ob.high else Color("#92f8e8"))
-	elif ob.kind=="shield":
-		draw_circle(p,21*s,Color("#82e6f035"))
-		draw_arc(p,21*s,0,TAU,32,Color("#8ee9f4"),maxf(.8,2*s),true)
-		polygon([p+Vector2(-12,-12)*s,p+Vector2(12,-12)*s,p+Vector2(10,5)*s,p+Vector2(0,15)*s,p+Vector2(-10,5)*s],Color("#64b9dc"))
-		gem(p,7*s,Color("#ddf8ff"))
-	elif ob.kind=="magnet":
-		draw_circle(p,21*s,Color("#c68fff40"))
-		draw_arc(p,14*s,0,PI,20,Color("#d8a5ff"),maxf(.8,6*s),true)
-		draw_line(p+Vector2(-14,0)*s,p+Vector2(-14,-12)*s,Color("#d8a5ff"),maxf(.8,6*s),true)
-		draw_line(p+Vector2(14,0)*s,p+Vector2(14,-12)*s,Color("#d8a5ff"),maxf(.8,6*s),true)
+		var glow:Color=Color("#72fde0") if ob.high else Color("#f8da88")
+		draw_circle(p,14*s,Color(glow,.11))
+		if not Landscape.prop(self,p+Vector2(0,12*s),4,32*s,22*s,Color("#a1ffe9") if ob.high else Color.WHITE):
+			gem(p,13*s,glow)
+		if s>.25:
+			draw_line(p+Vector2(-2,-10)*s,p+Vector2(2,-10)*s,Color("#fff8d6"),maxf(.6,s),true)
+	else:
+		var id:=5 if ob.kind=="shield" else 6
+		var tint:=Color("#90e4ff") if id==5 else Color("#e1b2ff")
+		draw_circle(p,23*s,Color(tint,.12))
+		if not Landscape.prop(self,p+Vector2(0,17*s),id,43*s,39*s,Color.WHITE):
+			if id==5: gem(p,17*s,tint)
+			else: draw_arc(p,14*s,0,PI,20,tint,maxf(1.5,6*s),true)
 
 func runner_height()->float:
 	return [91.0,103.0,113.0,123.0,134.0][growth_stage]
 
 func draw_draco()->void:
-	var foot:=Vector2(project_x(run.lane_pos,0),NEAR)
+	var foot:=project(run.lane_pos,0)
 	var l:=run.lift()
 	var scene_scale:=size/Vector2(W,H)
 	draw_set_transform(foot*scene_scale,0,Vector2(1,.23)*scene_scale)
@@ -368,13 +451,14 @@ func draw_draco()->void:
 	# True rear view, not a sideways creature pasted on a perspective road.
 	# The planted feet are the pivot; the alternating keyframes supply
 	# the running gait. Jumping/slide never distorts the whole sprite.
-	var phase:=run.distance*.36
-	var bob:float=-absf(sin(phase*PI*2.0))*2.2 if run.jump_age<0 and not run.sliding() else 0.0
+	var phase:=run_phase
+	var bob:float=-absf(sin(phase*PI*2.0))*3.3 if not run.airborne() and not run.sliding() else 0.0
 	var height:=runner_height()
-	var pos:=foot+Vector2(0,bob-l*96.0)
+	var pos:=foot+Vector2(0,bob-l*96.0+sin(landed/.22*PI)*2.8)
 	var alpha:=.48 if run.invul>0 and int(run.invul*11)%2==0 else 1.0
-	draw_set_transform(pos*scene_scale,last_tilt,scene_scale)
-	RearArt.rear(self,Vector2.ZERO,species,height,phase,alpha,"slide" if run.sliding() else "jump" if run.jump_age>=0 else "run")
+	var stagger:=sin(hit_pose*13.0)*hit_pose*.37
+	draw_set_transform(pos*scene_scale,last_tilt+stagger,scene_scale)
+	RearArt.rear(self,Vector2.ZERO,species,height,phase,alpha,"slide" if run.sliding() else "jump" if run.airborne() else "run")
 	draw_set_transform(Vector2.ZERO,0,scene_scale)
 	if run.shield_left>0:
 		draw_arc(pos-Vector2(0,height*.48),height*.60,0,TAU,46,Color("#91e5f5b0"),2.2,true)
@@ -383,7 +467,7 @@ func draw_draco()->void:
 		draw_arc(pos-Vector2(0,30),52,run.elapsed*4,run.elapsed*4+PI*1.5,34,Color("#e1a6ee"),2.1,true)
 
 func draw_hud()->void:
-	box(Rect2(8,8,420,86),Color("#20182fe9"),Color("#b99864"),14,2)
+	box(Rect2(8,8,420,81),Color("#20182fdc"),Color("#b99864"),14,1)
 	gem(Vector2(32,35),12,GOLD)
 	txt(str(run.crystals),Rect2(48,19,95,34),GOLD,25,DISPLAY_FONT)
 	txt("%dm"%floori(run.distance),Rect2(154,17,126,35),PAPER,24,DISPLAY_FONT)
@@ -409,30 +493,61 @@ func draw_hud()->void:
 		box(Rect2(85,129 if effect_text=="" else 156,266,30),Color("#281c40e8"),Color("#bca383"),9)
 		txt(note.text,Rect2(85,129 if effect_text=="" else 156,266,30),Color("#ffb5a9") if note.type=="hit" else Color("#b1f5d1"),14)
 	# One succinct instruction always available at the bottom.
-	box(Rect2(9,600,418,42),Color("#211931e9"),Color("#b99864"),10)
-	txt("Deslize para desviar · toque para pular · ↓ abaixar",Rect2(12,601,412,39),PAPER,15)
+	if run.elapsed<12.0:
+		box(Rect2(9,672,418,43),Color("#211931d9"),Color("#b99864"),10)
+		txt("← → Desviar     ↑ ou toque Pular     ↓ Abaixa",Rect2(12,673,412,39),PAPER,15)
+	elif run.combo>=5:
+		txt("Sequência ×%d"%run.combo,Rect2(110,676,216,35),GOLD,18,DISPLAY_FONT)
+	# Context cue matches the actual obstacle at the chosen lane.
+	if run.countdown<=0 and run.elapsed<28.0:
+		var nearest:Dictionary={}
+		for ob in run.objects:
+			if not ob.kind in Run.HAZARDS or int(ob.lane)!=run.lane: continue
+			if ob.kind in ["fire","thorns"] and run.airborne(): continue
+			if ob.kind=="arch" and run.sliding(): continue
+			var gap:float=float(ob.at)-run.distance
+			if gap>0 and gap/run.speed<=1.65 and (nearest.is_empty() or float(ob.at)<float(nearest.at)): nearest=ob
+		if not nearest.is_empty():
+			var action:String= "DESVIE ← →" if nearest.kind=="rock" else "ABAIXE ↓" if nearest.kind=="arch" else "PULE ↑"
+			var anchor:=project(nearest.lane,float(nearest.at)-run.distance)
+			var x:=clampf(anchor.x-57.0,4.0,W-118.0)
+			var y:=maxf(176.0,anchor.y-110.0*obj_scale(float(nearest.at)-run.distance)-27.0)
+			box(Rect2(x,y,114,26),Color("#281a36df"),GOLD,8,1)
+			txt(action,Rect2(x,y,114,26),PAPER,14)
 
 func _draw()->void:
 	if size.x<1 or size.y<1: return
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
 	var palette:Array=PALETTES[run.biome()].duplicate()
-	if run.distance>=Run.BIOME_LENGTH:
-		var mix:=smoothstep(0.0,36.0,fposmod(run.distance,Run.BIOME_LENGTH))
-		var previous:Array=PALETTES[posmod(run.biome()-1,3)]
-		for i in range(palette.size()): palette[i]=previous[i].lerp(palette[i],mix)
-	draw_track(palette)
+	draw_track()
+	# One painter's queue for roadside vegetation, obstacles and gems. Near
+	# geometry is allowed to move past the player then out of the screen.
 	var visible:Array[Dictionary]=[]
-	for ob in run.objects:
-		var z:float=float(ob.at)-run.distance
-		if z>=0 and z<=Run.LOOK: visible.append(ob)
+	for list in [run.objects,run.passed]:
+		for ob in list:
+			var z:float=float(ob.at)-run.distance
+			if z>=-8 and z<=Run.LOOK: visible.append(ob)
+	const SPACING:=14.0
+	for n in range(floori((run.distance-8.0)/SPACING),ceili((run.distance+FAR)/SPACING)):
+		var at:=float(n)*SPACING
+		var z:=at-run.distance
+		if z < -8.0 or z>FAR: continue
+		for side in [-1,1]:
+			visible.append({"at":at,"kind":"scenery","side":side,"serial":n+side})
 	visible.sort_custom(func(a:Dictionary,b:Dictionary): return float(a.at)>float(b.at))
+	var drawn_player:=false
 	for ob in visible:
 		var z:float=float(ob.at)-run.distance
-		if ob.kind in Run.HAZARDS: draw_hazard(ob,z,palette)
+		if z<0.0 and not drawn_player:
+			draw_draco()
+			drawn_player=true
+		if ob.kind=="scenery": draw_roadside(z,int(ob.side),int(ob.serial))
+		elif ob.kind in Run.HAZARDS: draw_hazard(ob,z,palette)
 		else: draw_pickup(ob,z)
-	draw_draco()
+	if not drawn_player: draw_draco()
 	for sparkle in particles:
-		draw_circle(sparkle.pos,maxf(1,sparkle.ttl*9),Color(sparkle.color,clampf(sparkle.ttl*3,0,1)))
-	if flash>0: draw_rect(Rect2(0,0,W,H),Color(0.52,.88,.80,flash*.13) if flash_good else Color(.96,.36,.28,flash*.27))
+		var alpha:=clampf(sparkle.ttl*3,0,1)
+		draw_circle(sparkle.pos,maxf(1,sparkle.ttl*9),Color(sparkle.color,alpha*.35 if sparkle.get("dust",false) else alpha))
+	if flash>0: draw_rect(Rect2(0,0,W,H),Color(0.52,.88,.80,flash*.08) if flash_good else Color(.96,.36,.28,flash*.17))
 	draw_hud()
 	draw_set_transform(Vector2.ZERO)

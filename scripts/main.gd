@@ -3295,7 +3295,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.49")
+	footer("Encantics • Versão 0.50")
 
 func load_music_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -3414,7 +3414,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.49")
+	footer("Encantics • Versão 0.50")
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
@@ -4941,15 +4941,17 @@ func resume_game()->void:
 		arcade.set_process(true)
 
 func draw_dash_game()->void:
-	# The whole race surface responds to native touch; keyboard is optional.
-	label(Rect2(24,16,292,39),"Disparada dos Cristais",23,GOLD,DISPLAY_FONT)
-	button(Rect2(320,19,38,37),"?",func():pause_game(true),GOLD,BG,19,10)
-	button(Rect2(364,19,92,37),"Pausa",pause_game,PANEL,CREAM,14,10)
-	game_level_label=label(Rect2(24,56,432,25),("Projeção mágica" if game_projection else pet.pet_name)+"  ·  Nível %d · "%game_difficulty+Games.level_name(game_difficulty),13,TEAL,BOLD)
+	# Full-bleed race view: no living-room frame bleeding through the field.
+	# The pause screen already offers an explicit way to finish the race.
+	panel(Rect2(0,0,480,900),Color("#121b23"),0)
+	label(Rect2(18,9,302,38),"Disparada dos Cristais",23,GOLD,DISPLAY_FONT)
+	button(Rect2(320,12,38,37),"?",func():pause_game(true),GOLD,BG,19,10)
+	button(Rect2(364,12,98,37),"Pausa",pause_game,PANEL,CREAM,14,10)
+	game_level_label=label(Rect2(18,47,444,25),("Projeção mágica" if game_projection else pet.pet_name)+"  ·  Nível %d · "%game_difficulty+Games.level_name(game_difficulty),13,TEAL,BOLD)
 	arcade=CrystalDash.new()
 	arcade.mode="dash"
-	arcade.position=Vector2(22,91)
-	arcade.size=Vector2(436,725)
+	arcade.position=Vector2(0,76)
+	arcade.size=Vector2(480,798)
 	arcade.species=pet.species
 	arcade.growth_stage=pet.growth_stage()
 	arcade.energy_start=100.0
@@ -4961,7 +4963,7 @@ func draw_dash_game()->void:
 	var session:=game_session
 	arcade.completed.connect(func(): call_deferred("finish_session",session))
 	content.add_child(arcade)
-	button(Rect2(22,825,436,45),"Encerrar corrida",finish_game,PANEL,CREAM,16,12)
+	label(Rect2(12,875,456,22),"Encerrar corrida: menu de pausa",12,Color("#8ba8ad"),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func dash_command(action:String)->void:
 	if screen=="game" and game_kind=="dash" and not game_paused and app_active and is_instance_valid(arcade):
@@ -4969,6 +4971,8 @@ func dash_command(action:String)->void:
 
 func on_dash_cue(kind:String)->void:
 	match kind:
+		"footstep": play_game_foley("footstep",-25)
+		"landing": play_game_foley("landing",-12)
 		"crystal": play_game_foley("crystal",-9)
 		"jump","slide":
 			play_game_foley("flutter",-11);arcade_voice("jump")

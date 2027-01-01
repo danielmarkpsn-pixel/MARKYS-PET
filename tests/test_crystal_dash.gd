@@ -144,6 +144,8 @@ func run_tests()->void:
 	view.run.distance=0
 	view.run.add_object("crystal",0,1.0)
 	view.run.lane_pos=0
+	view.run.lane_from=0
+	view.run.lane_age=view.run.lane_duration
 	view._process(.15)
 	ui.settle_dash_exertion()
 	var paid_energy:float=ui.pet.needs[2]

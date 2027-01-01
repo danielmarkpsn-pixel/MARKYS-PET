@@ -1,12 +1,13 @@
 extends RefCounted
 # Original endless crystal trail. Distances are world units; the renderer
 # projects only visible objects. Fixed small simulation steps sweep crossings.
-const LOOK:=112.0
-const START_SPEED:=19.0
-const MAX_SPEED:=43.0
-const JUMP_DURATION:=.82
-const SLIDE_DURATION:=.78
-const LANE_SPEED:=7.8
+const LOOK:=152.0
+const START_SPEED:=18.0
+const MAX_SPEED:=38.0
+const JUMP_DURATION:=.91
+const SLIDE_DURATION:=.86
+const DIVE_DURATION:=.19
+const LANE_SPEED:=8.5
 const MIN_ENERGY:=30.0
 const MIN_FOOD:=18.0
 const HAZARDS:=["rock","fire","arch","thorns"]
@@ -23,8 +24,14 @@ var origin_biome:=0
 var lane:=1
 var lane_pos:=1.0
 var lane_before:=1.0
+var lane_from:=1.0
+var lane_age:=1.0
+var lane_duration:=.16
+var recovery:=0.0
 var jump_age:=-1.0
 var slide_left:=0.0
+var dive_age:=-1.0
+var dive_lift:=0.0
 var invul:=0.0
 var shield_left:=0.0
 var magnet_left:=0.0
@@ -44,6 +51,7 @@ var next_wave:=39.0
 var wave_index:=0
 var safe_lane:=1
 var objects:Array[Dictionary]=[]
+var passed:Array[Dictionary]=[]
 var waves:Array[Dictionary]=[]
 var events:Array[Dictionary]=[]
 var reason:=""
@@ -60,7 +68,11 @@ func biome()->int:
 	return posmod(floori(distance/BIOME_LENGTH)+origin_biome,BIOMES.size())
 
 func lift()->float:
+	if dive_age>=0: return dive_lift*(1.0-smoothstep(0.0,DIVE_DURATION,dive_age))
 	return sin(PI*clampf(jump_age/JUMP_DURATION,0,1)) if jump_age>=0 else 0.0
+
+func airborne()->bool:
+	return jump_age>=0 or dive_age>=0
 
 func sliding()->bool:
 	return slide_left>0.0
@@ -71,21 +83,29 @@ func command(action:String)->bool:
 		"left","right":
 			var old:=lane
 			lane=clampi(lane+(-1 if action=="left" else 1),0,2)
-			if old!=lane: events.append({"kind":"lane"})
+			if old!=lane:
+				lane_from=lane_pos
+				lane_age=0.0
+				lane_duration=clampf(absf(float(lane)-lane_from)/LANE_SPEED+.04,.16,.29)
+				events.append({"kind":"lane"})
 			return old!=lane
 		"jump":
-			if jump_age>=0 or sliding():
-				jump_buffer=.13
+			if airborne() or sliding():
+				jump_buffer=.18
 				return false
 			jump_age=0.0
 			energy_used+=.12
 			events.append({"kind":"jump"})
 			return true
 		"slide":
-			if sliding(): return false
-			# A downward swipe also brings an airborne Draco back to earth.
-			jump_age=-1
-			slide_left=SLIDE_DURATION
+			if sliding() or dive_age>=0: return false
+			# A downward swipe tucks wings and dives into the slide rather
+			# than teleporting from the top of the jump to the ground.
+			if jump_age>=0:
+				dive_lift=lift()
+				jump_age=-1
+				dive_age=0.0
+			else: slide_left=SLIDE_DURATION
 			energy_used+=.08
 			events.append({"kind":"slide"})
 			return true
@@ -98,7 +118,10 @@ func add_object(kind:String,which:int,at:float,high:bool=false)->void:
 func fill_ahead()->void:
 	while next_wave<distance+LOOK+12.0:
 		generate_wave(next_wave)
-		next_wave+=maxf(17.5,speed*.91)
+		# Breathing space between decisions; the interval grows with the
+		# estimated arrival speed rather than shrinking into instant rows.
+		var approach:=minf(MAX_SPEED,speed+maxf(0,next_wave-distance)/maxf(START_SPEED,speed)*.27)
+		next_wave+=maxf(22.0,approach*1.12)+float(wave_index%3)*1.4
 
 func generate_wave(at:float)->void:
 	var prior:=safe_lane
@@ -113,7 +136,7 @@ func generate_wave(at:float)->void:
 	if rng.randf()<.5: available.reverse()
 	var double:bool=wave_index>=4 and rng.randf()<minf(.79,.30+wave_index*.012)
 	var count:=2 if double else 1
-	var zone:=posmod(floori(at/BIOME_LENGTH),3)
+	var zone:=posmod(floori(at/BIOME_LENGTH)+origin_biome,3)
 	var blocked:Array[int]=[]
 	for i in range(count):
 		var choices:Array=["rock","fire","thorns"] if wave_index<2 else ["rock","fire","arch","thorns"]
@@ -129,7 +152,8 @@ func generate_wave(at:float)->void:
 		# A high crystal over a jumpable hazard gives a reason to jump,
 		# but the clear lane always remains a viable route.
 		if kind in ["fire","thorns"] and wave_index>=2 and rng.randf()<.68:
-			add_object("crystal",which,at,true)
+			for offset in [-3.8,0.0,3.8]: add_object("crystal",which,at+offset,true)
+			add_object("crystal",which,at+7.2)
 	for offset in [-5.5,0.0,5.5]:
 		add_object("crystal",safe_lane,at+offset)
 	if wave_index%9==5:
@@ -152,16 +176,25 @@ func step(dt:float)->void:
 		return
 	elapsed+=dt
 	var old_distance:=distance
-	speed=minf(MAX_SPEED,START_SPEED+elapsed*.37+(difficulty-1)*3.0)
+	recovery=maxf(0.0,recovery-dt)
+	var target_speed:=minf(MAX_SPEED,START_SPEED+elapsed*.27+(difficulty-1)*2.2)
+	if recovery>0: target_speed*=lerpf(1.0,.70,smoothstep(0.0,.65,recovery))
+	speed=lerpf(speed,target_speed,1.0-exp(-dt*4.5))
 	distance+=speed*dt
 	lane_before=lane_pos
-	lane_pos=move_toward(lane_pos,float(lane),dt*LANE_SPEED)
+	lane_age=minf(lane_duration,lane_age+dt)
+	lane_pos=lerpf(lane_from,float(lane),smoothstep(0.0,lane_duration,lane_age))
 	if jump_age>=0:
 		jump_age+=dt
 		if jump_age>=JUMP_DURATION: jump_age=-1
+	if dive_age>=0:
+		dive_age+=dt
+		if dive_age>=DIVE_DURATION:
+			dive_age=-1.0
+			slide_left=SLIDE_DURATION
 	slide_left=maxf(0,slide_left-dt)
 	if jump_buffer>0:
-		if jump_age<0 and not sliding(): jump_buffer=0;command("jump")
+		if not airborne() and not sliding(): jump_buffer=0;command("jump")
 		else: jump_buffer=maxf(0,jump_buffer-dt)
 	invul=maxf(0,invul-dt)
 	shield_left=maxf(0,shield_left-dt)
@@ -177,12 +210,20 @@ func step(dt:float)->void:
 		if float(ob.at)<=distance:
 			crossed.append(ob)
 			objects.remove_at(i)
+	for i in range(passed.size()-1,-1,-1):
+		if float(passed[i].at)<distance-11.0: passed.remove_at(i)
 	crossed.sort_custom(func(a:Dictionary,b:Dictionary): return float(a.at)<float(b.at) if not is_equal_approx(float(a.at),float(b.at)) else int(a.kind in HAZARDS)>int(b.kind in HAZARDS))
 	for ob in crossed:
 		if not active: break
 		var fraction:=clampf((float(ob.at)-old_distance)/maxf(.001,distance-old_distance),0,1)
 		var x:=lerpf(lane_before,lane_pos,fraction)
+		var kind:String=ob.kind
+		var count_before:=crystals
 		resolve(ob,x)
+		# Passed geometry continues under the camera instead of evaporating
+		# at the player's feet. Only collected crystals/powers disappear.
+		if kind in HAZARDS or (kind=="crystal" and crystals==count_before):
+			passed.append(ob)
 	fill_ahead()
 	if not independent_stamina and active and energy_start-energy_used<=MIN_ENERGY: end("tired")
 	elif not independent_stamina and active and food_start-food_used<=MIN_FOOD: end("hungry")
@@ -207,6 +248,7 @@ func resolve(ob:Dictionary,x:float)->void:
 			events.append({"kind":"shield_break","hazard":kind})
 		else:
 			lives-=1
+			recovery=.78
 			events.append({"kind":"hit","hazard":kind})
 			if lives<=0: end("collision")
 		return

@@ -1,3 +1,12 @@
+# v0.50 — Disparada dos Cristais reconstruída
+- Câmera em perspectiva 2.5D, curvas suaves, pavimento contínuo com textura espelhada, acostamentos, neblina de distância e três ambientes originais: cascatas, bosque âmbar e cavernas.
+- Oito novos sprites exclusivos: rocha mineral, fissura de fogo, raízes espinhosas, arco dos dragões, cristal, escudo, ímã e poste com lanterna.
+- Uma única projeção alinha a pista, sombras, obstáculos, itens e a posição de colisão. Objetos não coletados seguem para trás do Draco em vez de desaparecer na linha de contato.
+- Resposta direta ao toque, troca de faixa com aceleração/desaceleração suave, salto com buffer, mergulho progressivo para iniciar deslize, redução temporária da velocidade após colisão e alertas contextuais nas primeiras provas.
+- Acostamentos com objetos em profundidade, passos e pousos associados ao movimento, ritmo de geração revisto, trajetórias de cristais para valorizar atalhos arriscados e painel em tela cheia. Materiais com mipmaps e níveis de detalhe da estrada.
+- Testes de perspectiva, toque real sintetizado, retenção dos obstáculos, colisão, transições de salto/deslize e corridas automatizadas em três níveis e 30/60/120 Hz; quatro capturas de diagnóstico.
+- Mantém dados, recompensas e demais modos da v0.49. Ainda é necessário playtest em Android/iOS real.
+
 # v0.49 — Cuidados e jogabilidade tátil
 - Aceleração, giroscópio e gravidade desligados; quedas cômicas acionadas por cutucadas consecutivas, com aviso, recuperação e cooldown.
 - Banho interativo em quatro zonas, espuma persistente, enxágue explícito, jatos de água e higiene completa; sabão floral acrescenta alegria.
