@@ -178,7 +178,7 @@ jobs:
         if: always() && github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.52-PREVIA
+          name: ENCANTICS-v0.53-PREVIA
           path: |
             build/screenshots/v43-*.png
             build/screenshots/v44-*.png
@@ -295,19 +295,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.52-debug.apk"
-          test -s build/Encantics-v0.52-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.52-debug.apk
-          (cd build && sha256sum Encantics-v0.52-debug.apk > SHA256SUMS.txt)
-          printf "Versão: 0.52.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.53-debug.apk"
+          test -s build/Encantics-v0.53-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.53-debug.apk
+          (cd build && sha256sum Encantics-v0.53-debug.apk > SHA256SUMS.txt)
+          printf "Versão: 0.53.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.52-ANDROID
+          name: ENCANTICS-v0.53-ANDROID
           path: |
-            build/Encantics-v0.52-debug.apk
+            build/Encantics-v0.53-debug.apk
             build/SHA256SUMS.txt
             build/BUILD_INFO.txt
             build/trials-*.log
