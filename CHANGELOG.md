@@ -1,3 +1,8 @@
+# v0.51 — Capas próprias e controles com folga
+- Nove capas ilustradas próprias (sem texto, Draco em destaque) substituem o fundo compartilhado e o ícone desenhado em código: Ilhas do Céu, Asas de Aurora, Trilha Vulcânica, Rajadas Elementais, Festival das Lanternas, Cristais do Reino e as três provas da Copa (Domínio das Runas, Orbe do Eclipse, Refúgio da Tempestade), no card do Salão, no detalhe e na lista da Copa. Registro expansível em `scripts/game_covers.gd`.
+- Controles com folga pra mão de criança em 10 jogos: Mosaico (peça acima do dedo, snap generoso, soltar fora não pune), Alquimia, Asas e Trilha (buffer de toque, hitbox generosa), Ilhas (pouso com margem), Chuva de Estrelas (hitbox assimétrica, arrasto relativo), Dança dos Portais (janela maior, quase-acerto sem perder vida), Lanternas (coleta/entrega com margem, chama derruba só 1 lanterna), Rajadas (mira acima do dedo com snap, cancelar tiro, buffer) e Cristais (margem de borda, resposta no press, buffer durante animação).
+- Mantém dados, recompensas e demais modos da v0.50. Controle de verdade ainda pede playtest em aparelho real.
+
 # v0.50 — Disparada dos Cristais reconstruída
 - Câmera em perspectiva 2.5D, curvas suaves, pavimento contínuo com textura espelhada, acostamentos, neblina de distância e três ambientes originais: cascatas, bosque âmbar e cavernas.
 - Oito novos sprites exclusivos: rocha mineral, fissura de fogo, raízes espinhosas, arco dos dragões, cristal, escudo, ímã e poste com lanterna.
