@@ -125,12 +125,16 @@ func control_down(id:int,p:Vector2)->void:
 		elif not snapshot.is_empty() and local_id<snapshot.players.size():
 			var player:Dictionary=snapshot.players[local_id]
 			var hero:=project_point(render_positions.get(local_id,player.p))
-			var impulse:Vector2=(p-hero).limit_length(38.0)
+			var impulse:Vector2=(p-hero).limit_length(26.0)
 			anchor=p-impulse
 			update_move(p)
 func update_move(p:Vector2)->void:
-	thumb=p;direction=(thumb-anchor).limit_length(38.0)/38.0
-	if direction.length()<.13:direction=Vector2.ZERO
+	thumb=p
+	var drag:=thumb-anchor
+	var magnitude:=minf(drag.length()/26.0,1.0)
+	# Full speed at 26 px of drag; response curve so a half drag
+	# already gives about two thirds of the speed, not half.
+	direction=Vector2.ZERO if magnitude<.08 else drag.normalized()*pow(magnitude,.75)
 	dispatch("")
 func control_up(id:int)->void:
 	if id==move_finger:move_finger=-1;direction=Vector2.ZERO;dispatch("")
@@ -166,10 +170,10 @@ func _process(delta:float)->void:
 		var ps:Array=snapshot.players
 		if mode=="mountain" and local_id<ps.size():
 			var target:float=ps[local_id].p.y
-			render_camera=lerpf(render_camera,target,1-exp(-dt*8))
+			render_camera=lerpf(render_camera,target,1-exp(-dt*12))
 		for a in ps:
 			var old:Vector2=render_positions.get(a.id,a.p)
-			render_positions[a.id]=old.lerp(a.p,1-exp(-dt*(17 if online else 35)))
+			render_positions[a.id]=old.lerp(a.p,1-exp(-dt*(17 if online else 50)))
 	for i in range(sparks.size()-1,-1,-1):
 		sparks[i].life-=dt;sparks[i].offset+=sparks[i].v*dt
 		if sparks[i].life<=0:sparks.remove_at(i)

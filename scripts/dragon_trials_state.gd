@@ -7,10 +7,13 @@ const DURATIONS:=[65.0,60.0,0.0]
 const SUMMIT:=2000.0
 const CENTER:=Vector2(214,309)
 const RADIUS:=178.0
-const SPEED:=115.0
+const SPEED:=155.0
+const ACCEL:=950.0
+const BRAKE:=1100.0
+const ACTION_BUFFER:=.22
 const STEP:=1.0/60
-const JUMP_TIME:=.86
-const DUCK_TIME:=.78
+const JUMP_TIME:=.72
+const DUCK_TIME:=.65
 const SLOT_COLORS:=["#84f9d5","#ffbc75","#c5aaff","#85caff"]
 var rng:=RandomNumberGenerator.new()
 var ai_rng:=RandomNumberGenerator.new()
@@ -64,8 +67,10 @@ func command(id:int,move:Vector2,action:="")->bool:
 	if action in ["jump","duck"] and (mode=="sky" or mode=="vault" and action=="jump"):
 		if a.jump<=0 and a.duck<=0:
 			apply_action(a,action)
-		elif maxf(float(a.jump),float(a.duck))<=.16:
-			a.buffer=.16;a.buffer_action=action
+		else:
+			# Queue during the whole action; the buffer only starts
+			# counting down once the current action ends (see tick).
+			a.buffer=ACTION_BUFFER;a.buffer_action=action
 	return true
 func apply_action(a:Dictionary,action:String)->void:
 	a.buffer=0.0;a.buffer_action=""
@@ -90,15 +95,17 @@ func tick()->void:
 			a.z=54.0*4.0*u*(1-u)
 		elif a.z>0:
 			a.z=0.0;event("land",a.id,a.p)
-		if a.buffer>0:
-			a.buffer=maxf(0,float(a.buffer)-STEP)
-			if a.buffer>0 and a.stun<=0 and a.jump<=0 and a.duck<=0:apply_action(a,str(a.buffer_action))
+		if a.buffer>0 and a.jump<=0 and a.duck<=0:
+			if a.stun<=0:apply_action(a,str(a.buffer_action))
+			else:
+				a.buffer=maxf(0,float(a.buffer)-STEP)
+				if a.buffer<=0:a.buffer_action=""
 		if a.bot:update_cpu(a)
 		if mode!="sky":
 			var wanted:=Vector2(a.move)*SPEED
 			if a.stun>0:
 				a.v=Vector2(a.v)*exp(-STEP*4.2)
-			else:a.v=Vector2(a.v).move_toward(wanted,STEP*580)
+			else:a.v=Vector2(a.v).move_toward(wanted,STEP*(BRAKE if wanted.length()<Vector2(a.v).length() else ACCEL))
 			var before:Vector2=a.p
 			a.p=floor_position(before+Vector2(a.v)*STEP)
 			a.gait+=before.distance_to(a.p)*.045
@@ -136,9 +143,9 @@ func spawn_rocks()->void:
 		var k:=rng.randi_range(0,i);var tmp:float=lanes[i];lanes[i]=lanes[k];lanes[k]=tmp
 	for i in range(count):
 		var radius:=rng.randf_range(28,40)
-		rocks.append({"id":serial,"p":Vector2(lanes[i]+rng.randf_range(-9,9),leader+425+i*56),"r":radius,"speed":rng.randf_range(175,215),"roll":rng.randf_range(0,TAU),"hit":[]})
+		rocks.append({"id":serial,"p":Vector2(lanes[i]+rng.randf_range(-9,9),leader+475+i*56),"r":radius,"speed":rng.randf_range(175,215),"roll":rng.randf_range(0,TAU),"hit":[]})
 		serial+=1
-	event("rock_warning",-1,Vector2(214,leader+400))
+	event("rock_warning",-1,Vector2(214,leader+450))
 func step_mountain()->void:
 	spawn_due-=STEP
 	if spawn_due<=0:
@@ -150,7 +157,7 @@ func step_mountain()->void:
 			if Vector2(a.p).distance_to(r.p)<=float(r.r)+13:
 				r.hit.append(a.id)
 				var side:=signf(a.p.x-r.p.x)
-				a.v=Vector2(side*135,-365);a.stun=.76;a.safe=1.08;a.last_hit=elapsed
+				a.v=Vector2(side*135,-365);a.stun=.55;a.safe=1.08;a.last_hit=elapsed
 				a.p=floor_position(a.p+Vector2(side*12,-27))
 				event("rock_hit",a.id,a.p)
 		if r.p.y<-70:rocks.remove_at(i)

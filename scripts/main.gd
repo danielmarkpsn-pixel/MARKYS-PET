@@ -3311,7 +3311,7 @@ func draw_settings() -> void:
 	label(Rect2(90,653,348,22),"Cópia de segurança e conexão opcional",14,MUTED)
 	button(Rect2(42,684,396,44),"Abrir configurações  ›",open_progress,PANEL_DARK,TEAL,15)
 	button(Rect2(27,750,426,65),"Voltar para casa",func(): screen="house"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.50")
+	footer("Encantics • Versão "+str(ProjectSettings.get_setting("application/config/version","")).trim_suffix(".0"))
 
 func load_music_preference()->void:
 	var cfg:=ConfigFile.new()
@@ -3430,7 +3430,7 @@ func draw_progress()->void:
 	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
 	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
-	footer("Encantics • Versão 0.50")
+	footer("Encantics • Versão "+str(ProjectSettings.get_setting("application/config/version","")).trim_suffix(".0"))
 
 func mobile_motion()->bool:
 	return OS.get_name() in ["Android","iOS"]
