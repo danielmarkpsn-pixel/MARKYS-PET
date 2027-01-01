@@ -379,24 +379,40 @@ func next_portal()->void:
 	portal_target=rng.randi_range(0,2)
 	if portal_target==previous: portal_target=(portal_target+1)%3
 	portal_phase=0
-	portal_speed=minf(1.30,.66+float(score)*.018+(difficulty-1)*.10)
+	portal_speed=minf(1.18,.60+float(score)*.015+(difficulty-1)*.10)
 
 func portal_pos(i:int)->Vector2:
 	return Vector2(80+i*134,215)
 
+func portal_window()->float:
+	return .22-(difficulty-1)*.02
+
 func tap_portal(p:Vector2)->void:
 	if not active: return
+	# Vence o portal mais perto do dedo (antes o da esquerda ganhava o
+	# empate na zona entre dois portais).
 	var hit:=-1
+	var hit_d:=72.0
 	for i in range(3):
-		if p.distance_to(portal_pos(i))<=65: hit=i; break
+		var d:=p.distance_to(portal_pos(i))
+		if d<=hit_d: hit_d=d;hit=i
 	if hit<0: return
 	var diff:=absf(portal_phase-.65)
-	if hit==portal_target and diff<=.18-(difficulty-1)*.025:
+	if hit==portal_target and diff<=portal_window():
 		portal_streak+=1
 		chain=portal_streak
 		moves+=1
-		var perfect:=diff<=.085-(difficulty-1)*.012
+		var perfect:=diff<=.10-(difficulty-1)*.01
 		win_at(2 if perfect else 1,portal_pos(hit),"Perfeito! ×%d" % chain if perfect else "Boa sincronia!")
+	elif hit==portal_target and diff<=portal_window()+.14:
+		# Quase: acertou o portal e errou o tempo por pouco. Sem perder
+		# vida — cedo demais espera o mesmo portal, tarde demais passa
+		# pro próximo. Só a sequência zera.
+		portal_streak=0
+		chain=0
+		say("Quase! Espere os anéis se tocarem",false)
+		if portal_phase>.65 and active: next_portal()
+		return
 	else:
 		portal_streak=0
 		chain=0
@@ -411,8 +427,14 @@ func clear_gesture()->void:
 	queue_redraw()
 
 func mosaic_drag_begin(p:Vector2)->bool:
+	# Folga de toque: bandeja pequena pra dedo de criança; vence a peça mais perto.
+	var best:=-1;var best_d:=INF
 	for i in range(pieces.size()):
-		if piece_rect(i).has_point(p):
+		if piece_rect(i).grow(12).has_point(p):
+			var d:=p.distance_to(piece_rect(i).get_center())
+			if d<best_d: best_d=d;best=i
+	for i in [best] if best>=0 else []:
+		if true:
 			piece_selected=i;mosaic_drag=true;mosaic_drag_origin=p;mosaic_drag_pos=p;mosaic_drag_anchor=-1
 			cue.emit("jump");queue_redraw();return true
 	return false
@@ -421,20 +443,32 @@ func mosaic_drag_move(p:Vector2)->void:
 	if not mosaic_drag: return
 	mosaic_drag_pos=p
 	# Anchor slightly above the fingertip, so the held shape is visible.
-	mosaic_drag_anchor=cell_at(p-Vector2(0,22),MOSAIC_N,55,52)
+	mosaic_drag_anchor=cell_at(p-Vector2(0,46),MOSAIC_N,55,52)  # peça acima do dedo, visível
 	queue_redraw()
 
 func mosaic_drag_end(p:Vector2)->void:
 	if not mosaic_drag: return
 	mosaic_drag_move(p)
 	var i:=mosaic_drag_anchor
+	# Snap generoso: se não cabe onde soltou, procura a âncora válida mais
+	# perto (vizinhança 3x3). Soltar fora de lugar não pune: só cancela.
+	if i>=0 and piece_selected>=0 and not can_place(pieces[piece_selected].shape,i):
+		var xy:=Vector2i(i%MOSAIC_N,i/MOSAIC_N);var found:=-1;var found_d:=INF
+		for dy in range(-1,2):
+			for dx in range(-1,2):
+				var q:=xy+Vector2i(dx,dy)
+				if q.x<0 or q.y<0 or q.x>=MOSAIC_N or q.y>=MOSAIC_N: continue
+				var cand:=q.y*MOSAIC_N+q.x
+				if can_place(pieces[piece_selected].shape,cand) and Vector2(dx,dy).length()<found_d:
+					found_d=Vector2(dx,dy).length();found=cand
+		i=found
 	clear_gesture()
 	if i>=0: tap_mosaic(i)
 	queue_redraw()
 
 func vessel_at(p:Vector2)->int:
 	for i in range(vessels.size()):
-		if vessel_rect(i).grow(6).has_point(p): return i
+		if vessel_rect(i).grow(14).has_point(p): return i
 	return -1
 
 func handle_pointer(phase:String,p:Vector2)->void:
@@ -450,13 +484,13 @@ func handle_pointer(phase:String,p:Vector2)->void:
 	if mode=="alchemy":
 		if phase=="down":
 			alchemy_origin=p;alchemy_from=vessel_at(p);alchemy_drag=false
-		elif phase=="move" and alchemy_from>=0 and p.distance_to(alchemy_origin)>20:
+		elif phase=="move" and alchemy_from>=0 and p.distance_to(alchemy_origin)>12:
 			alchemy_drag=true
 			if not vessels[alchemy_from].is_empty() and not alchemy_from in sealed: vessel_selected=alchemy_from
 			queue_redraw()
 		elif phase=="up":
 			var dest:=vessel_at(p)
-			if alchemy_from>=0 and dest>=0 and dest!=alchemy_from and (alchemy_drag or p.distance_to(alchemy_origin)>20):
+			if alchemy_from>=0 and dest>=0 and dest!=alchemy_from and (alchemy_drag or p.distance_to(alchemy_origin)>12):
 				vessel_selected=alchemy_from if not vessels[alchemy_from].is_empty() and not alchemy_from in sealed else -1
 				if vessel_selected>=0: tap_vessel(dest)
 			elif not alchemy_drag: press_at(p)
@@ -470,7 +504,7 @@ func press_at(p:Vector2)->void:
 		"runes": tap_rune(cell_at(p,RUNE_N,82,69))
 		"alchemy":
 			for i in range(vessels.size()):
-				if vessel_rect(i).grow(6).has_point(p): tap_vessel(i); break
+				if vessel_rect(i).grow(14).has_point(p): tap_vessel(i); break
 			if Rect2(146,414,136,38).has_point(p):
 				# Restarting discards the unfinished score; no farming sealed vessels.
 				score=0
@@ -665,9 +699,9 @@ func draw_portals()->void:
 			var radius:=76-portal_phase*51
 			draw_arc(center,radius,0,TAU,80,PAPER,3.5,true)
 			draw_arc(center,57,-PI/2,-PI/2+TAU*portal_phase,40,c.lightened(.35),3,true)
-			if absf(portal_phase-.65)<=.085:
+			if absf(portal_phase-.65)<=.10-(difficulty-1)*.01:
 				draw_arc(center,45,0,TAU,68,Color("#fff8b0"),5,true)
-			title_at("AGORA" if absf(portal_phase-.65)<=.18 else "PREPARE",Rect2(center.x-63,302,126,27),c.lightened(.45),13)
+			title_at("AGORA" if absf(portal_phase-.65)<=portal_window() else "PREPARE",Rect2(center.x-63,302,126,27),c.lightened(.45),13)
 		else: title_at("Aguarde",Rect2(center.x-61,302,122,27),SUB,12)
 	draco(Vector2(214,426),90)
 	title_at("Toque no portal quando os anéis coincidirem",Rect2(3,436,422,29),SUB,13)

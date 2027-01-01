@@ -105,6 +105,7 @@ const TRAIL_ART=preload("res://assets/realm.webp")
 const GAME_INFO=Games.INFO
 const GAME_ORDER=Games.ORDER
 const ArcadeArt=preload("res://scripts/arcade_art.gd")
+const GameCovers=preload("res://scripts/game_covers.gd")
 const Birth=preload("res://scripts/draco_birth_motion.gd")
 const MOOD_LABELS := {"sick":"Doente","happy":"Contente","sleep":"Dormindo","tired":"Com sono","angry":"Emburrado","cry":"Tristinho","attention":"Quer atenção","laugh":"Dando risada","cuddle":"Carinhoso","sway":"Desequilibrado","fall":"Tropeçando","dizzy":"Tontinho","rise":"Levantando","balance_angry":"Emburrado"}
 const REG = preload("res://fonts/Nunito_400Regular.ttf")
@@ -2672,6 +2673,18 @@ func scene_thumbnail(rect:Rect2,skin:int,competition:=false)->TextureRect:
 	content.add_child(image)
 	return image
 
+# Capa ilustrada própria do jogo, quando existe; senão null (cai no cenário+ícone).
+func cover_thumbnail(rect:Rect2,key:String)->TextureRect:
+	if not GameCovers.has_cover(key): return null
+	var image:=TextureRect.new()
+	image.position=rect.position;image.size=rect.size
+	image.texture=GameCovers.cover(key)
+	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	content.add_child(image)
+	return image
+
 func open_station(key:String)->void:
 	if not key in GAME_ORDER: return
 	arcade_selected=key
@@ -2705,12 +2718,13 @@ func draw_arcade_menu()->void:
 		var y:=285+i*(h+8)
 		button(Rect2(28,y,424,h),"",func():open_station(key),PANEL_DARK,CREAM,15,15)
 		var image_width:=185.0 if tall else 151.0
-		scene_thumbnail(Rect2(33,y+5,image_width,h-10),Games.realm(key,1),key in Games.COMPETITIONS)
-		var icon=GameIcon.new();icon.station=key;icon.species=pet.species
-		var emblem:=90.0 if tall else 62.0
-		icon.position=Vector2(33+(image_width-emblem)*.5,y+(h-emblem)*.5)
-		icon.size=Vector2(emblem,emblem)
-		content.add_child(icon)
+		if cover_thumbnail(Rect2(33,y+5,image_width,h-10),key)==null:
+			scene_thumbnail(Rect2(33,y+5,image_width,h-10),Games.realm(key,1),key in Games.COMPETITIONS)
+			var icon=GameIcon.new();icon.station=key;icon.species=pet.species
+			var emblem:=90.0 if tall else 62.0
+			icon.position=Vector2(33+(image_width-emblem)*.5,y+(h-emblem)*.5)
+			icon.size=Vector2(emblem,emblem)
+			content.add_child(icon)
 		var tx:=image_width+44.0;var tw:=445.0-tx
 		var name:=world_wrap(Rect2(tx,y+8,tw,66 if tall else 54),info[0],24 if tall else 20,CREAM,DISPLAY_FONT)
 		name.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -2848,8 +2862,9 @@ Recompensas já recebidas nas provas.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER
 		var key:String=Games.COMPETITIONS[i]
 		var y:=385+i*66
 		panel(Rect2(28,y,424,60),PANEL_DARK,11)
-		scene_thumbnail(Rect2(33,y+5,78,50),Games.realm(key,cup_level),true)
-		var icon=GameIcon.new();icon.station=key;icon.species=pet.species;icon.position=Vector2(52,y+11);icon.size=Vector2(39,39);content.add_child(icon)
+		if cover_thumbnail(Rect2(33,y+5,78,50),key)==null:
+			scene_thumbnail(Rect2(33,y+5,78,50),Games.realm(key,cup_level),true)
+			var icon=GameIcon.new();icon.station=key;icon.species=pet.species;icon.position=Vector2(52,y+11);icon.size=Vector2(39,39);content.add_child(icon)
 		label(Rect2(124,y+4,319,29),GAME_INFO[key][0],18,CREAM,BOLD)
 		label(Rect2(124,y+31,319,23),GAME_INFO[key][1],13,MUTED)
 	label(Rect2(28,594,424,29),"Dificuldade da copa",17,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -2913,11 +2928,12 @@ func draw_arcade_detail()->void:
 	arcade_level=mini(arcade_level,max_level)
 	label(Rect2(27,21,326,46),info[0],26,CREAM,DISPLAY_FONT)
 	button(Rect2(363,25,90,39),"Voltar",open_arcade,PANEL,CREAM,14,10)
-	scene_thumbnail(Rect2(28,84,424,365),Games.realm(key,arcade_level),key in Games.COMPETITIONS)
-	var icon=GameIcon.new()
-	icon.station=key;icon.species=pet.species
-	icon.position=Vector2(168,170);icon.size=Vector2(144,144)
-	content.add_child(icon)
+	if cover_thumbnail(Rect2(28,84,424,365),key)==null:
+		scene_thumbnail(Rect2(28,84,424,365),Games.realm(key,arcade_level),key in Games.COMPETITIONS)
+		var icon=GameIcon.new()
+		icon.station=key;icon.species=pet.species
+		icon.position=Vector2(168,170);icon.size=Vector2(144,144)
+		content.add_child(icon)
 	panel(Rect2(28,405,424,69),PANEL_DARK,13,TEAL.darkened(.4))
 	label(Rect2(42,411,396,31),Games.level_name(arcade_level),23,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(42,441,396,25),"Recorde %d/20  •  %s"%[best,Games.medal_name(best)],14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)

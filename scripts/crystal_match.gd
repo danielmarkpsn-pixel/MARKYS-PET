@@ -28,6 +28,9 @@ var chosen:=-1
 var pressed:=-1
 var drag_origin:=Vector2.ZERO
 var drag_consumed:=false
+var buffer_cell:=-1
+var buffer_other:=-1
+var buffer_age:=0.0
 var finish_emitted:=false
 var elapsed:=0.0
 var score:int:
@@ -41,9 +44,11 @@ func _ready()->void:
 	state.start(fixed_seed if fixed_seed>=0 else int(Time.get_ticks_usec())+randi(),difficulty)
 func center(i:int)->Vector2: return Vector2(LEFT+(i%State.N+.5)*STEP,TOP+(i/State.N+.5)*STEP)
 func cell(p:Vector2)->int:
+	# Margem de 14px fora do tabuleiro: cristal da borda não exige
+	# dedo cirúrgico, o toque gruda na célula da ponta.
 	var q:=(p-Vector2(LEFT,TOP))/STEP
-	if q.x<0 or q.y<0 or q.x>=State.N or q.y>=State.N: return -1
-	return floori(q.y)*State.N+floori(q.x)
+	if q.x<-.26 or q.y<-.26 or q.x>=State.N+.26 or q.y>=State.N+.26: return -1
+	return clampi(floori(q.y),0,State.N-1)*State.N+clampi(floori(q.x),0,State.N-1)
 func press_at(p:Vector2)->void:
 	var i:=cell(p)
 	if i<0 or state.phase!="idle" or not active: return
@@ -53,24 +58,37 @@ func press_at(p:Vector2)->void:
 	else: chosen=i
 	queue_redraw()
 func clear_gesture()->void:
-	pressed=-1;chosen=-1;drag_consumed=false;pointer.reset()
+	pressed=-1;chosen=-1;drag_consumed=false;buffer_cell=-1;buffer_other=-1;pointer.reset()
 func begin_drag(p:Vector2)->void:
-	pressed=cell(p) if state.phase=="idle" and active else -1
+	pressed=cell(p) if active else -1
 	drag_origin=p;drag_consumed=false
-func move_drag(p:Vector2)->void:
-	if pressed<0 or drag_consumed or state.phase!="idle": return
+	# Já havia um cristal escolhido e tocou no vizinho: troca na hora,
+	# no press, sem esperar soltar o dedo.
+	if state.phase=="idle" and pressed>=0 and state.neighbor(chosen,pressed):
+		if state.request_swap(chosen,pressed): cue.emit("crystal_swap")
+		chosen=-1;drag_consumed=true
+func move_drag(p:Vector2,force:bool=false)->void:
+	if pressed<0 or drag_consumed: return
 	var d:=p-drag_origin
-	if maxf(absf(d.x),absf(d.y))<23.0: return
+	var main:=maxf(absf(d.x),absf(d.y))
+	if main<16.0: return
+	# Diagonal ambígua espera o dedo decidir (ao soltar, vale o eixo maior).
+	if not force and minf(absf(d.x),absf(d.y))/main>.8 and main<30.0: return
 	# Even a long fast swipe is a single adjacent exchange. Direction
 	# locks once, not by where the finger happens to leave the board.
 	drag_consumed=true
 	var other:=pressed+(1 if d.x>0 else -1) if absf(d.x)>absf(d.y) else pressed+(State.N if d.y>0 else -State.N)
-	if state.neighbor(pressed,other) and state.request_swap(pressed,other): cue.emit("crystal_swap")
+	if state.phase!="idle":
+		# Arrastou durante a animação: guarda e executa quando liberar.
+		buffer_cell=pressed;buffer_other=other;buffer_age=0
+	elif state.neighbor(pressed,other) and state.request_swap(pressed,other): cue.emit("crystal_swap")
 	chosen=-1
 func end_drag(p:Vector2)->void:
 	if pressed>=0 and not drag_consumed:
-		move_drag(p)
-		if not drag_consumed and cell(p)==pressed: press_at(p)
+		move_drag(p,true)
+		if not drag_consumed and cell(p)==pressed:
+			if state.phase=="idle": press_at(p)
+			else: buffer_cell=pressed;buffer_other=-1;buffer_age=0
 	pressed=-1;drag_consumed=false
 func _gui_input(event:InputEvent)->void:
 	if not active or not is_processing(): return
@@ -88,6 +106,17 @@ func _process(delta:float)->void:
 	var previous:=state.points
 	var old_phase:=state.phase
 	state.advance(minf(delta,.10))
+	if buffer_cell>=0:
+		buffer_age+=delta
+		if buffer_age>.7: buffer_cell=-1;buffer_other=-1
+		elif state.phase=="idle" and active:
+			var cell_id:=buffer_cell
+			var other:=buffer_other
+			buffer_cell=-1;buffer_other=-1
+			if other>=0:
+				if state.neighbor(cell_id,other) and state.request_swap(cell_id,other): cue.emit("crystal_swap")
+				chosen=-1
+			else: press_at(center(cell_id))
 	if state.points!=previous: scored.emit(state.points);cue.emit("win")
 	if old_phase=="swap" and state.phase=="back": cue.emit("miss")
 	if not state.active:

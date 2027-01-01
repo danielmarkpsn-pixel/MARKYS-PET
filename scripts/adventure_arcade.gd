@@ -49,6 +49,7 @@ var lives:=3
 var elapsed:=0.0
 var start_delay:=.7
 var jump_buffer:=0.0
+var flap_buffer:=0.0
 var wing_grace:=0.0
 var clock:=0.0
 var rng:=RandomNumberGenerator.new()
@@ -72,6 +73,10 @@ var particles:Array[Dictionary]=[]
 var notices:Array[Dictionary]=[]
 var held:=false
 var aim:=Vector2.ZERO
+var drag_anchor:=Vector2.ZERO
+var drag_from:=Vector2.ZERO
+var blast_buffer:=0.0
+var blast_buffer_aim:=Vector2.ZERO
 var cargo:=0
 var bank:=0
 var shrine:=Vector2(214,110)
@@ -133,7 +138,7 @@ func reset_round()->void:
 	velocity=Vector2.ZERO
 
 func clear_gesture()->void:
-	pointer.reset();held=false;aim=Vector2.ZERO
+	pointer.reset();held=false;aim=Vector2.ZERO;blast_buffer=0
 
 func _gui_input(event:InputEvent)->void:
 	if not active or not is_processing(): return
@@ -149,11 +154,16 @@ func _gui_input(event:InputEvent)->void:
 					if grounded: jump_island()
 				"wings": flap()
 				"hurdles": hurdle_jump()
-				"lanterns": target=p
+				"lanterns":
+					# Toque longe manda o Draco pra lá; perto dele vira
+					# arrasto relativo, sem o dedo cobrindo o Draco.
+					drag_anchor=p
+					if p.distance_to(actor)>80: target=p
+					drag_from=target
 		"move":
 			aim=p
 			if mode=="islands": target.x=clampf(p.x,27,W-27)
-			elif mode=="lanterns": target=p
+			elif mode=="lanterns": target=drag_from+(p-drag_anchor)*1.15
 		"up":
 			if mode=="blasts" and held: fire(p)
 			held=false
@@ -179,6 +189,7 @@ func tick(dt:float)->void:
 	invulnerable=maxf(0,invulnerable-dt)
 	cooldown=maxf(0,cooldown-dt)
 	jump_buffer=maxf(0,jump_buffer-dt)
+	flap_buffer=maxf(0,flap_buffer-dt)
 	for i in range(particles.size()-1,-1,-1):
 		var p:=particles[i]
 		p.life-=dt;p.p+=p.v*dt;p.v.y+=80*dt
@@ -239,7 +250,7 @@ func step_islands(dt:float)->void:
 	velocity.y+=620*dt;actor.y+=velocity.y*dt
 	for platform in objects:
 		platform.x=clampf(float(platform.base)+sin(clock*(.75+.3*difficulty)+float(platform.phase))*float(difficulty-1)*9,53,W-53)
-		if velocity.y>=0 and old_y<=float(platform.y) and actor.y>=float(platform.y) and absf(actor.x-float(platform.x))<float(platform.w)*.5+8:
+		if velocity.y>=0 and old_y<=float(platform.y) and actor.y>=float(platform.y) and absf(actor.x-float(platform.x))<float(platform.w)*.5+16:
 			actor.y=platform.y
 			if int(platform.id)>best_platform:
 				best_platform=int(platform.id);gain(1,island_screen(actor)-Vector2(0,20))
@@ -265,10 +276,12 @@ func spawn_gate(at:float)->void:
 	objects.append({"x":at,"y":y,"base":y,"gap":178.0-(difficulty-1)*18.0,"phase":rng.randf()*TAU,"done":false})
 
 func flap()->void:
-	if cooldown>0: return
+	# Toque durante o cooldown não se perde: fica guardado e bate assim que libera.
+	if cooldown>0: flap_buffer=.16;return
 	velocity.y=-245.0;cooldown=.115;cue.emit("wing")
 
 func step_wings(dt:float)->void:
+	if flap_buffer>0 and cooldown<=0: flap_buffer=0;flap()
 	velocity.y=minf(velocity.y+(370.0 if held else 465.0)*dt,247)
 	actor.y+=velocity.y*dt
 	var speed:=112.0+difficulty*15+score*2.0
@@ -278,7 +291,7 @@ func step_wings(dt:float)->void:
 		gate.y=float(gate.base)+sin(clock*.95+float(gate.phase))*float(difficulty-1)*13
 		if not gate.done and float(gate.x)<=actor.x:
 			gate.done=true
-			if absf(actor.y-float(gate.y))<=float(gate.gap)*.5-16: gain(1,actor)
+			if absf(actor.y-float(gate.y))<=float(gate.gap)*.5-8: gain(1,actor)
 			else: fail(actor);actor.y=float(gate.y);velocity.y=-80
 	while not objects.is_empty() and float(objects[0].x)<-100: objects.pop_front()
 	if objects.is_empty() or float(objects.back().x)<W+50: spawn_gate((float(objects.back().x) if not objects.is_empty() else W)+240)
@@ -293,7 +306,7 @@ func spawn_hurdle(at:float)->void:
 
 func hurdle_jump()->void:
 	if not grounded:
-		jump_buffer=.14;return
+		jump_buffer=.18;return
 	velocity.y=-385.0;grounded=false;cue.emit("wing")
 
 func step_hurdles(dt:float)->void:
@@ -306,7 +319,7 @@ func step_hurdles(dt:float)->void:
 		if jump_buffer>0: jump_buffer=0;hurdle_jump()
 	for rock in objects:
 		rock.x-=speed*dt
-		if not rock.done and not rock.hit and absf(float(rock.x)-actor.x)<(float(rock.w)*.5+19) and actor.y>FLOOR-float(rock.h)+3:
+		if not rock.done and not rock.hit and absf(float(rock.x)-actor.x)<(float(rock.w)*.5+12) and actor.y>FLOOR-float(rock.h)+10:
 			if invulnerable<=0: fail(actor)
 			rock.hit=true
 		if not rock.done and float(rock.x)<actor.x-float(rock.w)*.5-24:
@@ -322,22 +335,50 @@ func spawn_target(lane:int)->void:
 	var p:=Vector2(79+float(lane%4)*90,rng.randf_range(115,231))
 	objects.append({"kind":"target","id":target_serial,"p":p,"base":p,"phase":rng.randf()*TAU,"r":26.0-(difficulty-1)*3,"decoy":difficulty>=2 and rng.randf()<.15,"dead":false,"lane":lane%4,"age":0.0})
 
+# A mira fica acima do dedo pra criança enxergar onde vai soltar, e
+# gruda no alvo válido mais perto (nunca no decoy).
+func aim_point(p:Vector2)->Vector2:
+	return p-Vector2(0,54)
+
+func snapped_aim(p:Vector2)->Vector2:
+	var best:=p
+	var best_d:=66.0
+	for o in objects:
+		if o.dead: continue
+		var d:=p.distance_to(o.p)
+		if o.decoy:
+			if d<34: return p
+		elif d<best_d: best_d=d;best=o.p
+	return best
+
 func fire(p:Vector2)->void:
-	if cooldown>0 or not active or p.y>actor.y-37: return
+	if not active: return
+	var goal:=snapped_aim(aim_point(p))
+	# Arrastar o dedo até a faixa do Draco e soltar cancela o tiro.
+	if p.y>actor.y-6 or goal.y>actor.y-37: return
 	var profile:Array=ELEMENTS[species]
 	var source:=actor-Vector2(0,44)
-	var toward:=(p-source).normalized()
+	var toward:=(goal-source).normalized()
 	if toward.y>=-.10: return
+	# Soltou durante o cooldown: o tiro fica guardado e sai sozinho,
+	# em vez de sumir sem resposta.
+	if cooldown>0: blast_buffer=.18;blast_buffer_aim=p;return
 	# Water and shadow have visible arcs; novice aim compensation targets
 	# the chosen point while preserving ballistic flight.
-	var flight:=source.distance_to(p)/float(profile[0])
-	var compensated:=(p-source-Vector2(0,.5*float(profile[2])*flight*flight)).normalized()
+	var flight:=source.distance_to(goal)/float(profile[0])
+	var compensated:=(goal-source-Vector2(0,.5*float(profile[2])*flight*flight)).normalized()
 	projectiles.append({"p":source,"prev":source,"v":compensated*float(profile[0]),"life":1.25,"r":float(profile[1]),"hits":int(profile[3]),"hit_ids":[]})
-	cooldown=.32 if species==4 or species==3 else .40;cue.emit("bolt")
+	cooldown=.26 if species==4 or species==3 else .32;cue.emit("bolt")
 	facing=signf(toward.x) if absf(toward.x)>.1 else facing
 	burst(source,accent,4)
 
 func step_blasts(dt:float)->void:
+	if blast_buffer>0:
+		blast_buffer-=dt
+		if cooldown<=0:
+			var buffered:=blast_buffer_aim
+			blast_buffer=0
+			fire(buffered)
 	for o in objects:
 		o.age+=dt
 		var lane_center:Vector2=o.base
@@ -350,7 +391,10 @@ func step_blasts(dt:float)->void:
 		for o in objects:
 			if o.dead or int(o.id) in bolt.hit_ids or bolt.hits<=0: continue
 			var near:=Geometry2D.get_closest_point_to_segment(o.p,bolt.prev,bolt.p)
-			if near.distance_to(o.p)<float(o.r)+float(bolt.r)*.48:
+			# Alvo válido com folga; decoy com hitbox menor que o desenho,
+			# raspar nele não custa vida.
+			var reach:=float(o.r)*(.72 if o.decoy else 1.0)+float(bolt.r)*(.38 if o.decoy else .62)
+			if near.distance_to(o.p)<reach:
 				bolt.hit_ids.append(o.id);bolt.hits-=1;o.dead=true
 				if o.decoy: fail(o.p)
 				else: gain(1,o.p)
@@ -399,7 +443,7 @@ func spawn_lantern()->void:
 
 func step_lanterns(dt:float)->void:
 	var before:=actor
-	actor=actor.move_toward(target.clamp(Vector2(29,96),Vector2(W-29,H-34)),dt*(164.0-difficulty*5))
+	actor=actor.move_toward(target.clamp(Vector2(29,96),Vector2(W-29,H-34)),dt*(182.0-difficulty*4))
 	var move:=actor-before
 	if absf(move.x)>1: facing=signf(move.x)
 	gait+=move.length()/20.0
@@ -408,12 +452,14 @@ func step_lanterns(dt:float)->void:
 		if o.kind=="wisp":
 			var base:Vector2=o.base
 			o.p=base+Vector2(sin(clock*(1.0+difficulty*.16)+float(o.phase))*67,cos(clock*.9+float(o.phase))*47)
-			if actor.distance_to(o.p)<32 and invulnerable<=0:
-				if cargo>0: cargo=0;cue.emit("miss");invulnerable=1.0;burst(actor,Color("#ffb2ad"),10)
+			# Hitbox da chama menor que o desenho; encostar nela derruba
+			# só uma lanterna, não a carga inteira.
+			if actor.distance_to(o.p)<26 and invulnerable<=0:
+				if cargo>0: cargo-=1;cue.emit("miss");invulnerable=1.2;burst(actor,Color("#ffb2ad"),10)
 				else: fail(actor)
-		elif cargo<3 and actor.distance_to(o.p)<29:
+		elif cargo<3 and actor.distance_to(o.p)<38:
 			cargo+=1;cue.emit("lantern_pick");burst(o.p,GOLD,7);objects.remove_at(i);spawn_lantern()
-	if cargo>0 and actor.distance_to(shrine)<49:
+	if cargo>0 and actor.distance_to(shrine)<58:
 		bank+=cargo;gain(cargo,shrine);cargo=0;cue.emit("altar_bank")
 
 func text_at(message:String,at:Vector2,color:=CREAM,fs:=16)->void:
@@ -544,10 +590,11 @@ func draw_targets()->void:
 		else:
 			draw_circle(q,float(bolt.r)*.53,Color(accent.r,accent.g,accent.b,.7))
 			draw_circle(q,float(bolt.r)*.24,accent.lightened(.65))
-	if held and aim.y<actor.y-37:
-		var source:=actor-Vector2(0,48);var v:=(aim-source).normalized()
-		for i in range(1,7): draw_circle(source.lerp(aim,float(i)/8),2.1,Color(1,.95,.75,.44))
-		draw_arc(aim,18,0,TAU,36,CREAM,1.5,true)
+	var goal:=snapped_aim(aim_point(aim))
+	if held and aim.y<=actor.y-6 and goal.y<actor.y-37:
+		var source:=actor-Vector2(0,44)
+		for i in range(1,7): draw_circle(source.lerp(goal,float(i)/8),2.1,Color(1,.95,.75,.44))
+		draw_arc(goal,18,0,TAU,36,CREAM,1.5,true)
 	hero(actor,89)
 	draw_string(FONT,Vector2(10,H-13),ELEMENTS[species][4],HORIZONTAL_ALIGNMENT_CENTER,W-20,15,CREAM)
 

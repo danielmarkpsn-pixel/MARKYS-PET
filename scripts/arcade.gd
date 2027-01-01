@@ -82,6 +82,10 @@ var hero_walk_regions:Array[Rect2]=[]
 var hero_jump_regions:Array[Rect2]=[]
 var catch_chain:=0
 var catch_spawned:=0
+var catch_anchor:=Vector2.ZERO
+var catch_from:=214.0
+var catch_dragged:=false
+var catch_relative:=false
 var last_bad:=false
 var last_drop_x:=214.0
 var classic_sparks:Array[Dictionary]=[]
@@ -188,7 +192,7 @@ func simulate(delta:float) -> void:
 	match mode:
 		"catch":
 			var old:=player_x
-			player_x=move_toward(player_x,next_x,delta*670)
+			player_x=move_toward(player_x,next_x,delta*840)
 			var travel:=player_x-old
 			hero_gait+=absf(travel)/Motion.stride(17.0,growth_stage)
 			hero_presence=move_toward(hero_presence,clampf(absf(travel)/maxf(.001,delta)/230.0,0,1),delta*5)
@@ -209,7 +213,10 @@ func simulate(delta:float) -> void:
 				if not active: break
 				var ob:=objects[i]
 				ob.y+=float(ob.speed)*delta
-				if absf(float(ob.x)-player_x)<46 and absf(float(ob.y)-player_y)<34:
+				# Hitbox generosa pro cristal bom, apertada pro perigo: errar
+				# por pouco pega o prêmio e escapa da punição.
+				var reach:=Vector2(32,26) if ob.bad else Vector2(58,42)
+				if absf(float(ob.x)-player_x)<reach.x and absf(float(ob.y)-player_y)<reach.y:
 					objects.remove_at(i)
 					classic_burst(Vector2(ob.x,ob.y),Color("#ffb3ab") if ob.bad else accent.lightened(.4))
 					if ob.bad: catch_chain=0;fail_life()
@@ -284,7 +291,7 @@ func simulate(delta:float) -> void:
 			elif not playing_sequence and note_time<=0: selected_note=-1
 
 func clear_gesture()->void:
-	pointer.reset()
+	pointer.reset();catch_dragged=false
 
 func _gui_input(event:InputEvent)->void:
 	if not active or not is_processing(): return
@@ -294,13 +301,28 @@ func _gui_input(event:InputEvent)->void:
 	accept_event()
 
 func handle_pointer(phase:String,p:Vector2)->void:
+	if mode=="catch":
+		# Toque longe: o Draco corre pra lá na hora. Toque perto dele:
+		# arrasto relativo (ganho 1.25), o dedo não precisa ficar em cima
+		# do Draco cobrindo a queda dos cristais.
+		match phase:
+			"down":
+				catch_anchor=p;catch_dragged=false
+				catch_relative=absf(p.x-player_x)<=90
+				if not catch_relative: press_at(p)
+				catch_from=next_x
+			"move":
+				if absf(p.x-catch_anchor.x)>8: catch_dragged=true
+				if catch_dragged: next_x=clampf(catch_from+(p.x-catch_anchor.x)*1.25,30,398) if catch_relative else clampf(p.x,30,398)
+			"up":
+				if not catch_dragged: press_at(p)
+		return
 	if phase=="down": press_at(p)
-	elif phase=="move" and mode=="catch": next_x=clampf(p.x,40,388)
 
 func press_at(p:Vector2) -> void:
 	if not active: return
 	match mode:
-		"catch": next_x=clampf(p.x,40,388)
+		"catch": next_x=clampf(p.x,30,398)
 		"runner":
 			if player_y>=404 and runner_windup<=0 and vy==0: runner_windup=.065
 		"memory":
