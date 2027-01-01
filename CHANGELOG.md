@@ -1,3 +1,7 @@
+# v0.54 — Objetos ilustrados nos minijogos (lote 1)
+- Seis objetos principais que eram desenho em código viram arte ilustrada do reino: anel do Asas de Aurora, pista vulcânica da Trilha, campo/gols/orbe do Orbe do Eclipse (placar sem emoji), zona e explosão do Refúgio da Tempestade com escudo ilustrado no HUD, círculo rúnico do Domínio das Runas e portal vórtice da Dança dos Portais com coração de cristal nas vidas.
+- Só desenho trocado: gameplay, hitbox, tempos e controles intactos. Mantém dados, recompensas e demais modos da v0.53.
+
 # v0.53 — Controle rápido nas Arenas Míticas
 - Velocidade do Draco nas três provas de 115 para 155 px/s (iguala a Copa), aceleração 950 e frenagem 1.100: cruzar o Pico das Escamas cai de 3,18 s para 2,36 s e a virada de direção de 0,38 s para 0,32 s. CPU usa a mesma velocidade.
 - Joystick com velocidade cheia aos 26 px de arrasto (era 38), zona morta menor e curva de resposta: meio arrasto agora anda 92 px/s, não 57.
