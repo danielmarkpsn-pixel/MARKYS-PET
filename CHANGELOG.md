@@ -1,3 +1,7 @@
+# v0.52 — Capas próprias em todos os minijogos
+- Oito capas ilustradas próprias (sem texto, Draco em destaque, espécies variadas) completam os 17 minijogos ativos: Caça às Estrelas, Chuva de Estrelas, Pares Encantados, Melodia dos Dracos, Oficina Alquímica, Mosaico Celeste, Dança dos Portais e Disparada dos Cristais. Nenhum minijogo ativo usa mais fundo compartilhado como capa.
+- Mantém dados, recompensas, controles e demais modos da v0.51. Playtest em aparelho real ainda necessário.
+
 # v0.51 — Capas próprias e controles com folga
 - Nove capas ilustradas próprias (sem texto, Draco em destaque) substituem o fundo compartilhado e o ícone desenhado em código: Ilhas do Céu, Asas de Aurora, Trilha Vulcânica, Rajadas Elementais, Festival das Lanternas, Cristais do Reino e as três provas da Copa (Domínio das Runas, Orbe do Eclipse, Refúgio da Tempestade), no card do Salão, no detalhe e na lista da Copa. Registro expansível em `scripts/game_covers.gd`.
 - Controles com folga pra mão de criança em 10 jogos: Mosaico (peça acima do dedo, snap generoso, soltar fora não pune), Alquimia, Asas e Trilha (buffer de toque, hitbox generosa), Ilhas (pouso com margem), Chuva de Estrelas (hitbox assimétrica, arrasto relativo), Dança dos Portais (janela maior, quase-acerto sem perder vida), Lanternas (coleta/entrega com margem, chama derruba só 1 lanterna), Rajadas (mira acima do dedo com snap, cancelar tiro, buffer) e Cristais (margem de borda, resposta no press, buffer durante animação).
