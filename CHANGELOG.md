@@ -1,3 +1,9 @@
+# v0.53 — Controle rápido nas Arenas Míticas
+- Velocidade do Draco nas três provas de 115 para 155 px/s (iguala a Copa), aceleração 950 e frenagem 1.100: cruzar o Pico das Escamas cai de 3,18 s para 2,36 s e a virada de direção de 0,38 s para 0,32 s. CPU usa a mesma velocidade.
+- Joystick com velocidade cheia aos 26 px de arrasto (era 38), zona morta menor e curva de resposta: meio arrasto agora anda 92 px/s, não 57.
+- Pico: pedra nasce mais longe mantendo o tempo de reação; atordoamento do acerto de 0,76 s para 0,55 s. Voo/Guardião: pulo 0,72 s e abaixar 0,65 s na mesma altura; toque durante a ação enfileira e executa no pouso, sem ser ignorado.
+- Rodapé de versão lê a versão do projeto (estava preso em 0.50). Mantém dados, recompensas e duração das provas da v0.52. Sensação final pede playtest em aparelho real.
+
 # v0.52 — Capas próprias em todos os minijogos
 - Oito capas ilustradas próprias (sem texto, Draco em destaque, espécies variadas) completam os 17 minijogos ativos: Caça às Estrelas, Chuva de Estrelas, Pares Encantados, Melodia dos Dracos, Oficina Alquímica, Mosaico Celeste, Dança dos Portais e Disparada dos Cristais. Nenhum minijogo ativo usa mais fundo compartilhado como capa.
 - Mantém dados, recompensas, controles e demais modos da v0.51. Playtest em aparelho real ainda necessário.
