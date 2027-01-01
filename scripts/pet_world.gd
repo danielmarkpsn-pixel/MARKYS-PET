@@ -27,6 +27,29 @@ var depth:=0.0
 var target_depth:=0.0
 var perch_goal:=0.0
 var perch_progress:=0.0
+# Staged bath (dan, 2027-01-01): crouch, hop in an arc into the tub with
+# a splash, shower over him inside, hop out and shake dry.
+var bath_jump_t:=-1.0
+var bath_jump_dur:=.85
+var bath_jump_from:=Vector2.ZERO
+var bath_jump_to:=Vector2.ZERO
+var bath_jump_entering:=true
+var bath_crouch:=0.0
+var bath_exit_target:=-1.0
+var splash_t:=-1.0
+var shake_t:=-1.0
+const TUB_FEET:=Vector2(128,205)
+const TUB_EXIT:=Vector2(216,338)
+# Pantry serving (dan, 2027-01-01): food rests on the pantry shelf,
+# the doors open and the item travels visibly to the Draco's mouth.
+var pantry_open:=0.0
+var pantry_goal:=0.0
+var stock_hidden:=false
+var serve_kind:=""
+var serve_t:=0.0
+const SERVE_SECONDS:=1.30
+const PANTRY_SHELF:=Vector2(381,246)
+const PANTRY_RECT:=Rect2(322,148,118,186)
 var room_focus:=""
 var pending_scene:=""
 var scene_state:Dictionary={}
@@ -249,7 +272,7 @@ func _ready() -> void:
 	prop.add_child(prop_shape)
 	add_child(prop)
 	match room:
-		1: select_prop("fruit")
+		1: select_prop("fruit",false)
 		2: select_prop("soap")
 		3,4: select_prop("ball")
 		_: select_prop("")
@@ -266,7 +289,7 @@ func make_wall(at: Vector2, extent: Vector2) -> void:
 	wall.add_child(shape)
 	add_child(wall)
 
-func select_prop(kind: String) -> void:
+func select_prop(kind: String, reveal:=true) -> void:
 	presented_food=0.0
 	prop_return_t=0
 	prop_return_duration=0
@@ -296,7 +319,9 @@ func select_prop(kind: String) -> void:
 	prop_shape.set_deferred("disabled",kind=="")
 	prop_home=Vector2(352,284)
 	match kind:
-		"soap","stock_wash": prop_home=Vector2(68,276)
+		"soap","stock_wash": prop_home=Vector2(198,198)
+		"fruit","banquet","stock_food":
+			if room==1: prop_home=PANTRY_SHELF
 		"ball": prop_home=Vector2(354,275)
 		"magic": prop_home=Vector2(366,248)
 		"potion","stock_treatment": prop_home=Vector2(366,268)
@@ -308,6 +333,19 @@ func select_prop(kind: String) -> void:
 	prop.angular_damp=.25 if kind=="ball" else .75
 	prop.mass=.16 if kind=="ball" else .20
 	(prop_shape.shape as CircleShape2D).radius=21.0 if kind=="ball" else 17.0
+	# Food in the kitchen lives inside the pantry: selecting it opens
+	# the doors and shows it on the shelf; restocking after a meal
+	# keeps it hidden until the doors have closed over it.
+	if room==1 and kind in ["fruit","banquet","stock_food"]:
+		if reveal:
+			stock_hidden=false
+			pantry_goal=1.0
+			pantry_open=maxf(pantry_open,.45)
+		else:
+			stock_hidden=true
+			pantry_goal=0.0
+	else:
+		stock_hidden=false
 	ball_trail.clear()
 	ball_squash=0.0
 	ball_prev_vy=0.0
@@ -328,7 +366,7 @@ func expression_active()->bool:
 
 func expression_possible(kind:String="")->bool:
 	var placed_feather:=kind=="giggle" and drag=="prop" and prop_kind=="feather"
-	return foreground and not sleep_goal and not resting and care_kind=="" and refusal_left<=0 and not balance.holds_body() and not is_airborne() and not jump_queued and land_pulse<=.18 and chase_left<=0 and (drag not in ["pet","prop","walk"] or placed_feather)
+	return foreground and not sleep_goal and not resting and care_kind=="" and serve_kind=="" and shake_t<0.0 and bath_jump_t<0.0 and refusal_left<=0 and not balance.holds_body() and not is_airborne() and not jump_queued and land_pulse<=.18 and chase_left<=0 and (drag not in ["pet","prop","walk"] or placed_feather)
 
 func expression_press_ok(kind:String)->bool:
 	return not pressed or (kind=="giggle" and ((drag=="pet_pending" and not head_touch) or (drag=="prop" and prop_kind=="feather")))
@@ -475,6 +513,8 @@ func set_sleeping(value: bool) -> void:
 	petting_strength=0.0
 	head_touch=false
 	if value:
+		cancel_serve()
+		shake_t=-1.0
 		var was_holding:=drag=="prop"
 		pressed=false;drag="";touch_strength=0.0;touch_kind="";presented_food=0.0
 		if prop_return_duration>0 or was_holding: select_prop(prop_kind)
@@ -533,6 +573,7 @@ func suspend_interaction() -> void:
 	pending_scene="";room_focus="";touch_object=""
 	presented_food=0.0
 	# Do not finish a serving or a bath invisibly after a real app pause.
+	cancel_serve()
 	if care_kind!="" or drag=="prop" or prop_return_duration>0:
 		care_kind="";meal_pose={};care_t=0
 		select_prop(prop_kind)
@@ -583,7 +624,7 @@ func can_inspect()->bool:
 	return is_instance_valid(prop) and prop_kind!="" and not prop_kind in ["stock_treatment","potion"] and prop.linear_velocity.length()<30.0 and prop.position.y>=FLOOR_Y-145.0
 
 func idle_possible()->bool:
-	return ball_phase=="" and not expression_active() and care_kind=="" and refusal_left<=0 and not balance.holds_body() and foreground and idle_allowed and not sleep_goal and drag=="" and not pressed and chase_left<=0 and is_instance_valid(actor) and not is_airborne() and not jump_queued
+	return ball_phase=="" and serve_kind=="" and shake_t<0.0 and bath_jump_t<0.0 and not expression_active() and care_kind=="" and refusal_left<=0 and not balance.holds_body() and foreground and idle_allowed and not sleep_goal and drag=="" and not pressed and chase_left<=0 and is_instance_valid(actor) and not is_airborne() and not jump_queued
 
 func start_idle_intent(kind:String)->bool:
 	if not idle_possible() or inspection_pending or gesture_kind!="": return false
@@ -653,11 +694,80 @@ func finish_inspection()->void:
 	if begin_expression("sniff"):
 		spontaneous.emit("sniff")
 
+func shower_on()->bool:
+	# Water runs over him inside the tub while rinsing, and through the
+	# automatic bath's scrub phase; manual scrubbing is foam only.
+	if room!=2 or perch_progress<.55 or bath_jump_t>=0.0: return false
+	if care_kind not in ["soap","stock_wash"]: return false
+	return wash_rinse_progress()>0.0 or not wash_manual_finish
+
+func begin_bath_jump(entering:bool)->void:
+	if bath_jump_t>=0.0 or shake_t>=0.0: return
+	bath_jump_entering=entering
+	bath_jump_t=0.0
+	bath_jump_dur=.88 if entering else .82
+	bath_jump_from=visual_feet()
+	bath_jump_to=TUB_FEET if entering else TUB_EXIT
+	perch_goal=1.0 if entering else 0.0
+	facing=-1.0 if entering and bath_jump_from.x>TUB_FEET.x else 1.0
+	cancel_expression()
+	interrupt_gesture()
+	target_x=actor.position.x
+	active_move=false
+	walk_timer=99.0
+	interaction.emit("jump")
+
+func update_bath(delta:float)->void:
+	if splash_t>=0.0:
+		splash_t+=delta
+		if splash_t>1.0: splash_t=-1.0
+	if shake_t>=0.0:
+		shake_t+=delta
+		if shake_t>=1.15:
+			shake_t=-1.0
+			if bath_exit_target>=0.0:
+				var dest:=bath_exit_target
+				bath_exit_target=-1.0
+				walk_to(dest,false)
+	if bath_jump_t<0.0:
+		bath_crouch=0.0
+		return
+	bath_jump_t+=delta
+	var u:=clampf(bath_jump_t/bath_jump_dur,0,1)
+	bath_crouch=sin(PI*clampf(u/.20,0,1)) if u<.20 else 0.0
+	var jump_u:=smoothstep(.20,1.0,u)
+	perch_progress=jump_u if bath_jump_entering else 1.0-jump_u
+	if u>=1.0:
+		var entering:=bath_jump_entering
+		bath_jump_t=-1.0
+		bath_crouch=0.0
+		perch_progress=1.0 if entering else 0.0
+		actor.position=Vector2(TUB_FEET.x if entering else TUB_EXIT.x,FLOOR_Y)
+		actor.velocity=Vector2.ZERO
+		target_x=actor.position.x
+		splash_t=0.0
+		care_sound.emit("splash",prop_kind)
+		land_pulse=.55
+		if entering:
+			facing=1.0
+			instruction.emit("Esfregue o sabonete nos quatro lados do corpo.")
+		else:
+			# Out of the tub: shake dry, droplets flying, then walk on.
+			shake_t=0.0
+			care_sound.emit("rustle",prop_kind)
+			expression_sound.emit("bath")
+
 func visual_feet() -> Vector2:
 	if not is_instance_valid(actor): return Vector2(220,FLOOR_Y)
+	if room==2 and bath_jump_t>=0.0:
+		# Crouch, then a real arc into (or out of) the tub.
+		var u:=clampf(bath_jump_t/bath_jump_dur,0,1)
+		var jump_u:=smoothstep(.20,1.0,u)
+		var height:=92.0 if bath_jump_entering else 74.0
+		return bath_jump_from.lerp(bath_jump_to,jump_u)-Vector2(0,sin(PI*jump_u)*height)
 	if room==2 and perch_progress>0:
 		var u:=smoothstep(0,1,perch_progress)
-		return (actor.position-Vector2(0,depth*34.0)).lerp(Vector2(128,205),u)-Vector2(0,sin(PI*u)*10)
+		return (actor.position-Vector2(0,depth*34.0)).lerp(TUB_FEET,u)
 	if room==0 and rest_progress>0:
 		# Choreographed climb onto the illustrated bed after walking over.
 		var u:=smoothstep(0.0,1.0,rest_progress)
@@ -730,8 +840,13 @@ func presentation_grounded(delta:float,grounded:bool)->void:
 
 func walk_to(x: float, manual := true) -> void:
 	if sleep_goal or rest_progress>.02 or not foreground or balance.blocked(): return
+	if room==2 and perch_progress>.5 and bath_jump_t<0.0 and shake_t<0.0:
+		# Hop out and shake dry before walking on the floor.
+		if manual: pending_scene="";room_focus=""
+		bath_exit_target=clamp_destination(x)
+		begin_bath_jump(false)
+		return
 	if manual: pending_scene="";room_focus=""
-	perch_goal=0
 	if balance.holds_body(): cancel_balance()
 	cancel_ball_round()
 	cancel_expression()
@@ -784,7 +899,6 @@ func _physics_process(delta: float) -> void:
 	if pending_scene=="" and room_focus!="" and float(scene_pulses.get(room_focus,0))<=0: room_focus=""
 	# Depth is eased and from floor movement only, never finger translation.
 	var old_depth:=depth
-	perch_progress=move_toward(perch_progress,perch_goal,delta*1.8)
 	if not is_airborne() and not sleep_goal and not balance.holds_body():
 		depth=move_toward(depth,target_depth,delta*1.8)
 	elif sleep_goal: depth=move_toward(depth,0.0,delta*2)
@@ -794,7 +908,12 @@ func _physics_process(delta: float) -> void:
 		room_focus=arrived
 		activate_room(arrived)
 	step_prop_return(delta)
-	prop_spawn=move_toward(prop_spawn,1.0,delta*4.0)
+	if serve_kind=="": prop_spawn=move_toward(prop_spawn,1.0,delta*4.0)
+	pantry_open=move_toward(pantry_open,pantry_goal,delta*2.6)
+	if pantry_goal==0.0 and pantry_open<=.02 and room==1 and prop_kind in ["fruit","banquet","stock_food"] and serve_kind=="" and care_kind=="":
+		stock_hidden=true
+	update_serve(delta)
+	update_bath(delta)
 	if touch_kind!="":
 		touch_strength=move_toward(touch_strength,0.0,delta*(1.7 if pressed and drag=="prop" else 3.3))
 		if touch_strength<=.001: touch_kind=""
@@ -805,6 +924,8 @@ func _physics_process(delta: float) -> void:
 	presented_food=move_toward(presented_food,appetite,delta*(3.5 if appetite>presented_food else 6.0))
 	if refusal_left>0:
 		refusal_left=maxf(0,refusal_left-delta)
+		if refusal_left<=0 and room==1 and prop_kind in ["fruit","banquet","stock_food"] and serve_kind=="" and care_kind=="":
+			pantry_goal=0.0
 		if not refusal_voiced and refusal_pose()>=Emotion.cue(Emotion.refusal(refusal_reason)):
 			refusal_voiced=true
 			expression_sound.emit(Emotion.voice(Emotion.refusal(refusal_reason),temperament_stage,bond))
@@ -878,7 +999,7 @@ func _physics_process(delta: float) -> void:
 		step_ball_round(delta)
 	else: watch_ball=false
 	if inspection_pending: finish_inspection()
-	if ball_phase=="" and perch_progress<.02 and not inspection_pending and not expression_active() and care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
+	if ball_phase=="" and perch_progress<.02 and serve_kind=="" and shake_t<0.0 and bath_jump_t<0.0 and not inspection_pending and not expression_active() and care_kind=="" and refusal_left<=0 and not sleep_goal and idle_allowed and chase_left<=0 and drag=="" and not pressed and gesture_kind=="" and not is_airborne() and not jump_queued and land_pulse<=.18:
 		# Wait only after arrival. Old behavior immediately re-routed mid-step.
 		if absf(actor.position.x-target_x)<8 and absf(actor.velocity.x)<15:
 			walk_timer-=delta
@@ -1070,6 +1191,7 @@ func step_ball_round(delta:float)->void:
 				walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,.5)
 
 func prop_near(p: Vector2) -> bool:
+	if stock_hidden: return false
 	return prop_kind!="" and is_instance_valid(prop) and p.distance_to(prop.position)<37
 
 func body_near(p: Vector2) -> bool:
@@ -1146,8 +1268,66 @@ func step_prop_return(delta:float)->void:
 	prop.rotation=lerpf(prop_return_angle,0.0,CareMotion.ease_unit(u))
 	if u>=1.0: prop_return_duration=0;prop.position=prop_home;prop.rotation=0
 
+func begin_serve(kind:String)->void:
+	# Doors open, the item slides forward on the shelf, out of the
+	# pantry and across to the mouth. Nothing appears from nowhere.
+	serve_kind=kind
+	serve_t=0.0
+	pantry_goal=1.0
+	stock_hidden=true
+	prop.freeze=true
+	prop.linear_velocity=Vector2.ZERO
+	prop.angular_velocity=0
+	prop.rotation=0
+	prop.position=PANTRY_SHELF+Vector2(0,-8)
+	prop_spawn=.55
+	meal_side=signf(PANTRY_SHELF.x-mouth_pos().x)
+	if meal_side==0: meal_side=1.0
+	facing=meal_side
+	target_x=actor.position.x
+	active_move=false
+	chase_left=0
+	walk_timer=SERVE_SECONDS+6.0
+	care_sound.emit("rustle",kind)
+
+func update_serve(delta:float)->void:
+	if serve_kind=="": return
+	serve_t+=delta
+	var t:=serve_t
+	if t<.50:
+		# Slide forward from the back of the shelf as the doors part.
+		stock_hidden=t<.18
+		var u:=smoothstep(.18,.50,t)
+		prop.position=PANTRY_SHELF+Vector2(0,-8.0*(1.0-u))
+		prop_spawn=lerpf(.55,1.0,u)
+	elif t<.72:
+		var u:=smoothstep(.50,.72,t)
+		prop.position=PANTRY_SHELF.lerp(PANTRY_SHELF+Vector2(-58,2),u)+Vector2(0,sin(u*PI)*4.0)
+		prop_spawn=1.0
+	elif t<SERVE_SECONDS:
+		var u:=smoothstep(.72,SERVE_SECONDS,t)
+		var k:=clampf(visual_scale(),.7,1.25)
+		var held:=mouth_pos()+Vector2(meal_side*27.0*k,4.0)
+		prop.position=(PANTRY_SHELF+Vector2(-58,2)).lerp(held,u)-Vector2(0,sin(u*PI)*30.0)
+		prop.rotation=meal_side*sin(u*PI)*.22
+	else:
+		var kind:=serve_kind
+		serve_kind=""
+		stock_hidden=false
+		prop.rotation=0
+		start_care(kind,true)
+
+func cancel_serve()->void:
+	if serve_kind=="": return
+	serve_kind=""
+	serve_t=0.0
+	select_prop(prop_kind,false)
+
 func start_care(kind:String,from_drag:=false)->bool:
-	if sleep_goal or rest_progress>.02 or not foreground or balance.holds_body() or care_kind==kind and care_kind!="": return false
+	if sleep_goal or rest_progress>.02 or not foreground or balance.holds_body() or shake_t>=0.0 or bath_jump_t>=0.0 or care_kind==kind and care_kind!="": return false
+	if serve_kind!="":
+		if kind==serve_kind: return true
+		cancel_serve()
 	if is_airborne():
 		instruction.emit("Espere o Draco apoiar as patas.")
 		if from_drag: return_prop()
@@ -1162,13 +1342,22 @@ func start_care(kind:String,from_drag:=false)->bool:
 	if not from_drag: pressed=false;drag=""
 	var reason:=care_reason(kind)
 	if not reason.is_empty():
-		select_prop(kind)
+		select_prop(kind,not (room==1 and kind in ["fruit","banquet","stock_food"] and not from_drag))
 		reject(reason)
 		if reason=="full" and kind in ["fruit","banquet","stock_food"]:
 			refusal_item=true
 			refusal_from=presented if from_drag else prop.position
 			prop.position=refusal_from
+			if room==1 and not from_drag:
+				# The pantry opens, he turns the food down, it closes.
+				stock_hidden=false
+				pantry_goal=1.0
 		return false
+	if not from_drag and room==1 and kind in ["fruit","banquet","stock_food"]:
+		clear_refusal()
+		clear_stubborn()
+		begin_serve(kind)
+		return true
 	clear_refusal()
 	clear_stubborn()
 	if kind=="ball": return true
@@ -1312,14 +1501,22 @@ func update_care(delta: float) -> void:
 	if u>=1.0:
 		var done:=care_kind
 		var end_pos:=prop.position
+		var leave_tub:=done in ["soap","stock_wash"] and room==2 and perch_progress>.5
 		care_kind="";meal_pose={};touch_strength=0;touch_kind=""
 		if done=="fruit": menu_index+=1
 		care_t=0.0
+		if done in ["soap","stock_wash"]: care_sound.emit("shake",prop_kind)
 		interaction.emit("bath" if done=="soap" else "tickle" if done=="feather" else done)
+		if leave_tub: begin_bath_jump(false)
 		if prop_kind==done:
-			select_prop(done)
-			if done in ["fruit","banquet","potion","stock_food","stock_treatment"]: prop_spawn=.12
-			elif end_pos.distance_to(prop_home)>3.0: prop.position=end_pos;return_prop()
+			if room==1 and done in ["fruit","banquet","stock_food"]:
+				# Empty shelf, doors close; the next item is revealed
+				# inside next time the pantry opens.
+				select_prop(done,false)
+			else:
+				select_prop(done)
+				if done in ["potion","stock_treatment"]: prop_spawn=.12
+				elif end_pos.distance_to(prop_home)>3.0: prop.position=end_pos;return_prop()
 
 func mouth_near(p: Vector2) -> bool:
 	return p.distance_to(mouth_pos())<clampf(head_radii().x*.82+18.0,43.0,60.0)
@@ -1331,19 +1528,24 @@ func activate_room(key:String)->void:
 		"lamp","hearth","faucet","window":
 			if key=="faucet" and wash_ready(): begin_manual_rinse();return
 			scene_state[key]=not bool(scene_state.get(key,key in ["lamp","hearth"]))
-		"basket":
-			menu_index=(menu_index+1)%menu_foods.size()
-			select_prop("fruit")
+		"pantry":
+			# Tap the pantry: doors open and the item comes out to him.
+			if prop_kind not in ["fruit","banquet","stock_food"]: select_prop("fruit",false)
+			start_care(prop_kind)
 		"tub":
 			if prop_kind not in ["soap","stock_wash"]: select_prop("soap")
-			perch_goal=1.0
-			target_x=actor.position.x
-			walk_timer=99.0
+			if perch_progress>.5 and wash_ready():
+				begin_manual_rinse()
+			elif perch_progress<.5:
+				begin_bath_jump(true)
 		"toys": select_prop("ball")
 	scene_action.emit(key)
 
 func request_room_object(key:String)->void:
 	if key.is_empty() or sleep_goal: return
+	if key=="pantry":
+		activate_room(key)
+		return
 	if key in ["lamp","window","hearth","faucet"]:
 		activate_room(key)
 		return
@@ -1388,7 +1590,7 @@ func upward_swipe(p:Vector2)->bool:
 	return travel.y<=-38.0 and -travel.y>absf(travel.x)*1.15
 
 func pointer_down(p: Vector2) -> void:
-	if departing or pressed or care_kind!="" or not foreground or not is_instance_valid(actor) or balance.holds_body() or (rest_progress>.02 and not sleep_goal) or jump_queued or is_airborne(): return
+	if departing or pressed or care_kind!="" or serve_kind!="" or shake_t>=0.0 or bath_jump_t>=0.0 or not foreground or not is_instance_valid(actor) or balance.holds_body() or (rest_progress>.02 and not sleep_goal) or jump_queued or is_airborne(): return
 	cancel_ball_round()
 	if balance.holds_body(): cancel_balance()
 	cancel_jump()

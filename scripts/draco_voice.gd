@@ -1,107 +1,147 @@
 extends RefCounted
 class_name DracoVoice
-# Original synthesized character vocalizations. Each syllable has independent
-# pitch, formants, envelope and vibrato; no recorded voices or external assets.
+# Draco voice built from real CC0 recordings (creature cute/grunt/burble,
+# cat chirp/meow/purr, yawn — see docs/SONS-FONTES-E-LICENCAS.md), sequenced
+# as syllables and reshaped per species/stage/emotion with pitch, a formant-
+# style EQ tilt and breath/purr layers. No sine beeps: the rhythm-game notes
+# are a recorded gem/bell clip pitched to the note.
 const RATE := 22050
 const Personality=preload("res://scripts/draco_personality.gd")
-const PHRASES := {
-	"hungry":[[315,454,.19],[460,325,.23]],
-	"huff":[[295,175,.23],[240,185,.12]],
-	"full":[[335,225,.23]],
-	"taste_bad":[[440,265,.17],[245,180,.22]],
-	"call_soft":[[380,570,.19],[510,365,.24]],
-	"wobble":[[620,450,.12],[480,710,.16]],
-	"fall":[[810,270,.20]],
-	"dizzy":[[360,510,.17],[515,335,.22]],
-	"rise":[[250,420,.23],[420,490,.12]],
-	"happy":[[520,760,.14],[720,950,.16]],
-	"yawn":[[290,540,.46],[510,180,.52]],
-	"satisfied":[[330,410,.15],[380,210,.36]],
-	"cuddle":[[430,550,.18],[540,420,.25]],
-	"laugh":[[680,470,.12],[760,510,.12],[810,560,.13],[690,440,.16]],
-	"angry":[[340,190,.28],[260,170,.19]],
-	"sick":[[325,210,.35],[290,170,.42]],
-	"cry":[[520,780,.20],[830,460,.34],[520,340,.27]],
-	"tired":[[390,310,.38],[310,180,.32]],
-	"sleep":[[180,125,.42],[135,190,.35]],
-	"attention":[[650,1000,.22],[950,690,.28],[690,980,.20]],
-	"eat":[[320,510,.10],[340,540,.10],[430,620,.15]],
-	"jump":[[420,890,.18]],
-	"win":[[500,700,.12],[700,900,.12],[880,1200,.18]],
-	"miss":[[470,240,.18]],
-	"curious":[[405,665,.17],[525,710,.12]],
-	"wake":[[280,420,.25],[465,620,.18]],
-	"purr":[[255,295,.35],[310,265,.27]],
-	"bath":[[460,720,.11],[600,490,.16],[560,670,.13]],
-	"relief":[[350,540,.27],[490,420,.25]],
-	"magic":[[430,705,.14],[630,845,.21]],
-	"note_0":[[440,440,.23]],"note_1":[[554,554,.23]],"note_2":[[659,659,.23]],"note_3":[[880,880,.23]],
+const CLIPS := {
+	"cute1":preload("res://assets/voice/cute1.wav"),"cute2":preload("res://assets/voice/cute2.wav"),
+	"cute3":preload("res://assets/voice/cute3.wav"),"cute4":preload("res://assets/voice/cute4.wav"),
+	"cute5":preload("res://assets/voice/cute5.wav"),"cute6":preload("res://assets/voice/cute6.wav"),
+	"chirp":preload("res://assets/voice/chirp.wav"),"meow":preload("res://assets/voice/meow.wav"),
+	"grunt1":preload("res://assets/voice/grunt1.wav"),"grunt2":preload("res://assets/voice/grunt2.wav"),
+	"huff":preload("res://assets/voice/huff.wav"),"ooh":preload("res://assets/voice/ooh.wav"),
+	"burble":preload("res://assets/voice/burble.wav"),"breath":preload("res://assets/voice/breath.wav"),
+	"snore":preload("res://assets/voice/snore.wav"),"purr":preload("res://assets/voice/purr.wav"),
+	"yawn":preload("res://assets/voice/yawn.wav"),"cough":preload("res://assets/voice/cough.wav"),
+	"hurt":preload("res://assets/voice/hurt.wav"),"eat":preload("res://assets/voice/eat.wav"),
+	"misc":preload("res://assets/voice/misc.wav"),"weird":preload("res://assets/voice/weird.wav"),
+	"note":preload("res://assets/voice/note.wav"),
 }
+# Syllables: [clip, pitch, gap_after_seconds, gain, max_seconds]
+const PHRASES := {
+	"hungry":[["meow",.95,.06,.95,0],["cute4",1.0,0,.8,0]],
+	"huff":[["huff",1.0,.05,1,0],["grunt1",.9,0,.85,0]],
+	"full":[["burble",.92,.05,.9,.55],["ooh",.9,0,.8,0]],
+	"taste_bad":[["weird",1.0,.05,1,0],["huff",.95,0,.9,0]],
+	"call_soft":[["chirp",1.0,.07,.85,0],["cute2",.98,0,.8,0]],
+	"wobble":[["cute5",1.12,.05,.95,0],["cute1",.9,0,.9,0]],
+	"fall":[["hurt",1.18,.04,1,0],["grunt1",.95,0,.8,0]],
+	"dizzy":[["burble",1.06,.05,.9,.6],["cute6",.92,0,.85,0]],
+	"rise":[["grunt1",1.0,.06,.85,0],["cute4",1.06,0,.85,0]],
+	"happy":[["chirp",1.06,.05,.95,0],["cute1",1.09,0,.95,0]],
+	"yawn":[["yawn",1.0,.04,.95,0],["breath",.92,.03,.55,0],["ooh",.85,0,.55,0]],
+	"satisfied":[["ooh",.92,.05,.85,0],["purr",1.0,0,.6,.95]],
+	"cuddle":[["purr",1.0,.03,.75,1.15],["cute4",.96,0,.55,0]],
+	"laugh":[["cute3",1.27,.035,1,0],["cute1",1.32,.035,1,0],["cute5",1.36,.04,1,0],["chirp",1.22,0,.9,0]],
+	"angry":[["grunt2",.92,.04,1,0],["grunt1",.88,.04,.95,0],["huff",1.0,0,.9,0]],
+	"sick":[["cough",.95,.07,.9,0],["meow",.82,0,.8,0]],
+	"cry":[["meow",1.09,.06,.95,0],["cute6",.9,.05,.8,0],["hurt",.95,0,.7,0]],
+	"tired":[["yawn",.92,.05,.9,0],["ooh",.85,0,.7,0]],
+	"sleep":[["snore",.9,.05,.7,0],["purr",.96,0,.55,1.25]],
+	"attention":[["chirp",1.13,.05,1,0],["cute3",1.1,.05,.95,0],["chirp",1.19,0,.95,0]],
+	"eat":[["eat",1.0,.04,.9,0],["burble",.96,0,.8,.5]],
+	"jump":[["cute3",1.32,0,1,0]],
+	"win":[["chirp",1.16,.04,1,0],["cute1",1.21,.04,1,0],["cute3",1.29,0,1,0]],
+	"miss":[["cute4",.82,0,.9,0]],
+	"curious":[["misc",1.06,.05,.9,0],["chirp",.98,0,.8,0]],
+	"wake":[["yawn",1.06,.04,.85,0],["chirp",1.06,0,.9,0]],
+	"purr":[["purr",1.0,0,.85,1.7]],
+	"bath":[["burble",1.12,.04,.9,.5],["chirp",1.11,.04,.9,0],["cute5",1.06,0,.85,0]],
+	"relief":[["breath",1.0,.04,.6,0],["ooh",1.0,.04,.85,0],["cute4",1.0,0,.75,0]],
+	"magic":[["misc",1.22,.04,.9,0],["burble",1.16,0,.85,.55]],
+}
+const CUTE_ROTATION := ["cute1","cute2","cute3","cute4","cute5","cute6"]
+# Per-species timbre: [lowpass_amount, brightness, warmth_drive]
+const TIMBRE := [[.30,.55,.22],[.55,.32,.05],[.45,.42,.08],[.16,.78,.02],[.22,.70,.10],[.62,.26,.12]]
 static var cache: Dictionary = {}
+static var pcm_cache: Dictionary = {}
+
+static func _pcm(clip:String)->PackedFloat32Array:
+	if pcm_cache.has(clip): return pcm_cache[clip]
+	var wav:AudioStreamWAV=CLIPS[clip]
+	var out:=PackedFloat32Array()
+	out.resize(wav.data.size()/2)
+	for i in range(out.size()):
+		out[i]=float(wav.data.decode_s16(i*2))/32768.0
+	pcm_cache[clip]=out
+	return out
 
 static func voice(kind:String,species:int,stage:int=1,variant:int=0)->AudioStreamWAV:
 	species=clampi(species,0,5)
 	stage=clampi(stage,0,4)
-	if not PHRASES.has(kind): kind="happy"
 	var is_note:=kind.begins_with("note_")
+	if not is_note and not PHRASES.has(kind): kind="happy"
 	variant=0 if is_note else clampi(variant,0,2)
 	var key:=kind+":"+str(species)+":"+str(stage)+":"+str(variant)
 	if cache.has(key): return cache[key]
-	var notes:Array=PHRASES[kind]
-	# Keep the existing minigame note timing and pitch. Creature speech is
-	# non-musical PCM: element changes timbre, syllable spacing and flutter.
 	var character:Array=Personality.profile(species).voice
-	var pitch:float=float(character[0])*[1.20,1.0,.94,.84,.72][stage]
-	var pace:float=float(character[1])*[.90,1.0,1.04,1.11,1.24][stage]
+	var stage_pitch:float=[1.22,1.02,.95,.86,.74][stage]
+	var base_pitch:float
+	var syllables:Array
 	if is_note:
-		pitch=[1.00,1.12,1.20,1.32,1.16,.88][species]*[1.20,1.0,.94,.84,.72][stage]
-		pace=1
-	var samples:=PackedByteArray()
-	for note in notes:
-		var duration:float=float(note[2])*pace*(1 if is_note else [.98,1.05,1.0][variant])
-		var count:=maxi(1,int(duration*RATE))
-		var gap:=int((.035 if is_note else .023+.018*pace+.008*variant)*RATE)
-		var start:=samples.size()
-		samples.resize(start+(count+gap)*2)
-		var phase:=0.0
-		var airy:=0.0
+		var ratio:float=[1.0,1.2599,1.4983,2.0][clampi(int(kind.substr(5)),0,3)]
+		base_pitch=.92*[1.00,1.12,1.20,1.32,1.16,.88][species]*stage_pitch
+		syllables=[["note",ratio,0,.95,0]]
+	else:
+		base_pitch=float(character[0])*stage_pitch*[1.0,1.045,.955][variant]
+		syllables=PHRASES[kind]
+	var pace:float=float(character[1])*[.92,1.0,1.05,1.12,1.25][stage]
+	var mixed:=PackedFloat32Array()
+	for s in syllables:
+		var clip_name:String=s[0]
+		if variant>0 and clip_name in CUTE_ROTATION:
+			clip_name=CUTE_ROTATION[(CUTE_ROTATION.find(clip_name)+variant)%CUTE_ROTATION.size()]
+		var src:=_pcm(clip_name)
+		var ratio:float=base_pitch*float(s[1])
+		var count:=maxi(16,int(float(src.size())/ratio))
+		var max_seconds:float=float(s[4])
+		if max_seconds>0: count=mini(count,int(max_seconds*pace*RATE))
+		elif clip_name not in ["yawn","purr","snore","breath","ooh"]:
+			# One recorded take per syllable, trimmed to a creature-sized call.
+			count=mini(count,int(.38*RATE))
+		var start:=mixed.size()
+		mixed.resize(start+count+int(float(s[2])*pace*RATE))
+		var gain:float=float(s[3])
 		for i in range(count):
-			var u:=float(i)/count
-			var tt:=float(i)/RATE
-			var flutter:=.053 if is_note else float(character[5])
-			var speed:=7.0 if is_note else float(character[4])
-			var shape:=smoothstep(0,1,u)
-			if not is_note:
-				shape=clampf(shape+sin(u*PI)*(.06 if variant==1 else -.04 if variant==2 else 0.0),0,1)
-			var freq:=lerpf(float(note[0]),float(note[1]),shape)*pitch*(1+flutter*sin(TAU*speed*tt))
-			phase+=TAU*freq/RATE
-			var env:=minf(1,u*15)*pow(1-u,.65)
-			if is_note:
-				var value:=sin(phase)*.59+sin(phase*2)*.20+sin(phase*3)*.10+sin(phase*.49)*.055
-				samples.encode_s16(start+i*2,int(clampf(value*env,-1,1)*14000))
-				continue
-			var second:float=float(character[2])
-			var third:float=float(character[3])
-			var rough:=.17 if kind in ["angry","huff","taste_bad"] else .045 if species!=5 else .075
-			var tremolo:=.80+.20*sin(TAU*(11.0+speed*.6)*tt) if kind in ["cry","sleep","laugh","purr"] else 1.0
-			var breathiness:=.035*sin(phase*4.27+sin(tt*37.0)) if species in [1,3] else .012*sin(phase*5.13)
-			var signal_value:=sin(phase)*.57+sin(phase*2)*second+sin(phase*3)*third+sin(phase*.49)*rough+breathiness
-			var emphasis:=.72 if kind in ["sleep","purr","curious","call_soft","full"] else .91 if kind in ["tired","sick"] else 1.0
-			if kind in ["yawn","satisfied"]:
-				# Filtered breath, an airy opening and a falling voiced exhale.
-				# Deterministic original non-musical Foley, with elemental timbre.
-				var noise:=fposmod(sin(float(i)*12.9898+float(species)*7.31+float(variant)*31.7)*43758.5453,1.0)*2.0-1.0
-				airy=lerpf(airy,noise,.19)
-				var breath_mix:=.34+.26*sin(PI*u) if kind=="yawn" else .19+.26*u
-				signal_value=signal_value*(1.0-breath_mix)+airy*breath_mix*1.45
-				env=sin(PI*u)*pow(1.0-u,.26)
-				emphasis=.86
-			samples.encode_s16(start+i*2,int(clampf(signal_value*env*tremolo,-1,1)*14000*emphasis))
+			var pos:=float(i)*ratio
+			var i0:=mini(int(pos),src.size()-1)
+			var i1:=mini(i0+1,src.size()-1)
+			var frac:=pos-float(i0)
+			var u:=float(i)/float(count)
+			var env:=minf(1.0,u*22.0)*minf(1.0,(1.0-u)*14.0+.12)
+			mixed[start+i]+=(src[i0]*(1.0-frac)+src[i1]*frac)*gain*env
+	# Species formant-style EQ: one-pole lowpass mixed back with the dry take,
+	# plus a resonant band (lowpass difference) and gentle warmth saturation.
+	var timbre:Array=TIMBRE[species]
+	var lp_amount:float=float(timbre[0])
+	var brightness:float=float(timbre[1])
+	var drive:float=float(timbre[2])
+	var k:=clampf(1.0-lp_amount*.82,.08,1.0)
+	var lp:=0.0
+	var lp2:=0.0
+	var peak:=0.001
+	for i in range(mixed.size()):
+		var x:=mixed[i]
+		lp+=k*(x-lp)
+		lp2+=k*.28*(lp-lp2)
+		var y:=lp*(1.0-brightness)+x*brightness+(lp-lp2)*.55
+		if drive>0.01: y=tanh(y*(1.0+drive*1.6))/(1.0+drive*.55)
+		mixed[i]=y
+		peak=maxf(peak,absf(y))
+	var scale:=.84/peak
+	var samples:=PackedByteArray()
+	samples.resize(mixed.size()*2)
+	for i in range(mixed.size()):
+		var env:=minf(1.0,float(i)/90.0)*minf(1.0,float(mixed.size()-1-i)/650.0)
+		samples.encode_s16(i*2,int(clampf(mixed[i]*scale*env,-1,1)*32767.0))
 	var stream:=AudioStreamWAV.new()
 	stream.format=AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate=RATE
 	stream.data=samples
-	# Limit temporary audio cache on older phones; regenerating is deterministic.
 	if cache.size()>=96: cache.erase(cache.keys()[0])
 	cache[key]=stream
 	return stream

@@ -35,6 +35,16 @@ const MEAL_FOOD_2:=preload("res://assets/meal_food_2.webp")
 const Meal=preload("res://scripts/draco_meal.gd")
 const CareMotion=preload("res://scripts/draco_care_motion.gd")
 const CARE_SERVINGS=preload("res://assets/care_servings.webp")
+const BIRTH_CRACKS=preload("res://assets/birth_cracks.webp")
+const PANTRY=preload("res://assets/pantry.webp")
+const BATH_PROPS=preload("res://assets/bath_props.webp")
+# Pantry cabinet beside the Draco in the kitchen; the middle shelf is
+# where the served item rests before it travels to the mouth.
+const PANTRY_RECT:=Rect2(322,148,118,186)
+const PANTRY_SHELF:=Vector2(381,246)
+# Shower fixture mounted over the tub; the head rains on the Draco inside.
+const SHOWER_RECT:=Rect2(14,34,142,142)
+const SHOWER_HEAD:=Vector2(112,88)
 const Mouth=preload("res://scripts/draco_mouth_motion.gd")
 
 const Supplies=preload("res://scripts/care_catalog.gd")
@@ -282,7 +292,7 @@ func _process(delta: float) -> void:
 	t += delta
 	update_footsteps(delta)
 	breath = sin(t*float(Personality.profile(species).breath))*(.008 if stage==4 else .012)
-	if is_instance_valid(world) or mode=="care_portrait":
+	if is_instance_valid(world) or mode in ["care_portrait","birth","newborn"]:
 		advance_life(delta)
 	redraw_time += delta
 	if redraw_time >= (1.0/60.0 if is_instance_valid(world) else 1.0/30.0):
@@ -459,6 +469,56 @@ func room_occluder(vertices:Array)->void:
 		uv.append((part.position+part.size*q/Vector2(440,400))/Vector2(atlas.get_size()))
 	draw_polygon(pts,PackedColorArray([Color.WHITE]),uv,atlas)
 
+func draw_pantry()->void:
+	# Illustrated pantry beside the Draco. Doors crossfade closed ->
+	# half -> open; warm light spills out as they part. The served item
+	# rests on the middle shelf and travels from there to the mouth.
+	var open_u:float=world.pantry_open if is_instance_valid(world) else 0.0
+	if open_u>.02:
+		var glow:=Color(1,.82,.48,.16*open_u)
+		oval(PANTRY_RECT.get_center()+Vector2(-14,6),Vector2(86,104),glow)
+	var frame:=open_u*2.0
+	var lower:=clampi(floori(frame),0,1)
+	var blend:=clampf(frame-float(lower),0,1)
+	for step in range(2):
+		var idx:=lower+step
+		var alpha:=1.0-blend if step==0 else blend
+		if alpha<=.01: continue
+		var region:=Rect2(Vector2(idx*512,0),Vector2(512,800))
+		draw_texture_rect_region(PANTRY,PANTRY_RECT,region,Color(1,1,1,alpha))
+
+func bath_prop(index:int,rect:Rect2,tint:Color=Color.WHITE)->void:
+	var region:=Rect2(Vector2(index*512,0),Vector2(512,512))
+	draw_texture_rect_region(BATH_PROPS,rect,region,tint)
+
+func draw_shower_fixture()->void:
+	# Brass-and-crystal shower mounted over the tub, always part of the
+	# room; the water only runs while the Draco is inside being rinsed.
+	bath_prop(0,SHOWER_RECT)
+
+func draw_bath_splash()->void:
+	if not is_instance_valid(world): return
+	if world.splash_t>=0.0 and world.splash_t<.80:
+		var u:float=world.splash_t/.80
+		var grow:=.55+.75*smoothstep(0.0,.45,u)
+		var rect:=Rect2(Vector2(128,202)-Vector2(78,50)*grow,Vector2(156,100)*grow)
+		bath_prop(1,rect,Color(1,1,1,.95*(1.0-smoothstep(.45,1.0,u))))
+	if world.shake_t>=0.0:
+		# Droplets fly off the coat in bursts while he shakes dry.
+		var u:=clampf(world.shake_t/1.15,0,1)
+		var env:=sin(PI*u)
+		var feet:Vector2=world.visual_feet()
+		var center:=feet-Vector2(0,world.body_height*.52*world.visual_scale())
+		var burst:=fposmod(world.shake_t*2.6,1.0)
+		var size:=lerpf(120.0,215.0,burst)
+		bath_prop(3,Rect2(center-Vector2(size,size)*.5,Vector2(size,size)),
+			Color(1,1,1,.75*env*(1.0-burst*.55)))
+		for i in range(14):
+			var a:float=float(i)*TAU/14.0+world.shake_t*3.0
+			var dist:=lerpf(38.0,105.0,burst)*(0.75+0.25*sin(float(i)*2.7))
+			var drop:=center+Vector2(cos(a),sin(a)*.82)*dist+Vector2(0,burst*burst*36.0)
+			oval(drop,Vector2(2.6,4.2),Color(.62,.90,1,.80*env*(1.0-burst)))
+
 func draw_room_activity(foreground:bool)->void:
 	var scene:Dictionary=world.scene_state
 	var pulses:Dictionary=world.scene_pulses
@@ -474,6 +534,7 @@ func draw_room_activity(foreground:bool)->void:
 			room_occluder([Vector2(440,314),Vector2(421,329),Vector2(405,350),Vector2(387,378),Vector2(370,400),Vector2(440,400)])
 		# Counter/lip touches show depth. The water ripples originate at
 		# actual tiles, and the character can pass in front of the furniture.
+		if room==2: draw_bath_splash()
 		if room==2 and float(pulses.get("tub",0))>0.0:
 			var v:=float(pulses.tub)/2.2
 			for i in range(9):
@@ -496,6 +557,7 @@ func draw_room_activity(foreground:bool)->void:
 				var q:=Vector2(210+fposmod(t*19+i*32,165),75+i*17)
 				draw_line(q,q+Vector2(14,-4),Color(.9,.96,1,.24),1.2,true)
 	elif room==1:
+		draw_pantry()
 		if bool(scene.get("hearth",true)):
 			var p:=RoomObjects.point(room,"hearth")
 			for i in range(4):
@@ -508,6 +570,7 @@ func draw_room_activity(foreground:bool)->void:
 			draw_circle(q,4+u*10,Color(.87,.77,1,(.065+.13*pulse)*(1-u)))
 			if pulse>.01: star(q,2.4,Color(.93,.78,1,.8*pulse*(1-u)),4)
 	elif room==2:
+		draw_shower_fixture()
 		for i in range(4):
 			var u:=fposmod(t*.55+i*.26,1.0)
 			var p:=Vector2(123,175)
@@ -723,6 +786,19 @@ func advance_life(delta:float)->void:
 			var face:Vector2=world.visual_feet()-Vector2(0,world.body_height*.66*world.visual_scale())
 			var diff:Vector2=target-face
 			look=Vector2(diff.x*world.visual_facing,diff.y)/Vector2(110,115)
+	if mode in ["birth","newborn"]:
+		# The newborn performs on the same face rig: blink, effort, the
+		# look that finds the camera, yawn/stretch and greeting.
+		expression=Birth.face(Birth.DURATION if mode=="newborn" else birth_elapsed,species)
+		look=Vector2(0,.10);tracking=true;resting=false
+	elif is_instance_valid(world) and world.shake_t>=0.0:
+		# Shaking dry after the bath: eyes squeezed shut, happy mouth.
+		var shake_u:=clampf(world.shake_t/1.15,0,1)
+		var shake_env:=sin(PI*shake_u)
+		expression={"oral":.65*shake_env,"open":.30*shake_env,"eyes":.94*shake_env,
+			"look":Vector2.ZERO,"look_mix":shake_env,"quiet":.35*shake_env,
+			"body":{"bob":0.0,"tilt":0.0,"scale":Vector2.ONE}}
+		tracking=true
 	life.step(delta,species,stage,mood,resting,look,activity,care,progress,gesture,float(Personality.profile(species).breath),meal,refusal,expression,tracking)
 	var raw:=raw_body_pose()
 	# Balance is already choreographed by physical events; its safety and
@@ -768,6 +844,17 @@ func performance_pose()->Dictionary:
 	var pose:Dictionary={"bob":0.0,"tilt":0.0,"scale":Vector2(1.0-breath*.35,1.0+breath)}
 	if is_instance_valid(world) and world.balance.holds_body():
 		return world.balance.pose(species,stage)
+	if is_instance_valid(world) and world.shake_t>=0.0:
+		# Whole-body shake to dry off: fast roll that decays, feet planted.
+		var shake_u:=clampf(world.shake_t/1.15,0,1)
+		var shake_env:=sin(PI*shake_u)
+		var shake_wave:=sin(world.shake_t*30.0)*shake_env
+		return {"bob":-1.6*absf(shake_wave),"tilt":.085*shake_wave,
+			"scale":Vector2(1.0+.018*absf(shake_wave),1.0-.022*absf(shake_wave))}
+	if is_instance_valid(world) and world.bath_crouch>0.0:
+		# Anticipation crouch before the hop into (or out of) the tub.
+		var c:float=world.bath_crouch
+		return {"bob":3.2*c,"tilt":0.0,"scale":Vector2(1.0+.045*c,1.0-.055*c)}
 	if sleeping and (not is_instance_valid(world) or world.resting):
 		return {"bob":0.0,"tilt":0.0,"scale":Vector2(1.0,1.0+breath*.65)}
 	if is_instance_valid(world) and world.refusal_left>0:
@@ -1243,26 +1330,36 @@ func draw_care_effects(sc: Vector2) -> void:
 				draw_circle(p,rad,Color(.84,.95,1,.50*alpha))
 				draw_arc(p,rad,0,TAU,24,Color(.93,1,1,.80*alpha),1.2,true)
 				draw_circle(p+Vector2(-rad*.28,-rad*.33),rad*.25,Color(1,1,1,.92*alpha))
-		if rinse>0 and rinse<1:
-			# A handheld magical shower follows the coat. Streams originate at the
-			# nozzle, strike the fur and become droplets and expanding floor rings.
+		# Illustrated foam piled on the coat and tub rim while scrubbing,
+		# washing away as the rinse progresses.
+		var foam_u:=clampf(world.scrub/160.0,0,1)*(1.0-rinse)
+		if foam_u>.03 and world.perch_progress>.3:
+			var foam_w:=lerpf(70.0,150.0,foam_u)
+			bath_prop(2,Rect2(Vector2(128,208)-Vector2(foam_w,foam_w*.42),Vector2(foam_w*2,foam_w*.84)),
+				Color(1,1,1,.88*foam_u))
+			var crown:Vector2=world.head_pos()-Vector2(0,world.head_radii().y*.72)
+			bath_prop(2,Rect2(crown-Vector2(34,20),Vector2(68,40)),Color(1,1,1,.80*foam_u))
+		if world.shower_on():
+			# The mounted shower rains over the Draco inside the tub:
+			# streams leave the illustrated head, strike the coat and
+			# burst into droplets and ripples on the water.
 			var width:float=world.body_width*world.visual_scale()
-			var top:Vector2=world.head_pos()-Vector2(0,world.head_radii().y+14)
-			var nozzle:Vector2=top+Vector2(sin(rinse*TAU)*width*.28,0)
-			var wet:=sin(PI*rinse)
-			var end_y:float=foot.y-6
-			for i in range(15):
-				var f:=fposmod(t*3.6+i*.173,1.0)
-				var start:=nozzle+Vector2((i%5-2)*3.0,5)
-				var landing:=Vector2(foot.x+(i%7-3)*width*.105,end_y)
+			var wet:=sin(PI*clampf(rinse,0.02,0.98)) if rinse>0.0 else .72
+			var end_y:float=foot.y-4
+			for i in range(27):
+				var f:=fposmod(t*3.4+i*.107,1.0)
+				var spread:=(float(i%7)-3.0)/3.0
+				var start:=SHOWER_HEAD+Vector2(spread*17.0,4.0+absf(spread)*3.0)
+				var landing:=Vector2(foot.x+spread*width*.34,end_y)
 				var p:=start.lerp(landing,f)
-				draw_line(p,p+Vector2((landing.x-start.x)*.045,9+f*8),Color(.70,.94,1.0,.65*wet),1.8,true)
-				if f>.82: oval(landing,Vector2(4+8*f,1.8),Color(.72,.95,1,.43*wet))
-			var hose:=PackedVector2Array([nozzle+Vector2(0,-5),nozzle+Vector2(-10,-20),nozzle+Vector2(-26,-24),nozzle+Vector2(-38,-11)])
-			draw_polyline(hose,Color("#4e8595"),5.0,true)
-			oval(nozzle,Vector2(16,8),Color("#dbeae9"),Color("#578a98"),2)
-			for i in range(5): draw_circle(nozzle+Vector2((i-2)*4,2),1.5,Color("#4e8595"))
-		else:
+				p.x+=sin(f*PI)*spread*7.0
+				draw_line(p,p+Vector2(spread*2.2,11+f*10),Color(.78,.96,1.0,.85*wet),2.4,true)
+				if f>.80: oval(landing,Vector2(4+9*f,1.9),Color(.72,.95,1,.45*wet))
+			for i in range(6):
+				var f:=fposmod(t*2.2+i*.19,1.0)
+				var q:=Vector2(foot.x+(i%3-1)*width*.30,foot.y-14-f*26.0)
+				draw_circle(q,2.2+f*2.6,Color(.84,.97,1,.38*wet*(1.0-f)))
+		elif rinse<=0.0:
 			var p:=Vector2(clampf(foot.x-62,12,304),maxf(13,world.head_pos().y-world.head_radii().y-18))
 			for zone in range(4):
 				var r:=Rect2(p+Vector2(zone*31,0),Vector2(28,9))
@@ -1301,6 +1398,17 @@ func paint_item(kind: String, side: float, squash := 0.0) -> void:
 
 func draw_prop(sc: Vector2) -> void:
 	if world.prop_kind=="": return
+	# Stock resting inside the closed pantry is not drawn over the doors.
+	if world.stock_hidden: return
+	if world.serve_kind!="":
+		# A dotted golden trail makes the item's path out of the pantry
+		# and across to the Draco easy to follow.
+		draw_set_transform(Vector2.ZERO,0,sc)
+		for i in range(9):
+			var f:=float(i)/8.0
+			var q:=PANTRY_SHELF.lerp(world.prop.position,f)-Vector2(0,sin(f*PI)*26.0)
+			var c:=Color(1,.88,.55,.30+.45*f)
+			star(q,2.2+2.6*f,c,4)
 	if world.meal_active() and not world.meal_pose.get("visible",true): return
 	var p:Vector2=world.prop.position
 	var dragging:bool=world.drag=="prop"
@@ -1494,34 +1602,48 @@ func playroom() -> void:
 	oval(Vector2(388,262),Vector2(8,8),Color("#a3d0be"))
 	plant(409,283)
 
-func shell_piece(region:Rect2,uv_points:Array,center:Vector2,wh:Vector2,angle:float,alpha:float,sc:Vector2)->void:
+func crack_overlay(center:Vector2,wh:Vector2,level:int)->void:
+	# Illustrated crack stages (birth_cracks.webp), tinted toward the
+	# species light. Each stage fades in on its beat; never code lines.
+	if level<=0: return
+	var beats:=[0.0,Birth.CRACK_AT,Birth.CRACK2_AT,Birth.CRACK3_AT]
+	var alpha:=1.0
+	if mode=="birth":
+		alpha=smoothstep(beats[level],beats[level]+.30,birth_elapsed)
+		if alpha<=.01: return
+	var tint:=Color(DATA.SPECIES[species].light).lerp(Color.WHITE,.55)
+	tint.a=alpha
+	var region:=Rect2(Vector2((level-1)*384,0),Vector2(384,384))
+	draw_texture_rect_region(BIRTH_CRACKS,Rect2(center-wh*.5,wh),region,tint)
+
+func shell_half(region:Rect2,side:float,hinge:Vector2,wh:Vector2,angle:float,alpha:float,sc:Vector2)->void:
+	# One half of the shell, hinged at its lower outer edge, parting
+	# outward as the baby pushes. The jagged seam is the inner edge.
 	if alpha<=.001: return
+	var uv_points:Array=[]
+	if side<0:
+		uv_points=[Vector2(0,0)]
+		uv_points.append_array(Birth.SEAM)
+		uv_points.append(Vector2(0,1))
+	else:
+		uv_points=[Vector2(1,0),Vector2(1,1)]
+		var seam:Array=Birth.SEAM.duplicate()
+		seam.reverse()
+		uv_points.append_array(seam)
 	var vertices:=PackedVector2Array()
 	var uv:=PackedVector2Array()
 	var tex_size:=Vector2(egg_atlas.get_size())
-	for p in uv_points:
-		vertices.append((Vector2(p)-Vector2(.5,.5))*wh)
-		uv.append((region.position+Vector2(p)*region.size)/tex_size)
-	draw_set_transform(center*sc,angle,sc)
+	var hinge_uv:=Vector2(0.06 if side<0 else 0.94,0.96)
+	for q in uv_points:
+		vertices.append((Vector2(q)-hinge_uv)*wh)
+		uv.append((region.position+Vector2(q)*region.size)/tex_size)
+	draw_set_transform(hinge*sc,angle,sc)
 	draw_polygon(vertices,PackedColorArray([Color(1,1,1,alpha)]),uv,egg_atlas)
-
-func crack_path(center:Vector2,wh:Vector2,level:int)->void:
-	if level<=0: return
-	var dark:=Color(DATA.SPECIES[species].dark).darkened(.65)
-	var light:=Color(DATA.SPECIES[species].light).lightened(.28)
-	var paths:Array=[
-		[Vector2(.44,.16),Vector2(.49,.22),Vector2(.46,.27),Vector2(.49,.30),Vector2(.57,.37)],
-		[Vector2(.49,.30),Vector2(.40,.38),Vector2(.31,.33),Vector2(.23,.40),Vector2(.17,.35),Vector2(.10,.35)],
-		[Vector2(.57,.37),Vector2(.66,.34),Vector2(.74,.41),Vector2(.83,.35),Vector2(.90,.36)],
-		[Vector2(.31,.33),Vector2(.30,.27),Vector2(.25,.22)],
-		[Vector2(.74,.41),Vector2(.71,.46),Vector2(.76,.51)]]
-	for i in range(mini(paths.size(),1 if level==1 else 3 if level==2 else 5)):
-		var points:=PackedVector2Array()
-		for uv in paths[i]: points.append(center+(Vector2(uv)-Vector2(.5,.5))*wh)
-		var offset:=PackedVector2Array()
-		for pt in points: offset.append(pt+Vector2(0,1.2))
-		draw_polyline(offset,Color(light,.85),1.9,true)
-		draw_polyline(points,dark,2.1 if i<3 else 1.2,true)
+	# Pale inner rim along the seam so the shell reads thick and light.
+	var rim:=PackedVector2Array()
+	for q in Birth.SEAM:
+		rim.append((Vector2(q)-hinge_uv)*wh+Vector2(-side*2.2,0))
+	draw_polyline(rim,Color(1,.96,.86,.85*alpha),2.4,true)
 
 func draw_nest(sc:Vector2)->void:
 	var nest:=Birth.NEST
@@ -1544,51 +1666,65 @@ func draw_nest(sc:Vector2)->void:
 		if mode=="egg" and warm_until>t:
 			for i in range(6):
 				var u:=1.0-clampf((warm_until-t)/1.2,0,1)
-				var p:=Vector2(cos(i*TAU/6)*(wh.x*.48+8*u),-h*.55+sin(i*TAU/6)*h*.47-12*u)
-				star(p,3.3*(1-u)+1.3,Color(1,.88,.55,1-u),4)
-	else:
-		var split:float=pose.split
-		var alpha:float=pose.shell_alpha
-		var baby_region:Rect2=growth_regions[species] if growth_regions.size()>=6 else pet_regions[species]
-		var baby_tex:Texture2D=growth_atlas if growth_regions.size()>=6 else pet_atlas
-		var baby_h:=116.0
-		var baby_size:=Vector2(baby_h*baby_region.size.x/maxf(1,baby_region.size.y),baby_h)
-		var feet:Vector2=pose.baby_feet
-		var shape:Vector2=pose.baby_scale*Vector2(1.0,1.0+sin(t*3.5)*.012*float(pose.peek))
-		var bottom:Array=Birth.SEAM.duplicate()
-		bottom.append(Vector2(1,1));bottom.append(Vector2(0,1))
-		var top:Array=[Vector2(0,0),Vector2(1,0)]
-		var reversed:Array=Birth.SEAM.duplicate();reversed.reverse();top.append_array(reversed)
-		var shell_center:=center+Vector2(-8*float(pose.leap),1.0)
-		var lip_y:=center.y-h*.13
-		# A dark interior shows before the head rises. The open cup stays on the nest.
+				var q:=Vector2(cos(i*TAU/6)*(wh.x*.48+8*u),-h*.55+sin(i*TAU/6)*h*.47-12*u)
+				star(q,3.3*(1-u)+1.3,Color(1,.88,.55,1-u),4)
 		draw_set_transform(Vector2.ZERO,0,sc)
-		oval(Vector2(shell_center.x,lip_y),Vector2(wh.x*.41,7*split),Color("#392c43"))
-		if float(pose.leap)>.32:
-			shell_piece(region,bottom,shell_center,wh,0,alpha,sc)
+		return
+	# The shell parts into two halves over a light, warm interior. The
+	# baby pushes them apart as it rises, sits in the open shell, yawns,
+	# then hops out; the halves rest open on the nest behind it.
+	var split:float=pose.split
+	var baby_region:Rect2=growth_regions[species] if growth_regions.size()>=6 else pet_regions[species]
+	var baby_tex:Texture2D=growth_atlas if growth_regions.size()>=6 else pet_atlas
+	var baby_h:=130.0
+	var baby_size:=Vector2(baby_h*baby_region.size.x/maxf(1,baby_region.size.y),baby_h)
+	var feet:Vector2=pose.baby_feet
+	var shape:Vector2=pose.baby_scale
+	# Light interior glow where the dark hole used to be.
+	var glow_tint:=Color(DATA.SPECIES[species].light).lerp(Color.WHITE,.45)
+	glow_tint.a=split*.82
+	var interior_rect:=Rect2(center+Vector2(-wh.x*.44,-h*.40),Vector2(wh.x*.88,h*.88))
+	draw_texture_rect_region(BIRTH_CRACKS,interior_rect,Rect2(Vector2(3*384,0),Vector2(384,384)),glow_tint)
+	# Halves hinge at their lower outer edges and lean away, wobbling a
+	# little from the baby's push before they settle.
+	var wobble:=sin(clock*13.0)*.02*split*(1.0-split)*4.0
+	var hinge_l:=nest+Vector2(-wh.x*.44-split*10.0,-h*.04+split*7.0)
+	var hinge_r:=nest+Vector2(wh.x*.44+split*10.0,-h*.04+split*7.0)
+	var angle_l:=-split*.40-wobble
+	var angle_r:=split*.40+wobble
+	var draw_baby:=func()->void:
 		draw_set_transform(Vector2.ZERO,0,sc)
 		oval(Vector2(feet.x,nest.y+8),Vector2(29,6),Color(.15,.10,.07,.15*float(pose.baby_alpha)))
 		draw_set_transform(feet*sc,float(pose.baby_tilt),sc*shape)
-		# During the peek, only the head above the broken rim is visible. The
-		# body never materializes outside the shell until it physically jumps.
-		var exposed:=clampf(lip_y-(feet.y-baby_h),0,baby_h) if float(pose.leap)<=.32 else baby_h
-		if exposed>.5 and float(pose.baby_alpha)>.001:
-			var part:=Rect2(baby_region.position,Vector2(baby_region.size.x,baby_region.size.y*exposed/baby_h))
-			draw_texture_rect_region(baby_tex,Rect2(-baby_size.x*.5,-baby_h,baby_size.x,exposed),part,Color(1,1,1,pose.baby_alpha))
-		if float(pose.leap)<=.32:
-			shell_piece(region,bottom,shell_center,wh,0,alpha,sc)
-		# Cap lifts, tips over and comes to rest on the left of the nest.
-		var cap:=center+Vector2(-68*split,-48*sin(PI*split)+103*split)
-		shell_piece(region,top,cap,wh,-split*1.35,alpha,sc)
-		draw_set_transform(Vector2.ZERO,0,sc)
-		var u:=clampf((clock-Birth.SPLIT_AT)/.69,0,1)
-		if u<1.0:
-			for i in range(7):
-				var direction:=Vector2(cos(i*1.7),-absf(sin(i*1.7))-.3)
-				var p:=Vector2(center.x,lip_y)+direction*(18+46*u)+Vector2(0,52*u*u)
-				var c:=Color(DATA.SPECIES[species].light);c.a=1-u
-				draw_colored_polygon(PackedVector2Array([p,p+Vector2(4,-5),p+Vector2(8,1)]),c)
+		var rect:=Rect2(-baby_size.x*.5,-baby_h,baby_size.x,baby_h)
+		if life!=null and growth_regions.size()>=6:
+			life.prepare(species,0,baby_region,Vector2(baby_tex.get_size()))
+			draw_mesh(life.update_mesh(),baby_tex,
+				Transform2D(0.0,rect.size,0.0,rect.position),
+				Color(1,1,1,pose.baby_alpha))
+		else:
+			draw_texture_rect_region(baby_tex,rect,baby_region,Color(1,1,1,pose.baby_alpha))
+	if float(pose.leap)>.02 or split>.72:
+		# Hopping out: shell behind, baby in front.
+		shell_half(region,-1,hinge_l,wh,angle_l,1.0,sc)
+		shell_half(region,1,hinge_r,wh,angle_r,1.0,sc)
+		draw_baby.call()
+	else:
+		# Rising and sitting: baby between the halves, lower body still
+		# cradled by the shell in front of it.
+		draw_baby.call()
+		shell_half(region,-1,hinge_l,wh,angle_l,1.0,sc)
+		shell_half(region,1,hinge_r,wh,angle_r,1.0,sc)
 	draw_set_transform(Vector2.ZERO,0,sc)
+	# Shell chips and light motes drift out as the halves part.
+	var u:=clampf((clock-Birth.SPLIT_AT)/.80,0,1)
+	if u<1.0:
+		for i in range(8):
+			var direction:=Vector2(cos(i*1.7),-absf(sin(i*1.7))-.3)
+			var q:=Vector2(center.x,center.y-h*.18)+direction*(16+48*u)+Vector2(0,54*u*u)
+			var c:=Color(DATA.SPECIES[species].light).lerp(Color.WHITE,.4)
+			c.a=1.0-u
+			star(q,3.4*(1.0-u)+1.2,c,4)
 
 func egg(center: Vector2, scale_factor: float, crack_detail: bool) -> void:
 	var base := Color(DATA.SPECIES[species].color)
@@ -1601,7 +1737,7 @@ func egg(center: Vector2, scale_factor: float, crack_detail: bool) -> void:
 		var h:=128*scale_factor
 		var w:=h*region.size.x/region.size.y
 		draw_texture_rect_region(egg_atlas,Rect2(p-Vector2(w,h)/2,Vector2(w,h)),region)
-		if cracks>0 and crack_detail: crack_path(p,Vector2(w,h),cracks)
+		if cracks>0 and crack_detail: crack_overlay(p,Vector2(w,h),cracks)
 		return
 	oval(p,Vector2(48,65)*scale_factor,dark)
 	oval(p+Vector2(0,-3)*scale_factor,Vector2(45,62)*scale_factor,base)
@@ -1612,11 +1748,7 @@ func egg(center: Vector2, scale_factor: float, crack_detail: bool) -> void:
 	star(p+Vector2(-24,20)*scale_factor,9*scale_factor,light)
 	star(p+Vector2(22,-31)*scale_factor,6*scale_factor,light)
 	if cracks>0 and crack_detail:
-		var q: Array = [Vector2(-41,-8),Vector2(-24,-18),Vector2(-18,2),Vector2(0,-17),Vector2(12,4),Vector2(24,-14),Vector2(42,-6)]
-		var pts := PackedVector2Array()
-		for j in range(mini(q.size(),cracks*2+1)): pts.append(p+q[j]*scale_factor)
-		draw_polyline(pts,dark.darkened(.3),3*scale_factor,true)
-		for i in range(cracks): star(p+Vector2((i-1)*58,-77)*scale_factor,8,GOLD)
+		crack_overlay(p,Vector2(96,130)*scale_factor,cracks)
 
 func creature() -> void:
 	var base := Color(DATA.SPECIES[species].color)

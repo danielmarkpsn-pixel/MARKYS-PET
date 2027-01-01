@@ -1,18 +1,21 @@
 extends RefCounted
-## Licensed interface sounds complement the original creature/room Foley.
+## Recorded CC0 Foley pools (see docs/SONS-FONTES-E-LICENCAS.md).
 ## Every variant is a different recording, not merely another pitch.
 const VARIANTS := {
-	"ui": [preload("res://assets/foley/kenney/click_001.wav"),preload("res://assets/foley/kenney/click_002.wav"),preload("res://assets/foley/kenney/click_003.wav"),preload("res://assets/foley/kenney/click_004.wav"),preload("res://assets/foley/kenney/click_005.wav")],
-	"select": [preload("res://assets/foley/kenney/select_001.wav"),preload("res://assets/foley/kenney/pluck_001.wav")],
-	"door": [preload("res://assets/foley/kenney/switch_001.wav"),preload("res://assets/foley/kenney/switch_002.wav")],
-	"toggle": [preload("res://assets/foley/kenney/toggle_001.wav")],
-	"tile": [preload("res://assets/foley/tile.wav"),preload("res://assets/foley/kenney/pluck_001.wav")],
-	"confirm": [preload("res://assets/foley/kenney/confirmation_001.wav"),preload("res://assets/foley/kenney/confirmation_002.wav"),preload("res://assets/foley/kenney/confirmation_003.wav")],
-	"drop": [preload("res://assets/foley/kenney/drop_001.wav"),preload("res://assets/foley/kenney/drop_002.wav")],
-	"open": [preload("res://assets/foley/kenney/maximize_001.wav")],
-	"close": [preload("res://assets/foley/kenney/minimize_001.wav")],
-	"error": [preload("res://assets/foley/kenney/error_001.wav")],
-	"bite": [preload("res://assets/foley/bite_01.wav"),preload("res://assets/foley/bite_02.wav")]
+	"ui": [preload("res://assets/foley/ui_1.ogg"),preload("res://assets/foley/ui_2.ogg"),preload("res://assets/foley/ui_3.ogg"),preload("res://assets/foley/ui_4.ogg")],
+	"select": [preload("res://assets/foley/select_1.ogg"),preload("res://assets/foley/select_2.ogg")],
+	"door": [preload("res://assets/foley/door_1.ogg"),preload("res://assets/foley/door_2.ogg")],
+	"toggle": [preload("res://assets/foley/toggle_1.ogg")],
+	"tile": [preload("res://assets/foley/tile_1.ogg"),preload("res://assets/foley/tile_2.ogg")],
+	"confirm": [preload("res://assets/foley/confirm_1.ogg"),preload("res://assets/foley/confirm_2.ogg"),preload("res://assets/foley/confirm_3.ogg")],
+	"coin": [preload("res://assets/foley/coin_1.ogg"),preload("res://assets/foley/coin_2.ogg"),preload("res://assets/foley/coin_3.ogg")],
+	"drop": [preload("res://assets/foley/drop_1.ogg"),preload("res://assets/foley/drop_2.ogg")],
+	"open": [preload("res://assets/foley/open_1.ogg"),preload("res://assets/foley/open_2.ogg")],
+	"close": [preload("res://assets/foley/close_1.ogg")],
+	"error": [preload("res://assets/foley/error_1.ogg")],
+	"bite": [preload("res://assets/foley/bite_1.ogg"),preload("res://assets/foley/bite_2.ogg"),preload("res://assets/foley/bite_3.ogg")],
+	"footstep": [preload("res://assets/foley/footstep_1.ogg"),preload("res://assets/foley/footstep_2.ogg"),preload("res://assets/foley/footstep_3.ogg")],
+	"splash": [preload("res://assets/foley/splash_1.ogg"),preload("res://assets/foley/splash_2.ogg"),preload("res://assets/foley/splash_3.ogg")],
 }
 var previous:Dictionary={}
 

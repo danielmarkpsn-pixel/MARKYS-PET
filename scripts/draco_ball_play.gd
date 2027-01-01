@@ -47,28 +47,32 @@ static func preparation(u:float,species:int,stage:int,side:float)->Dictionary:
 	return {"oral":.40*load,"open":0.0,"eyes":.22*load,"look":Vector2(clampf(side,-1,1)*.78,.72),"look_mix":load*.87,"quiet":.35*load,"focus":load*.70,
 		"body":{"bob":2.7*load*strength,"tilt":-side*.065*load*strength,"scale":Vector2(1.0+.035*load*strength,1.0-.075*load*strength)}}
 
-# A short filtered-noise contact sound. No notes, loops or borrowed audio.
+# Ball contact from a real CC0 recorded thud (see
+# docs/SONS-FONTES-E-LICENCAS.md), pitched/gained by impact power.
+const THUD=preload("res://assets/meal/ball_thud.wav")
 static var impact_cache:Dictionary={}
+static var thud_pcm:PackedFloat32Array
 static func impact_sound(power:float,variant:int)->AudioStreamWAV:
 	var tier:=clampi(roundi(power*2),0,2)
 	var key:=tier*4+posmod(variant,4)
 	if impact_cache.has(key): return impact_cache[key]
+	if thud_pcm.is_empty():
+		thud_pcm.resize(THUD.data.size()/2)
+		for i in range(thud_pcm.size()):
+			thud_pcm[i]=float(THUD.data.decode_s16(i*2))/32768.0
 	var rate:=22050
-	var duration:=.105+float(tier)*.012
+	var ratio:float=[1.14,1.0,.88][tier]*[1.0,1.05,.96,1.09][posmod(variant,4)]
+	var count:=mini(maxi(16,int(float(thud_pcm.size())/ratio)),int(.135*rate))
+	var gain:float=[.55,.78,1.0][tier]
 	var bytes:=PackedByteArray()
-	bytes.resize(roundi(rate*duration)*2)
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=3241+key*271
-	var low:=0.0
-	var soft:=0.0
-	for i in range(bytes.size()/2):
-		var time:=float(i)/rate
-		var noise:=rng.randf_range(-1,1)
-		low=lerpf(low,noise,.16)
-		soft=lerpf(soft,low,.13)
-		var env:=minf(1.0,time/.002)*exp(-time*42)*clampf((duration-time)/.012,0,1)
-		var sample:float=(soft*.85+low*.45+noise*.15*exp(-time*190))*env*(.72+.12*tier)
-		bytes.encode_s16(i*2,roundi(clampf(sample,-1,1)*30000))
+	bytes.resize(count*2)
+	for i in range(count):
+		var pos:=float(i)*ratio
+		var i0:=mini(int(pos),thud_pcm.size()-1)
+		var i1:=mini(i0+1,thud_pcm.size()-1)
+		var frac:=pos-float(i0)
+		var env:=minf(1.0,float(i)/60.0)*minf(1.0,float(count-1-i)/500.0)
+		bytes.encode_s16(i*2,int(clampf((thud_pcm[i0]*(1.0-frac)+thud_pcm[i1]*frac)*gain*env,-1,1)*30000))
 	var wav:=AudioStreamWAV.new()
 	wav.format=AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate=rate
