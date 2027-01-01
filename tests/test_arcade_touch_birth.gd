@@ -32,10 +32,10 @@ func run()->void:
 	check(Games.max_level(0)==1 and Games.max_level(5)==2 and Games.max_level(12)==3 and Games.mastery_goal(3)==Games.FEATURED.size()+Games.COMPETITIONS.size(),"level and mastery unlocks based on actual records")
 	for spec in range(6):
 		var first:=Birth.sample(0,spec)
-		var peek:=Birth.sample(2.10,spec)
+		var peek:=Birth.sample(2.85,spec)
 		var flight:=Birth.sample((Birth.JUMP_AT+Birth.LAND_AT)*.5,spec)
 		var end:=Birth.sample(Birth.DURATION,spec)
-		check(first.split==0 and first.baby_alpha==0 and flight.baby_feet.y<Birth.NEST.y-40 and peek.peek>.95 and peek.leap==0 and end.baby_feet.y==Birth.NEST.y+8 and end.baby_feet.x>Birth.NEST.x and end.shell_alpha>.5,"element %d egg anticipation, peek, leap, landing and retained shells"%spec)
+		check(first.split==0 and first.baby_alpha==0 and first.cracks==0 and Birth.sample(1.6,spec).cracks==3 and flight.baby_feet.y<Birth.NEST.y-40 and peek.peek>.95 and peek.leap==0 and peek.split>.95 and end.baby_feet.y==Birth.NEST.y+8 and end.baby_feet.x>Birth.NEST.x and end.shell_alpha==1.0,"element %d staged cracks, shell halves, peek, hop, landing and retained shells"%spec)
 	var ui=Scene.instantiate()
 	ui.pet.save_path="user://encantics_arcade41_test.json"
 	for suffix in ["",".bak",".egg",".tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+suffix))
@@ -130,8 +130,8 @@ func run()->void:
 	check(restored.load_save(ui.now()) and restored.records.get("runes")==20 and restored.element_record(2,"runes")==20,"retired game records preserved")
 	check(Games.RETIRED.get("fusion")=="match" and Games.RETIRED.get("runner")=="dash","old shortcuts resolve to single active game")
 	for k in ui.GAME_FOLEY:
-		var fx:AudioStreamWAV=ui.GAME_FOLEY[k]
-		check(fx.get_length()>.3 and fx.data.size()>1000,"original distinct Foley "+k)
+		var fx:AudioStream=ui.GAME_FOLEY[k]
+		check(fx.get_length()>.3,"recorded distinct Foley "+k)
 	var path:String=ui.pet.save_path
 	root.remove_child(ui);ui.queue_free();await process_frame
 	for suffix in ["",".bak",".egg",".tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))

@@ -82,8 +82,11 @@ func run()->void:
 	await frames(220)
 	check(ui.room==1 and not ui.pet.sleeping and not ui.art.world.resting and ui.art.world.rest_progress==0,"next room is entered awake")
 	w=ui.art.world
-	tap(ui.art,Vector2(388,151),Vector2(440,400));await frames(200)
-	check(w.scene_pulses.has("basket") and w.prop_kind=="fruit" and w.menu_index>0,"real fruit basket changes available fruit after approach")
+	ui.pet.needs[0]=50.0;ui.refresh_stats()
+	tap(ui.art,Vector2(381,241),Vector2(440,400));await frames(40)
+	check(w.pantry_open>.5 and w.serve_kind=="fruit","tapping the pantry opens its doors and serves the fruit")
+	await frames(320)
+	check(w.prop_kind=="fruit" and w.menu_index>0 and ui.pet.needs[0]>50.0,"pantry fruit travels to the Draco, is eaten and the menu advances")
 	ui.change_room(2);w=ui.art.world
 	tap(ui.art,Vector2(402,181),Vector2(440,400))
 	check(w.scene_state.get("faucet",false),"faucet toggles persistent water effect")
@@ -92,9 +95,9 @@ func run()->void:
 	var old_coins:int=ui.pet.coins
 	tap(ui.art,Vector2(63,174),Vector2(440,400));await frames(200)
 	check(ui.art.world.scene_pulses.has("tub") and ui.pet.coins==old_coins,"tub activates and selects soap without inventing free rewards")
-	check(ui.art.world.perch_progress>.85 and ui.art.world.visual_feet().y<240,"Draco steps into bathtub and is drawn behind its rim")
+	check(ui.art.world.perch_progress>.85 and ui.art.world.visual_feet().y<240,"Draco hops into the bathtub and is drawn behind its rim")
 	tap(ui.art,Vector2(365,365),Vector2(440,400));await frames(140)
-	check(ui.art.world.perch_progress<.02,"Draco climbs out before walking on floor")
+	check(ui.art.world.perch_progress<.02,"Draco hops out and shakes dry before walking on floor")
 	# Native controls and physical scoring on all original new games.
 	var g=start(ui,"islands",2)
 	tap(g,Vector2(225,380))

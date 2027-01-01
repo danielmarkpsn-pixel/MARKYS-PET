@@ -98,8 +98,8 @@ func run()->void:
 		ui.pet.condition="healthy"; ui.refresh_stats()
 		w.walk_timer=100
 		ui.choose_object("banquet")
-		check(w.meal_active() and not w.begin_expression("yawn"),"element %d expression cannot interrupt real meal"%species)
-		await frames(220)
+		check(w.serve_kind=="banquet" and not w.begin_expression("yawn"),"element %d expression cannot interrupt pantry serving or the meal"%species)
+		await frames(320)
 		check(not w.meal_active() and w.expression_kind=="satisfied","element %d completed meal triggers only post-meal expression"%species)
 		var fed_xp:int=ui.pet.xp
 		await frames(60)

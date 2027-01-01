@@ -125,13 +125,13 @@ func run()->void:
 		check(ui.art.life.gaze.x<-.10,"species %d eyes smoothly follow reversed attention"%spec)
 		world.pressed=false
 		world.start_care("fruit")
-		await frames(44)
+		await frames(100)
 		var chewing:=false
 		for i in range(100):
 			await physics_frame
 			chewing=chewing or ui.art.life.jaw>.20
 		check(chewing,"species %d jaw flexes during actual care animation"%spec)
-		await frames(90)
+		await frames(120)
 		check(world.care_kind=="" and ui.pet.needs[0]>65,"species %d care still completes and updates hunger"%spec)
 	var last_world=ui.art.world
 	ui.art.mood="angry"

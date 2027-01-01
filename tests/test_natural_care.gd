@@ -55,12 +55,13 @@ func run()->void:
 		var sounds:Array[String]=[]
 		w.meal_sound.connect(func(kind:String,_food:String): sounds.append(kind))
 		ui.choose_object("banquet")
-		check(w.meal_active() and w.meal_food==Meal.FOODS[species],"species %d uses distinct elemental food"%species)
-		await frames(40)
+		check(w.serve_kind=="banquet" and w.meal_food==Meal.FOODS[species],"species %d pantry serves its distinct elemental food"%species)
+		await frames(90)
+		check(w.meal_active(),"species %d meal starts after the item travels from the pantry"%species)
 		check(ui.pet.coins==wallet and ui.pet.xp==xp,"species %d no premature purchase"%species)
 		var opens:=false
 		var clenches:=false
-		for i in range(190):
+		for i in range(230):
 			await physics_frame
 			if w.meal_active():
 				opens=opens or float(w.meal_pose.get("open",0))>.85
@@ -138,7 +139,7 @@ func run()->void:
 	w=ui.art.world
 	var first:String=w.meal_food
 	ui.choose_object("fruit")
-	await frames(240)
+	await frames(330)
 	check(w.meal_food!=first,"next standard meal serves a different food")
 	ui.room=2; ui.redraw(); ui.room=1; ui.redraw()
 	check(ui.art.world.meal_food!=first,"food variety survives room navigation in this session")

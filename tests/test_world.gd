@@ -71,13 +71,15 @@ func run() -> void:
 	ui.pet.needs[0]=42
 	ui.refresh_stats()
 	var coins:int=ui.pet.coins
+	w.select_prop("fruit")
 	var mouth:Vector2=w.mouth_pos()
 	w.pointer_down(w.prop.position)
 	w.pointer_move(mouth)
 	w.pointer_up(mouth)
 	verify(w.meal_active() and ui.pet.coins==coins,"drag starts animated meal without premature charge")
 	await frames(240)
-	verify(ui.pet.needs[0]>63 and ui.pet.coins==coins-5,"drag food to mouth actually feeds")
+	verify(ui.pet.needs[0]>63 and ui.pet.coins==coins-5,"drag food from pantry shelf to mouth actually feeds")
+	w.select_prop("fruit")
 	w.pointer_down(w.prop.position)
 	w.pointer_move(Vector2(380,180))
 	w.pointer_up(Vector2(380,180))

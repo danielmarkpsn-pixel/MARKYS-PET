@@ -73,7 +73,7 @@ func run() -> void:
 	ui.advance_incubation(30)
 	await process_frame
 	verify(ui.screen=="birth","incubation reaches the birth animation")
-	ui.advance_birth(5.0)
+	ui.advance_birth(6.5)
 	verify(ui.screen=="name","one minute incubation finishes")
 	ui.name_field.text="Nimbus"
 	ui.adopt()
