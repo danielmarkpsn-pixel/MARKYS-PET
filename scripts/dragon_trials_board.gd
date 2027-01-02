@@ -5,6 +5,7 @@ signal completed(view:Dictionary)
 signal cue(kind:String)
 const Rules=preload("res://scripts/dragon_trials_state.gd")
 const Art=preload("res://scripts/dragon_trials_art.gd")
+const ArenaPose=preload("res://scripts/felidraco_arena_pose.gd")
 const Runner=preload("res://scripts/runner_art.gd")
 const Frames=preload("res://scripts/draco_motion_frames.gd")
 const Gems=preload("res://scripts/arcade_prop_art.gd")
@@ -49,6 +50,10 @@ var notice_time:=0.0
 var shakes:=0.0
 var sparks:Array[Dictionary]=[]
 var resources:Dictionary={}
+var actor_poses:Dictionary={}
+var displayed_phase:=1
+var last_phase:=1
+var phase_mix:=1.0
 var finished:=false
 var paused:=false
 var fixed_seed:=-1
@@ -173,7 +178,13 @@ func _process(delta:float)->void:
 		if mode=="mountain" and local_id<ps.size():
 			var target:float=ps[local_id].p.y
 			render_camera=lerpf(render_camera,target+clampf(float(ps[local_id].v.y)*.30,-29,34),1-exp(-dt*5.5))
+		var phase_now:=clampi(int(snapshot.get("phase",1)),1,3)
+		if phase_now!=displayed_phase:
+			last_phase=displayed_phase;displayed_phase=phase_now;phase_mix=0
+		phase_mix=minf(1,phase_mix+dt/.85)
 		for a in ps:
+			if not actor_poses.has(a.id):actor_poses[a.id]=ArenaPose.new()
+			actor_poses[a.id].advance(dt,a.v,a.face)
 			var old:Vector2=render_positions.get(a.id,a.p)
 			render_positions[a.id]=old.lerp(a.p,1-exp(-dt*(17 if online else 50)))
 	for i in range(sparks.size()-1,-1,-1):
@@ -187,14 +198,18 @@ func text_center(s:String,y:float,fs:=18,col:=CREAM)->void:text_at(s,Vector2(0,y
 func color_of(i:int)->Color:return AQUA if i==local_id else Color(Rules.SLOT_COLORS[i])
 func projected(p:Vector2)->Vector3:
 	if mode=="sky":
-		var offset:=flight_offset(p.x)
-		return Vector3(p.x+offset.x,p.y+offset.y,1.0)
+		var d:=clampf((p.y-99.0)/251.0,0,1)
+		var depth:=lerpf(.30,1.0,pow(d,.82)) if p.y<350.0 else 1.0+clampf((p.y-350.0)/216.0,0,1)*.33
+		var y:=99.0+251.0*pow(d,1.40) if p.y<350.0 else p.y
+		var x:=214+(p.x-214)*depth
+		var offset:=flight_offset(x)
+		return Vector3(x+offset.x,y+offset.y,depth)
 	if mode!="mountain":return Vector3(p.x,p.y,1.0)
 	var depth:=(p.y-render_camera)/420.0
 	var perspective:=lerpf(1.0,.47,clampf(depth,0,1))
 	return Vector3(214+(p.x-214)*perspective,450-depth*342,perspective)
 func flight_offset(x:float)->Vector2:
-	return Vector2(sin(clock*1.05)*10.0,sin(clock*2.2)*8.0+sin(clock*1.05)*(x-214)*.065)
+	return Vector2(sin(clock*.92)*13.0,sin(clock*2.2)*10.0+sin(clock*.92)*(x-214)*.085)
 func project_point(p:Vector2)->Vector2:
 	var v:=projected(p);return Vector2(v.x,v.y)
 func button_face(rect:Rect2,title:String,sub:String,pressed:bool,color:Color)->void:
@@ -272,7 +287,7 @@ func actor_draw(a:Dictionary)->void:
 	if mode!="sky" and Vector2(a.v).length()>18:bounce=sin(float(a.gait)*TAU)*1.4
 	var form:int=int(a.get("stage",stage))
 	var col:=color_of(a.id);var h:= (58.0+form*2.2)*depth
-	if mode=="sky":h=Rules.RIDER_HEIGHT
+	if mode=="sky":h=Rules.RIDER_HEIGHT*depth
 	draw_circle(foot+Vector2(0,5),17*depth,Color(.02,.03,.07,.51))
 	draw_arc(foot+Vector2(0,4),17*depth,0,TAU,36,col,2.2,true)
 	var tilt:=0.0
@@ -286,24 +301,22 @@ func actor_draw(a:Dictionary)->void:
 	draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio)
 	if mode in ["mountain","sky"]:
 		var action:="jump" if z>0 else "slide" if a.duck>0 else "run"
+		var gait:float=float(a.gait) if mode=="mountain" else clock*.85+float(a.id)*.16
 		if mode=="sky" and action=="slide":
-			var frame:=Runner.frame_info(int(a.species),h,float(a.gait),action)
+			var frame:=Runner.frame_info(int(a.species),h,gait,action)
 			if not frame.is_empty():
 				var rect:Rect2=frame.rect
-				var factor:=Rules.DUCK_HEIGHT/maxf(1.0,rect.size.y)
+				var factor:=Rules.DUCK_HEIGHT*depth/maxf(1.0,rect.size.y)
 				rect.position.y*=factor;rect.size.y*=factor
 				draw_texture_rect_region(frame.tex,rect,frame.region,Color(1,1,1,alpha))
 		else:
-			Runner.rear(self,Vector2.ZERO,int(a.species),h,float(a.gait),alpha,action)
+			Runner.rear(self,Vector2.ZERO,int(a.species),h,gait,alpha,action)
 	else:
 		var r:=pose_resources(a.species,form)
-		var tex:Texture2D=r.stand;var region:Rect2=r.region
-		if a.jump>0:tex=r.jump;region=r.jump_frames[form*4+int(a.species)%2*2+1]
-		elif Vector2(a.v).length()>14:
-			tex=r.walk;region=r.walk_frames[form*4+posmod(floori(float(a.gait)*2),4)]
-		var wh:=region.size*(h/maxf(1.0,region.size.y))
-		draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio*Vector2(float(a.face),1))
-		draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region,Color(1,1,1,alpha))
+		if not actor_poses.has(a.id):actor_poses[a.id]=ArenaPose.new()
+		var pose=actor_poses[a.id]
+		draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio*Vector2(pose.width_sign(),1))
+		pose.paint(self,r,a.species,form,h,a.gait,float(a.jump)/Rules.JUMP_TIME,Color(1,1,1,alpha))
 	draw_set_transform(Vector2.ZERO,0,ratio)
 	if a.armor>0:
 		draw_circle(foot-Vector2(0,h*.45+z),h*.55,Color(.44,.94,1,.15))
@@ -316,8 +329,12 @@ func actor_draw(a:Dictionary)->void:
 		var top:=foot-Vector2(0,h+z+8)
 		draw_colored_polygon(PackedVector2Array([top+Vector2(-5,-5),top+Vector2(5,-5),top+Vector2(0,2)]),AQUA)
 	text_at("VOCÊ" if a.id==local_id else Rules.rival_name(a,local_id),foot+Vector2(-34,22),11,col,68,HORIZONTAL_ALIGNMENT_CENTER)
+func stage_background(index:int,vertical:float)->void:
+	if phase_mix<1:Art.background_region(self,index,FIELD,vertical,last_phase)
+	Art.background_region(self,index,FIELD,vertical,displayed_phase,smoothstep(0,1,phase_mix))
+
 func mountain_scene()->void:
-	Art.background_region(self,0,FIELD,1.0-clampf(render_camera/Rules.SUMMIT,0,1))
+	stage_background(0,1.0-clampf(render_camera/Rules.SUMMIT,0,1))
 	var phase:=clampi(int(snapshot.get("phase",1)),1,3)
 	draw_rect(FIELD,[Color(.02,.07,.12,.17),Color(.39,.22,.10,.13),Color(.08,.20,.38,.20)][phase-1])
 	# World-space altitude checkpoints scroll independently of the painted peaks.
@@ -350,7 +367,7 @@ func mountain_scene()->void:
 	for a in snapshot.players:
 		var y:=lerpf(494,121,clampf(a.p.y/Rules.SUMMIT,0,1));draw_circle(Vector2(413,y),5,color_of(a.id))
 func vault_scene()->void:
-	Art.background_region(self,1,FIELD,.65)
+	stage_background(1,.50)
 	var phase:=clampi(int(snapshot.get("phase",1)),1,3)
 	draw_rect(FIELD,[Color(0,0,0,0),Color(.28,.10,.24,.12),Color(.33,.08,.07,.19)][phase-1])
 	draw_circle(Rules.CENTER,Rules.RADIUS,Color(.07,.06,.14,.19));draw_arc(Rules.CENTER,Rules.RADIUS,0,TAU,72,Color("#c699f2"),2.2,true)
@@ -396,7 +413,7 @@ func vault_scene()->void:
 func sky_scene()->void:
 	var phase:=clampi(int(snapshot.get("phase",1)),1,3)
 	var travel:float=float(snapshot.elapsed)
-	Art.background_region(self,2,FIELD,.40+sin(clock*.42)*.28)
+	stage_background(2,.40+sin(clock*.42)*.28)
 	draw_rect(FIELD,[Color(0,0,0,0),Color(.16,.35,.52,.10),Color(.70,.39,.14,.15)][phase-1])
 	# Perspective stream: distant air flows slowly at the horizon; nearby
 	# wisps accelerate outwards. Independent of the dragon's wingbeat.
@@ -419,10 +436,13 @@ func sky_scene()->void:
 		var y:float=c.y
 		var color:=Color("#ffd75d") if high else Color("#ff6b68")
 		var height:=Rules.chain_height(str(c.kind))
-		var left:=Vector2(-8,y)+flight_offset(0)
-		var right:=Vector2(W+8,y)+flight_offset(W)
+		var left3:=projected(Vector2(-8,y))
+		var right3:=projected(Vector2(W+8,y))
+		var left:=Vector2(left3.x,left3.y)
+		var right:=Vector2(right3.x,right3.y)
+		height*=left3.z
 		draw_line(left+Vector2(0,4),right+Vector2(0,4),Color(.04,.04,.10,.35),5,true)
-		draw_chain(left-Vector2(0,height),right-Vector2(0,height),color,8)
+		draw_chain(left-Vector2(0,height),right-Vector2(0,height),color,8*left3.z)
 
 func draw_hud()->void:
 	draw_rect(Rect2(0,0,W,72),INK)

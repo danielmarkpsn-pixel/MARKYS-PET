@@ -40,7 +40,16 @@ func run()->void:
 	ui.pet.save_path="user://encantics_arcade41_test.json"
 	for suffix in ["",".bak",".egg",".tmp"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(ui.pet.save_path+suffix))
 	root.add_child(ui);await process_frame
-	ui.selected=2;ui.start_incubation();ui.advance_incubation(60)
+	ui.selected=2;ui.start_incubation()
+	ui.hatch();ui.hatch()
+	check(is_equal_approx(ui.incubation_elapsed,3.0) and ui.warm_button.disabled,"egg and button share one warming cooldown")
+	ui.advance_incubation(10)
+	var egg_elapsed:float=ui.incubation_elapsed
+	ui.save_incubation()
+	ui.incubation_elapsed=0
+	ui.load_incubation()
+	check(is_equal_approx(ui.incubation_elapsed,egg_elapsed) and ui.screen=="hatch","partly warmed egg resumes from disk")
+	ui.advance_incubation(60)
 	check(ui.screen=="birth" and ui.art.mode=="birth" and not ui.pet.born,"birth begins only after incubation without premature adoption")
 	ui.advance_birth(1.0)
 	ui.app_active=false;ui.advance_birth(5)
@@ -48,6 +57,9 @@ func run()->void:
 	ui.app_active=true;ui.advance_birth(Birth.DURATION)
 	check(ui.screen=="name" and ui.art.mode=="newborn","landing reveals name form in the same nest")
 	ui.name_field.text="Broto";ui.adopt()
+	var adopted:Dictionary=ui.pet.export_snapshot()
+	ui.adopt()
+	check(ui.pet.export_snapshot()==adopted and ui.first_visit_hint,"adoption is recorded once and first visit is offered")
 	healthy(ui)
 	ui.open_arcade();ui.open_station("match");ui.choose_level(3)
 	check(ui.screen=="arcade_detail" and ui.arcade_level==1,"locked stage cannot be selected")

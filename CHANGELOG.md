@@ -1,3 +1,11 @@
+# v0.58 — Casa Viva, controles e Arenas Míticas
+- Nascimento com luz no ninho, pouso mais legível, saudação por elemento e indicação de quando o ovo pode ser aquecido de novo.
+- Primeira visita com convite opcional para acariciar; casa com valores visíveis e uma área única para instruções, resultados e alertas.
+- Preferência local de movimento reduzido para a casa e o nascimento. Arte original, economia, regras de cuidado e formato do save preservados.
+- Nome e confirmação na metade superior; ajuste para teclados mais altos e preservação do texto digitado.
+- Seis novos fundos por fase com transições, correntes em perspectiva, pedras com aceleração, giro gradual do guardião, multiplicadores/armadura alternados, in-betweens originais na arena e nomes elementais na Copa.
+- Homologação Android: comparar com v0.57, percorrer nascimento e cinco cômodos em modo avião, com e sem som/movimento reduzido, e conferir toque, teclado e retomada em aparelho.
+
 # v0.57 — Felidracos e retorno ao visual original
 - Felidracos é a identidade oficial das criaturas felinas com características dracônicas, em toda a interface, espécies, tutoriais e catálogo.
 - Retorna à arte original e às animações específicas de caminhada, salto, repouso e corrida, preservando a biblioteca de poses por espécie e fase de crescimento.

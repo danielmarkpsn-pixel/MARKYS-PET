@@ -3,6 +3,7 @@ extends Control
 signal scored(points:int)
 signal cue(kind:String)
 signal completed
+const ArenaPose=preload("res://scripts/felidraco_arena_pose.gd")
 const Pointer=preload("res://scripts/touch_pointer.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 const Cup=preload("res://scripts/competition_cup.gd")
@@ -78,6 +79,9 @@ func _ready()->void:
 	setup_round()
 	queue_redraw()
 
+static func rival_name(spec:int,id:int)->String:
+	return "Você" if id==0 else str(Pet.SPECIES[lineup(spec)[id]].name)
+
 static func lineup(spec:int)->Array[int]:
 	return [spec,(spec+2)%6,(spec+3)%6,(spec+5)%6]
 
@@ -99,7 +103,7 @@ func setup_round()->void:
 		var region:=Rect2(cell.position+used.position,used.size) if used.has_area() else Rect2(cell)
 		var path:String="res://assets/motion_walk_"+WALK_NAMES[spec]+".webp"
 		var walk:Texture2D=load(path)
-		actors.append({"id":i,"spec":spec,"p":starts[i],"home":starts[i],"v":Vector2.ZERO,"target":starts[i],"face":1.0,"gait":0.0,"ai":0.2+i*.12,"avoid_zone":-1,"avoid_until":0.0,"kick":0.0,"stun":0.0,"shield":3,"points":0,"safe":0.0,"stand":stand,"region":region,"walk":walk,"frames":Frames.for_path(path)})
+		actors.append({"id":i,"spec":spec,"p":starts[i],"home":starts[i],"v":Vector2.ZERO,"target":starts[i],"face":1.0,"gait":0.0,"ai":0.2+i*.12,"avoid_zone":-1,"avoid_until":0.0,"kick":0.0,"stun":0.0,"shield":3,"points":0,"safe":0.0,"stand":stand,"region":region,"walk":walk,"walk_frames":Frames.for_path(path),"frames":Frames.for_path(path),"pose":ArenaPose.new()})
 	if mode=="rune_claim":
 		var layouts:Array=[ [Vector2(105,237),Vector2(323,237),Vector2(214,447)], [Vector2(214,168),Vector2(107,402),Vector2(321,402)], [Vector2(106,174),Vector2(320,313),Vector2(106,450)] ]
 		for p in layouts[difficulty-1]: zones.append({"p":p,"owner":-1,"candidate":-1,"hold":0.0,"tick":0.0,"contested":false,"contest_age":0.0})
@@ -148,6 +152,7 @@ func _process(dt:float)->void:
 			advance(step);left-=step
 		queue_redraw()
 	elif active: queue_redraw()
+	for a in actors:a.pose.advance(dt,a.v,a.face)
 func advance(dt:float)->void:
 	if not started or not active or dt<=0: return
 	dt=minf(dt,.05)
@@ -452,21 +457,15 @@ func actor_draw(a:Dictionary)->void:
 	draw_circle(p+Vector2(0,5),21,Color(.04,.03,.09,.37))
 	draw_circle(p+Vector2(0,4),19,Color(col.r,col.g,col.b,.16))
 	draw_arc(p+Vector2(0,4),20,0,TAU,36,col,2.1,true)
-	var tex:Texture2D=a.stand
-	var region:Rect2=a.region
-	var frames:Array=a.frames
-	if Vector2(a.v).length()>14 and frames.size()==20:
-		tex=a.walk;region=frames[growth_stage*4+posmod(floori(float(a.gait)*2),4)]
 	var h:=56.0+float(growth_stage)*2
-	var wh:=Vector2(h*region.size.x/region.size.y,h)
-	var bob:float=0.0 if Vector2(a.v).length()<14 else sin(float(a.gait)*TAU)*1.1
-	draw_set_transform((p+Vector2(0,8+bob))*size/Vector2(W,H),0,size/Vector2(W,H)*Vector2(a.face,1))
-	draw_texture_rect_region(tex,Rect2(-wh.x*.5,-wh.y,wh.x,wh.y),region,Color(1,1,1, .74 if a.stun>0 else 1.0))
+	var bob:float=sin(float(a.gait)*TAU)*1.1*a.pose.presence
+	draw_set_transform((p+Vector2(0,8+bob))*size/Vector2(W,H),0,size/Vector2(W,H)*Vector2(a.pose.width_sign(),1))
+	a.pose.paint(self,a,int(a.spec),growth_stage,h,a.gait,0.0,Color(1,1,1,.74 if a.stun>0 else 1.0))
 	draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
 	if a.stun>0: draw_arc(p-Vector2(0,22),32,0,TAU,42,Color(.75,.67,1,.73),2.0,true)
 	if a.id==0:
 		draw_colored_polygon(PackedVector2Array([p+Vector2(-5,-h-4),p+Vector2(5,-h-4),p+Vector2(0,-h+3)]),PLAYER)
-	text_at("VOCÊ" if a.id==0 else RIVAL_NAMES[a.id],p+Vector2(-35,23),11,col,70,HORIZONTAL_ALIGNMENT_CENTER)
+	text_at("VOCÊ" if a.id==0 else rival_name(species,a.id),p+Vector2(-35,23),11,col,70,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_zone(z:Dictionary)->void:
 	var p:Vector2=z.p
@@ -476,7 +475,7 @@ func draw_zone(z:Dictionary)->void:
 	ObjArt.centered(self,"rune_circle",p,Vector2(96,96),tint)
 	if z.owner>=0:
 		draw_arc(p,47,0,TAU,52,col,3,true)
-		if actors[int(z.owner)].p.distance_to(p)>42: text_at("VOCÊ" if z.owner==0 else RIVAL_NAMES[z.owner],p+Vector2(-46,56),12,col,92,HORIZONTAL_ALIGNMENT_CENTER)
+		if actors[int(z.owner)].p.distance_to(p)>42: text_at("VOCÊ" if z.owner==0 else rival_name(species,z.owner),p+Vector2(-46,56),12,col,92,HORIZONTAL_ALIGNMENT_CENTER)
 	if z.contested:
 		draw_arc(p,50,clock*2,clock*2+TAU*.76,48,TEAM_B,4,true)
 		text_at("DISPUTA",p+Vector2(-38,-52),12,CREAM,76,HORIZONTAL_ALIGNMENT_CENTER)
@@ -545,7 +544,7 @@ func _draw()->void:
 		var col:=actor_color(i)
 		draw_rect(Rect2(x+2,3,104,54),Color("#304357") if i==0 else Color("#2d2546"))
 		draw_line(Vector2(x+8,54),Vector2(x+99,54),col,2)
-		text_at("VOCÊ" if i==0 else RIVAL_NAMES[i],Vector2(x+3,20),12,col,101,HORIZONTAL_ALIGNMENT_CENTER)
+		text_at("VOCÊ" if i==0 else rival_name(species,i),Vector2(x+3,20),12,col,101,HORIZONTAL_ALIGNMENT_CENTER)
 		var raw:int=team_scores[i/2] if mode=="orb_match" else int(actors[i].points)
 		text_at(str(raw),Vector2(x+3,43),20,CREAM,101,HORIZONTAL_ALIGNMENT_CENTER)
 		if mode=="storm_circle":

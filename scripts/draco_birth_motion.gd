@@ -43,7 +43,7 @@ static func sample(seconds:float,species:int)->Dictionary:
 	var feet:=seated.lerp(NEST+Vector2(72,8),travel)-Vector2(0,altitude)
 	var landing:=sin(PI*clampf((t-LAND_AT)/.30,0,1))
 	var yawn:=Face.sample("yawn",clampf((t-YAWN_AT)/1.0,0,1),species,0,1.0)
-	var greet:=Face.sample("greet",clampf((t-LAND_AT)/.85,0,1),species,0,1.0)
+	var greet:=greeting(t,species)
 	var body:Dictionary=yawn.body if t<4.25 else greet.body
 	var shape:Vector2=body.scale
 	shape*=Vector2(1.0+.05*crouch+.045*landing,1.0-.06*crouch-.055*landing)
@@ -53,7 +53,17 @@ static func sample(seconds:float,species:int)->Dictionary:
 		"baby_scale":shape,
 		"baby_tilt":float(body.tilt)+sin(PI*leap)*.07*personality,
 		"shell_alpha":1.0,
-		"peek":rise,"leap":leap,"push":push}
+		"peek":rise,"leap":leap,"push":push,"ground_contact":1.0-clampf(altitude/52.0,0.0,1.0)}
+
+static func greeting(t:float,species:int)->Dictionary:
+	var index:=clampi(species,0,5)
+	var phase:=clampf((t-LAND_AT)/.85,0,1)
+	var rhythm:float=[.85,1.13,1.30,.72,1.02,1.55][index]
+	var pose:=Face.sample("greet",pow(phase,rhythm),index,0,1.0)
+	var glance:=sin(PI*phase)
+	var sides:=[-.22,.09,-.12,.25,.17,-.05]
+	pose.look=Vector2(pose.look)+Vector2(float(sides[index])*glance,-.08*glance)
+	return pose
 
 static func face(seconds:float,species:int)->Dictionary:
 	# Facial performance for the life rig: effort while pushing, a look
@@ -76,7 +86,7 @@ static func face(seconds:float,species:int)->Dictionary:
 		return {"oral":.4,"open":.18,"eyes":.15,"look":Vector2(.25,.30),
 			"look_mix":.7,"quiet":0.0,
 			"body":{"bob":0.0,"tilt":0.0,"scale":Vector2.ONE}}
-	return Face.sample("greet",clampf((t-LAND_AT)/.85,0,1),species,0,1.0)
+	return greeting(t,species)
 
 static func caption(seconds:float)->String:
 	if seconds<CRACK2_AT:return "Algo mágico está acontecendo…"

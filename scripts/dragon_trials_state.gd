@@ -58,13 +58,14 @@ var wake_timer:=0.0
 var angle:=-PI*.5
 var sweep_id:=0
 var serial:=0
+var power_kind_index:=0
 
 func setup(which:String,specs:Array,bots:Array,level:int,seed_value:int,stages:Array=[])->void:
 	mode=which if which in MODES else "mountain"
 	difficulty=clampi(level,1,3);rng.seed=seed_value;ai_rng.seed=seed_value^0x7703
 	duration=DURATIONS[MODES.find(mode)]
 	players.clear();rocks.clear();items.clear();chains.clear();events.clear()
-	elapsed=0;complete=false;started=false;event_id=0;serial=0;phase=1;sweep_duration=3.6
+	elapsed=0;complete=false;started=false;event_id=0;serial=0;power_kind_index=0;phase=1;sweep_duration=3.6
 	spawn_due=1.05;item_due=0;power_due=5.5;wake_phase="sleep";wake_timer=4.5;angle=-PI*.5;sweep_id=0
 	for i in range(clampi(specs.size(),2,4)):
 		var p:=Vector2(77+i*91,0)
@@ -174,7 +175,7 @@ func spawn_rocks()->void:
 		var k:=rng.randi_range(0,i);var tmp:float=lanes[i];lanes[i]=lanes[k];lanes[k]=tmp
 	for i in range(count):
 		var radius:=rng.randf_range(28,40)
-		rocks.append({"id":serial,"p":Vector2(lanes[i]+rng.randf_range(-9,9),leader+475+i*56),"r":radius,"speed":rng.randf_range(175,215)+float(phase-1)*29.0,"roll":rng.randf_range(0,TAU),"hit":[]})
+		rocks.append({"id":serial,"p":Vector2(lanes[i]+rng.randf_range(-9,9),leader+475+i*56),"r":radius,"speed":rng.randf_range(175,215)+float(phase-1)*29.0,"accel":18.0+phase*7.0,"roll":rng.randf_range(0,TAU),"hit":[]})
 		serial+=1
 	event("rock_warning",-1,Vector2(214,leader+450))
 func step_mountain()->void:
@@ -182,14 +183,16 @@ func step_mountain()->void:
 	if spawn_due<=0:
 		spawn_rocks();spawn_due=[1.90,1.68,1.46][phase-1]
 	for i in range(rocks.size()-1,-1,-1):
-		var r:=rocks[i];r.p.y-=float(r.speed)*STEP;r.roll+=STEP*float(r.speed)/float(r.r)
+		var r:=rocks[i]
+		r.speed=minf(330.0,float(r.speed)+float(r.get("accel",0))*STEP)
+		r.p.y-=float(r.speed)*STEP;r.roll+=STEP*float(r.speed)/float(r.r)
 		for a in players:
 			if not a.alive or a.id in r.hit or a.safe>0:continue
 			if Vector2(a.p).distance_to(r.p)<=float(r.r)+13:
 				r.hit.append(a.id)
 				var side:=signf(a.p.x-r.p.x)
 				a.v=Vector2(side*135,-365);a.stun=.55;a.safe=1.08;a.last_hit=elapsed
-				a.p=floor_position(a.p+Vector2(side*12,-27))
+				a.p=floor_position(a.p+Vector2(side*4,-5))
 				event("rock_hit",a.id,a.p)
 		if r.p.y<-70:rocks.remove_at(i)
 func spawn_item(kind:String,p:=Vector2(-100,-100))->void:
@@ -197,7 +200,10 @@ func spawn_item(kind:String,p:=Vector2(-100,-100))->void:
 		for attempt in range(24):
 			var direction:=rng.randf_range(0,TAU)
 			p=CENTER+Vector2.from_angle(direction)*rng.randf_range(43,RADIUS-25)
-			if kind=="gem":break
+			if kind=="gem":
+				if chain_distance(p)>20 and p.distance_to(dragon_position())>36:break
+				if attempt==23:return
+				continue
 			if chain_distance(p)>35 and players.all(func(a):return Vector2(a.p).distance_to(p)>32) and items.all(func(item):return item.kind=="gem" or Vector2(item.p).distance_to(p)>42):break
 			if attempt==23:return
 	items.append({"id":serial,"p":floor_position(p),"kind":kind,"gem":rng.randi_range(0,5),"ttl":14.0 if kind!="gem" else 28.0})
@@ -215,18 +221,21 @@ func step_vault()->void:
 		for i in range(mini(5,maxi(0,32-count))):spawn_item("gem")
 		item_due=1.28
 	if power_due<=0:
-		for kind in ["double","armor"]:
-			if not items.any(func(item):return item.kind==kind):spawn_item(kind)
-		power_due=8.5
+		var kind:String=["double","armor"][power_kind_index%2]
+		if not items.any(func(item):return item.kind==kind):spawn_item(kind)
+		power_kind_index+=1
+		power_due=4.25
 	wake_timer-=STEP
 	if wake_phase=="sleep" and wake_timer<=0:
 		wake_phase="warning";wake_timer=[1.55,1.40,1.25][phase-1];event("wake",-1,dragon_position())
 	elif wake_phase=="warning" and wake_timer<=0:
 		wake_phase="sweep";sweep_duration=[3.6,3.25,2.85][phase-1];wake_timer=sweep_duration;sweep_id+=1;event("sweep",-1,dragon_position())
 	elif wake_phase=="sweep":
-		angle=fposmod(angle+TAU/sweep_duration*STEP,TAU)
+		var u:=clampf(1.0-wake_timer/sweep_duration,0,1)
+		var omega:=TAU/sweep_duration*(1.0-.58*cos(TAU*u))
+		angle=fposmod(angle+omega*STEP,TAU)
 		if wake_timer<=0:
-			wake_phase="sleep";wake_timer=[4.6,4.0,3.3][phase-1];angle=-PI*.5
+			wake_phase="sleep";wake_timer=[4.6,4.0,3.3][phase-1]
 	# The entire chain is solid during sleep, warning AND sweep.
 	# A contact latch prevents repeated crystal loss while overlapping.
 	for a in players:

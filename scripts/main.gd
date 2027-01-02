@@ -363,6 +363,21 @@ var incubation_save_tick := 0.0
 var incubation_label: Label
 var incubation_fill: Panel
 var incubation_hint: Label
+var warm_button: Button
+const HomeFeedback=preload("res://scripts/home_feedback.gd")
+const HOME_HINTS:=["Toque na cama ou na luminária.","Toque na dispensa para oferecer fruta.","Toque na banheira para entrar.","Arraste e solte a bola para brincar.","Toque no cristal ou abra os minijogos."]
+var reduce_motion:=false
+var first_visit_hint:=false
+var home_instruction:=""
+var home_result:=""
+var home_reaction:=""
+var home_result_until:=0.0
+var home_reaction_until:=0.0
+var home_dismiss:Button
+var home_view:Dictionary={}
+var name_prompt:Label
+var name_submit:Button
+var name_backing:Panel
 var app_active := true
 var collection_notice := ""
 var wardrobe_notice := ""
@@ -379,6 +394,8 @@ func _ready() -> void:
 	load_motion_preference()
 	load_legacy_growth_preference()
 	load_music_preference()
+	load_home_preferences()
+	if OS.get_name()=="Android": get_window().size_changed.connect(update_home_safe_area)
 	Soundscape.ensure_buses()
 	soundscape=Soundscape.new()
 	add_child(soundscape)
@@ -458,6 +475,7 @@ func _notification(what: int) -> void:
 		if is_instance_valid(art) and is_instance_valid(art.world): art.world.cancel_balance()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]:
 		motion_focused=true
+		update_home_safe_area()
 		sync_soundscape()
 		motion.reset()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(echo_session) and echo_session.enabled and not share_handoff_active():
@@ -467,6 +485,9 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		echo_permission_pause=what==NOTIFICATION_APPLICATION_PAUSED and screen=="echo" and consent_scope=="echo" and parent_unlocked and is_instance_valid(echo_session) and echo_session.permission_handoff()
 		app_active=false
+		first_visit_hint=false
+		clear_home_feedback()
+		refresh_home_feedback()
 		sync_soundscape()
 		finish_location_transition()
 		habit_room_key=""
@@ -582,6 +603,8 @@ func _process(delta: float) -> void:
 			refresh_garden()
 	if app_active and screen=="hatch": advance_incubation(delta)
 	if app_active and screen=="birth": advance_birth(delta)
+	if app_active and screen=="name" and OS.get_name()=="Android": fit_name_keyboard()
+	if app_active and screen=="house": refresh_home_feedback()
 	if app_active and pet.born and screen in ["house","routine"] and is_instance_valid(art):
 		if not pet.sleeping: attention_elapsed+=delta
 		mood_elapsed+=delta
@@ -829,11 +852,11 @@ func button(rect: Rect2, title: String, callback: Callable, fill := TEAL, font_c
 		callback.call())
 	b.pivot_offset=rect.size/2.0
 	b.button_down.connect(func():
-		if is_instance_valid(b):
+		if is_instance_valid(b) and not (reduce_motion and screen in ["house","hatch","birth","name","settings"]):
 			var tw:=create_tween()
 			tw.tween_property(b,"scale",Vector2(0.965,0.94),0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT))
 	b.button_up.connect(func():
-		if is_instance_valid(b):
+		if is_instance_valid(b) and (b.scale!=Vector2.ONE or not (reduce_motion and screen in ["house","hatch","birth","name","settings"])):
 			var tw:=create_tween()
 			tw.tween_property(b,"scale",Vector2.ONE,0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
 	content.add_child(b)
@@ -920,6 +943,7 @@ func make_art(rect: Rect2, spec: int, mode: String, which_room: int = 0) -> Cont
 	a.size=rect.size
 	a.species=spec
 	a.mode=mode
+	a.reduce_motion=reduce_motion and screen in ["house","hatch","birth","name"]
 	a.room=which_room
 	if pet.born and spec==pet.species and mode=="pet" and screen!="name":
 		a.stage=pet.growth_stage()
@@ -934,6 +958,10 @@ func redraw() -> void:
 	if screen=="house" and pet.sleeping and room!=0: room=0
 	var location_changed:=is_location_change(rendered_screen,rendered_room,screen,room)
 	var screen_changed:=rendered_screen!=screen
+	var direct_home:=reduce_motion and (screen in ["house","hatch","birth","name"] or rendered_screen in ["house","hatch","birth","name"])
+	if location_changed or screen_changed:
+		clear_home_feedback()
+		if rendered_screen=="house" or screen!="house": first_visit_hint=false
 	if screen not in ["trials_room","trials_game","trials_result"] and is_instance_valid(trial_client):trial_client.close_room()
 	var leaving_menu:=rendered_screen in ["settings","collection","wardrobe","market","clinic","arcade_detail"]
 	finish_location_transition()
@@ -975,13 +1003,13 @@ func redraw() -> void:
 	account_input=null
 	drop_fading_screen()
 	if is_instance_valid(content):
-		if screen_changed and not location_changed and not rendered_screen.is_empty() and DisplayServer.get_name()!="headless" and app_active:
+		if screen_changed and not location_changed and not direct_home and not rendered_screen.is_empty() and DisplayServer.get_name()!="headless" and app_active:
 			# A tela anterior se dissolve por cima da nova, sem passar pelo escuro.
 			fading_screen=content
 			fading_screen.process_mode=Node.PROCESS_MODE_DISABLED
 			fading_screen.z_index=60
 			ignore_mouse(fading_screen)
-		elif location_changed and DisplayServer.get_name()!="headless" and app_active:
+		elif location_changed and not direct_home and DisplayServer.get_name()!="headless" and app_active:
 			# Retain the whole outgoing scene, not only the Felidraco illustration.
 			outgoing_content=content
 			outgoing_content.process_mode=Node.PROCESS_MODE_DISABLED
@@ -1007,6 +1035,8 @@ func redraw() -> void:
 	star_board=null
 	stock_selected=""
 	warning_button=null
+	wash_button=null
+	home_dismiss=null
 	fruit_button=null
 	potion_button=null
 	arcade=null
@@ -1052,6 +1082,10 @@ func redraw() -> void:
 	incubation_label=null
 	incubation_fill=null
 	incubation_hint=null
+	warm_button=null
+	name_prompt=null
+	name_submit=null
+	name_backing=null
 	if DisplayServer.get_name()!="headless":
 		DisplayServer.screen_set_keep_on(screen in ["hatch","birth"])
 	var backdrop=EnchantedTheme.new()
@@ -1111,6 +1145,7 @@ func redraw() -> void:
 		"decor": draw_decor()
 	rendered_screen=screen
 	rendered_room=room
+	update_home_safe_area()
 	if is_instance_valid(outgoing_content):
 		animate_location_in()
 	elif screen_changed:
@@ -1310,6 +1345,7 @@ func start_incubation() -> void:
 
 func advance_incubation(seconds: float) -> void:
 	if not app_active or screen!="hatch" or seconds<=0: return
+	refresh_warm_button()
 	incubation_elapsed=minf(incubation_seconds(),incubation_elapsed+seconds)
 	incubation_save_tick+=seconds
 	cracks=clampi(floori(incubation_elapsed/incubation_seconds()*3),0,3)
@@ -1340,7 +1376,9 @@ func draw_hatch() -> void:
 	incubation_label=label(Rect2(30,661,420,49),"%02d:%02d" % [remaining/60,remaining%60],34,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(40,719,400,12),Color("#38545c"),6)
 	incubation_fill=panel(Rect2(40,719,maxf(1,400*incubation_elapsed/incubation_seconds()),12),palette(),6)
-	button(Rect2(32,759,416,64),"Aquecer o ovo · -3 s",hatch,palette(),BG,20)
+	warm_button=button(Rect2(32,759,416,64),"Aquecer o ovo · −3 s",hatch,palette(),BG,20)
+	enable_home_focus(warm_button)
+	refresh_warm_button()
 	footer("Carinho acelera a cada 5 s · só com o jogo aberto.")
 	button(Rect2(20,12,88,38),"Voltar",func(): save_incubation(); screen="farewell" if not pet.pending_legacy.is_empty() else "collection" if pet.born else "select"; redraw(),PANEL,CREAM,15,11)
 	var tap:=Button.new()
@@ -1351,6 +1389,13 @@ func draw_hatch() -> void:
 	for s in ["normal","hover","pressed","focus"]: tap.add_theme_stylebox_override(s,StyleBoxEmpty.new())
 	tap.pressed.connect(hatch)
 	content.add_child(tap)
+
+func refresh_warm_button()->void:
+	if not is_instance_valid(warm_button): return
+	var left:=maxi(0,ceili(warm_ready_at-elapsed))
+	warm_button.disabled=left>0
+	warm_button.text="Aquecer novamente em %d s"%left if left>0 else "Aquecer o ovo · −3 s"
+	if left==0 and is_instance_valid(incubation_hint): incubation_hint.text="Toque no ovo ou no botão para aquecer."
 
 func hatch() -> void:
 	if screen!="hatch" or not app_active: return
@@ -1406,18 +1451,20 @@ func draw_birth()->void:
 func draw_name() -> void:
 	brand("UMA NOVA GERAÇÃO" if not pet.pending_legacy.is_empty() else "UMA NOVA AMIZADE")
 	label(Rect2(25,150,430,44),"Seu Felidraco nasceu!",31,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	art=make_art(Rect2(20,214,440,400),selected,"newborn")
+	art=make_art(Rect2(20,406,440,400),selected,"newborn")
 	art.birth_elapsed=Birth.DURATION
-	label(Rect2(28,626,424,34),Pet.SPECIES[selected].kind,21,palette(),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(32,663,416,31),"Como seu Felidraco vai se chamar?",17,MUTED,BOLD)
+	label(Rect2(28,806,424,34),Pet.SPECIES[selected].kind,21,palette(),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	name_backing=panel(Rect2(20,205,440,187),PANEL,14)
+	name_prompt=label(Rect2(32,215,416,31),"Como seu Felidraco vai se chamar?",17,MUTED,BOLD)
 	name_field=LineEdit.new()
-	name_field.position=Vector2(32,700)
+	name_field.position=Vector2(32,252)
 	name_field.size=Vector2(416,55)
 	name_field.add_theme_font_override("font",BOLD)
 	name_field.add_theme_font_size_override("font_size",22)
 	name_field.max_length=18
 	name_field.text=Pet.SPECIES[selected].name
 	name_field.placeholder_text="Nome do seu Felidraco"
+	name_field.accessibility_name="Nome do seu Felidraco"
 	var s:=StyleBoxFlat.new()
 	s.bg_color=PANEL
 	s.border_color=TEAL
@@ -1427,12 +1474,37 @@ func draw_name() -> void:
 	name_field.add_theme_stylebox_override("normal",s)
 	content.add_child(name_field)
 	name_field.text_submitted.connect(func(_s): adopt())
-	button(Rect2(32,770,416,62),"Ir para casa",adopt,palette(),BG,21)
+	name_submit=button(Rect2(32,320,416,62),"Ir para casa",adopt,palette(),BG,21)
+	enable_home_focus(name_submit)
 	footer("Cuide do seu Felidraco e desperte sua magia.")
+
+func fit_name_keyboard(keyboard_override:float=-1.0)->void:
+	if not is_instance_valid(name_submit) or not is_instance_valid(name_field): return
+	var keyboard:=float(DisplayServer.virtual_keyboard_get_height()) if keyboard_override<0 else keyboard_override
+	var viewport_height:=maxf(1.0,float(get_window().size.y))
+	var shift:=HomeFeedback.name_keyboard_shift(keyboard,viewport_height)
+	name_backing.position.y=205-shift
+	name_prompt.position.y=215-shift
+	name_field.position.y=252-shift
+	name_submit.position.y=320-shift
+
+func update_home_safe_area()->void:
+	if OS.get_name()!="Android" or not is_inside_tree(): return
+	var fit:=Transform2D.IDENTITY
+	if screen in ["select","egg_shop","hatch","birth","name","house","settings"]:
+		var device:=Rect2(DisplayServer.get_display_safe_area())
+		var window_transform:=get_window().get_screen_transform().affine_inverse()
+		var safe:=Rect2(window_transform*device.position,window_transform*device.end-window_transform*device.position)
+		fit=HomeFeedback.fit_portrait(safe,Vector2(480,900))
+	position=fit.origin
+	scale=fit.get_scale()
 
 func adopt() -> void:
 	if screen!="name" or incubation_elapsed<incubation_seconds(): return
+	if is_instance_valid(name_field): name_field.release_focus()
+	if OS.has_feature("mobile"): DisplayServer.virtual_keyboard_hide()
 	var inherited:bool=not pet.pending_legacy.is_empty()
+	var first_adoption:bool=not inherited and not pet.born and pet.collection.is_empty() and pet.legacy.is_empty() and pet.pending_loss.is_empty()
 	var paused:Dictionary=pet.pending_legacy.get("paused_egg",{}) if inherited else {}
 	if inherited:
 		if not pet.adopt_legacy(name_field.text,now()): return
@@ -1457,10 +1529,21 @@ func adopt() -> void:
 	emotion_until=0
 	mood_current=""
 	screen="house"
+	first_visit_hint=first_adoption
 	status="Bem-vindo à nova geração!" if inherited else "Abra Jornada para suas primeiras missões!"
 	room=0
 	ping()
 	redraw()
+
+func enable_home_focus(control:Button)->void:
+	control.focus_mode=Control.FOCUS_ALL
+	var ring:=StyleBoxFlat.new()
+	control.accessibility_name=control.tooltip_text if not control.tooltip_text.is_empty() else control.text
+	ring.draw_center=false
+	ring.border_color=CREAM
+	ring.set_border_width_all(3)
+	ring.set_corner_radius_all(10)
+	control.add_theme_stylebox_override("focus",ring)
 
 func draw_house() -> void:
 	if not pet.born: return
@@ -1469,7 +1552,8 @@ func draw_house() -> void:
 	panel(Rect2(320,23,94,42),PANEL,14,Color("#9a7434"))
 	menu_icon(Rect2(323,26,36,36),"coin")
 	coin_label=label(Rect2(360,25,52,38),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(420,23,42,42),"",func(): screen="settings"; redraw(),PANEL,CREAM,18,12)
+	var gear:=button(Rect2(420,23,42,42),"",func(): screen="settings"; redraw(),PANEL,CREAM,18,12)
+	gear.tooltip_text="Preferências"
 	menu_icon(Rect2(423,26,36,36),"gear")
 	icon_button(Rect2(188,59,94,39),"Coleção","egg",open_collection,PANEL,CREAM,14,11)
 	icon_button(Rect2(286,59,86,39),"Diário","book",open_daily,PANEL,CREAM,14,11)
@@ -1492,9 +1576,8 @@ func draw_house() -> void:
 		var x:=16+i*75
 		var y:=124
 		panel(Rect2(x,y,72,74),PANEL,14)
-		menu_icon(Rect2(x+11,y+4,50,50),STAT_ICONS[i])
-		var value:=label(Rect2(x,y,72,20),"%d%%" % roundi(pet.needs[i]),12,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-		value.visible=false
+		menu_icon(Rect2(x+17,y+2,38,38),STAT_ICONS[i])
+		var value:=label(Rect2(x,y+35,72,21),"%d%%" % roundi(pet.needs[i]),14,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		values.append(value)
 		panel(Rect2(x+8,y+59,METER_W,8),Color("#36535b"),4)
 		var bar:=panel(Rect2(x+8,y+59,METER_W*float(pet.needs[i])/100.0,8),STAT_COLORS[i],4)
@@ -1507,6 +1590,7 @@ func draw_house() -> void:
 		hit.position=Vector2(x,y)
 		hit.size=Vector2(72,74)
 		hit.tooltip_text=Pet.STAT_NAMES[i]
+		value.set_meta("need_hit",hit)
 		hit.flat=true
 		hit.focus_mode=Control.FOCUS_NONE
 		for style in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
@@ -1547,21 +1631,26 @@ func draw_house() -> void:
 	art.world.menu_index=food_menu_index
 	if room==1: art.world.select_prop("fruit",false)
 	art.world.instruction.connect(func(message):
-		if is_instance_valid(warning_button): warning_button.hide()
 		if message=="Leve o item até a boca do Felidraco." and not stock_selected.is_empty():
 			var item:=Catalog.item(stock_selected)
 			if not item.is_empty(): message="Ofereça "+str(item.name).to_lower()+" ao Felidraco."
 		if room==2 and is_instance_valid(wash_button): fit_icon_title(wash_button,"Enxaguar" if art.world.wash_ready() else "Sabonete")
+		first_visit_hint=false
+		home_instruction=message
 		feedback(message,false))
 	art.world.exertion.connect(on_exertion)
 	art.world.set_sleeping(pet.sleeping)
 	if pet.sleeping and rendered_screen!="house": art.world.restore_sleeping()
-	var hints:=["Toque na cama ou luminária. Deslize ↑ para pular.","Toque na dispensa: a fruta vem até ele.","Toque na banheira: ele pula pra dentro!","Toque na fonte, flores ou brinque com a bola.","Toque no fliperama ou nos brinquedos."]
-	var room_hint:String=Personality.text("sleep",pet.species) if pet.sleeping else hints[room]
-	panel(Rect2(12,690,456,40),Color("#17324bcc"),14)
-	status_label=label(Rect2(18,692,444,36),status if not status.is_empty() else room_hint,16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	warning_button=button(Rect2(12,690,456,40),"",go_to_care,Color("#6c3945"),CREAM,16,12)
+	panel(Rect2(12,690,456,48),Color("#17324b"),14)
+	status_label=world_wrap(Rect2(22,690,436,48),"",15,CREAM,BOLD)
+	status_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	status_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	warning_button=button(Rect2(12,690,456,48),"",go_to_care,Color("#6c3945"),CREAM,15,12)
 	warning_button.hide()
+	home_dismiss=button(Rect2(310,690,158,48),"Agora não",func(): first_visit_hint=false; refresh_home_feedback(),PANEL,CREAM,13,10)
+	home_dismiss.hide()
+	home_view={}
+
 	match room:
 		0:
 			sleep_button=icon_button(Rect2(26,740,428,66),"Acordar" if pet.sleeping else "Dormir","bed",toggle_sleep,STAT_COLORS[2],BG,19)
@@ -1590,9 +1679,48 @@ func draw_house() -> void:
 		var x:=23+87*i
 		var fore:=BG if room==i else CREAM
 		var lift:=5 if room==i else 0
-		button(Rect2(x,819-lift,84,70+lift),"",func(): change_room(i),TEAL if room==i else PANEL,fore,14,13)
+		var destination:=button(Rect2(x,819-lift,84,70+lift),"",func(): change_room(i),TEAL if room==i else PANEL,fore,14,13)
+		destination.tooltip_text=ROOM_NAMES[i]+(" · cômodo atual" if room==i else "")
 		menu_icon(Rect2(x+19,822-lift,46,46),ROOM_GLYPHS[i],room!=i)
 		label(Rect2(x+2,864-lift,80,22),ROOM_NAMES[i],17,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+
+	for control in content.get_children():
+		if control is Button: enable_home_focus(control)
+	refresh_home_feedback()
+
+func clear_home_feedback()->void:
+	home_instruction=""
+	home_result=""
+	home_reaction=""
+	home_view={}
+
+func refresh_home_feedback()->void:
+	if screen!="house" or not is_instance_valid(status_label) or not is_instance_valid(art) or not is_instance_valid(art.world): return
+	var w=art.world
+	var wash:bool=w.wash_ready()
+	var instructed:bool=w.care_kind!="" or w.serve_kind!="" or w.drag=="prop" or w.ball_phase!="" or w.bath_jump_t>=0 or wash
+	if not instructed: home_instruction=""
+	var instruction:=home_instruction
+	if instructed and instruction.is_empty():
+		if wash: instruction="Espuma completa! Toque em Enxaguar."
+		elif w.care_kind in ["soap","stock_wash"]: instruction="Enxaguando a espuma…"
+		elif w.serve_kind!="": instruction="O lanche está chegando."
+		elif w.care_kind in ["fruit","banquet","stock_food"]: instruction="Seu Felidraco está comendo."
+	if is_instance_valid(wash_button):
+		var title:="Enxaguar" if wash else "Sabonete"
+		if wash_button.text!=title: fit_icon_title(wash_button,title)
+	var view:=HomeFeedback.select(pet.save_error,instruction,HomeFeedback.live_text(home_result,home_result_until,elapsed),pet.care_warning(),first_visit_hint,"" if art.show_speech_bubble and art.t<art.speech_until else HomeFeedback.live_text(home_reaction,home_reaction_until,elapsed),Personality.text("sleep",pet.species) if pet.sleeping else HOME_HINTS[room])
+	if view==home_view: return
+	home_view=view
+	warning_button.visible=view.action=="care"
+	home_dismiss.visible=view.action=="dismiss"
+	art.show_first_touch=home_dismiss.visible
+	status_label.visible=view.action!="care"
+	status_label.size.x=280 if home_dismiss.visible else 436
+	status_label.text=view.text
+	if warning_button.visible:
+		warning_button.text=view.text+"  ›"
+		warning_button.accessibility_name=view.text
 
 var portal_overlay: Control = null
 var portal_busy := false
@@ -1614,6 +1742,7 @@ func frame_room(room_art:Control,rect:Rect2)->void:
 	view.add_child(room_art)
 
 func change_room(next_room:int)->void:
+	if screen=="house" and next_room!=room: first_visit_hint=false
 	if next_room==4 and pet.sleeping:
 		open_arcade();return
 	if next_room==room or portal_busy or next_room<0 or next_room>4 or screen!="house": return
@@ -1679,6 +1808,7 @@ func do_room_transition(next_room:int)->void:
 
 func on_room_action(kind:String)->void:
 	if screen!="house" or not app_active or not is_instance_valid(art.world): return
+	first_visit_hint=false
 	if kind=="annoyed":
 		express("angry",art.world.irritation_duration,"angry")
 		play_game_foley("annoyed",-2)
@@ -2059,8 +2189,9 @@ func refusal_phrase(reason:String)->String:
 		_: return "Agora não."
 
 func on_care_refusal(reason:String)->void:
+	first_visit_hint=false
+	home_instruction=""
 	feedback(refusal_phrase(reason),false)
-	if is_instance_valid(warning_button): warning_button.hide()
 	# The refusal clock owns the vocal cue. Never play a generic voice before
 	# the Felidraco looks away or sinks its head.
 	if reason in ["full","sick","tired","hungry"]: voice_next=elapsed+4
@@ -2091,6 +2222,7 @@ func on_ball_impact(power:float)->void:
 	meal_player.play()
 
 func wash_action()->void:
+	first_visit_hint=false
 	if not is_instance_valid(art) or not is_instance_valid(art.world): return
 	var w=art.world
 	if w.wash_ready(): w.begin_manual_rinse();return
@@ -2102,6 +2234,7 @@ func wash_action()->void:
 	else: feedback("Esfregue o sabonete nos quatro lados do corpo.",false)
 
 func choose_object(kind: String) -> void:
+	first_visit_hint=false
 	if not is_instance_valid(art) or not is_instance_valid(art.world): return
 	if pet.sleeping:
 		feedback("Acorde seu Felidraco antes de cuidar dele.",false)
@@ -2113,7 +2246,6 @@ func choose_object(kind: String) -> void:
 	# Tapping performs the action animated; dragging by hand also works.
 	refresh_stats()
 	if not art.world.start_care(kind): return
-	if is_instance_valid(warning_button): warning_button.hide()
 	match kind:
 		"soap": feedback("Hora do banho! Espuma pra todo lado.",false)
 		"ball": feedback("Arraste e solte. Seu Felidraco devolve a bola!",false)
@@ -2131,6 +2263,7 @@ func on_exertion(distance: float) -> void:
 
 func on_world_spontaneous(kind:String)->void:
 	if screen!="house" or not app_active or not pet.born or not Personality.can_idle(pet.needs,pet.sleeping,pet.diagnosis()): return
+	if next_room_request>=0 or portal_busy or first_visit_hint: return
 	var profile:Dictionary=Personality.profile(pet.species)
 	var signature:bool=kind==str(profile.motion)
 	var text:String=str(profile.idle) if signature else Personality.text(kind,pet.species)
@@ -2140,13 +2273,16 @@ func on_world_spontaneous(kind:String)->void:
 	# Small spontaneous behaviors never change care or rewards. Expressions
 	# own their sound timing, avoiding a second voice over the same action.
 	if attention_elapsed>4 and elapsed>=voice_next:
-		feedback(text,false)
+		home_reaction=text
+		home_reaction_until=elapsed+4.8
+		refresh_home_feedback()
 		if signature or kind in ["sniff","scan","wonder"]: vocalize("curious")
 		if kind=="greet": play_game_foley("plaza_greet",-9)
 		voice_next=elapsed+maxf(18,Personality.attention_seconds(pet.species,pet.growth_stage(),pet.bond)*.7)
 
 func on_world_interaction(kind: String) -> void:
 	if not app_active or not pet.born: return
+	if kind!="settled": first_visit_hint=false
 	attention_elapsed=0
 	match kind:
 		"stock_food","stock_treatment","stock_wash": use_selected_stock()
@@ -2196,7 +2332,7 @@ func refresh_stats() -> void:
 	for i in range(bars.size()):
 		if is_instance_valid(bars[i]):
 			var target_w:=METER_W*float(pet.needs[i])/100.0
-			if absf(bars[i].size.x-target_w)>0.5 and DisplayServer.get_name()!="headless":
+			if not reduce_motion and absf(bars[i].size.x-target_w)>0.5 and DisplayServer.get_name()!="headless":
 				var previous_tween=bars[i].get_meta("meter_tween") if bars[i].has_meta("meter_tween") else null
 				if previous_tween is Tween and previous_tween.is_valid(): previous_tween.kill()
 				var tw:=create_tween()
@@ -2205,6 +2341,9 @@ func refresh_stats() -> void:
 			else:
 				bars[i].size.x=target_w
 			values[i].text="%d%%" % roundi(pet.needs[i])
+			var hit:=values[i].get_meta("need_hit",null) as Button
+			if is_instance_valid(hit):
+				hit.accessibility_name=Pet.STAT_NAMES[i]+": "+values[i].text
 			var col:Color=Color("#ff958e") if Guide.severity(i,pet.needs[i])==2 else STAT_COLORS[i]
 			values[i].add_theme_color_override("font_color",col)
 			bars[i].get_theme_stylebox("panel").bg_color=col
@@ -2215,7 +2354,7 @@ func refresh_stats() -> void:
 	if is_instance_valid(growth_label): growth_label.text=growth_hint()
 	if is_instance_valid(xp_fill):
 		var xp_w:=maxf(1,XP_W*pet.growth_progress())
-		if absf(xp_fill.size.x-xp_w)>0.5 and DisplayServer.get_name()!="headless":
+		if not reduce_motion and absf(xp_fill.size.x-xp_w)>0.5 and DisplayServer.get_name()!="headless":
 			var tw:=create_tween()
 			tw.tween_property(xp_fill,"size:x",xp_w,0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		else:
@@ -2250,17 +2389,12 @@ func refresh_stats() -> void:
 	if is_instance_valid(mood_label) and is_instance_valid(art):
 		mood_label.text=MOOD_LABELS.get(art.mood,"Contente")
 		mood_label.add_theme_color_override("font_color",Color("#ff9595") if pet.needs[4]<60 else TEAL)
-	if is_instance_valid(warning_button):
-		var warning:String=pet.care_warning()
-		warning_button.visible=not warning.is_empty() and (not is_instance_valid(art.world) or (art.world.refusal_left<=0 and art.world.care_kind.is_empty() and not art.world.pressed))
-		warning_button.text=warning+"  ›"
 	if is_instance_valid(fruit_button):
 		var names:=["Maçã","Baga azul","Pera","Pêssego","Amora","Pimenta","Favo"]
 		fit_icon_title(fruit_button,"%s • 5 M"%names[food_menu_index%names.size()] if pet.food_cost()>0 else "Fruta grátis")
 	if is_instance_valid(potion_button): fit_icon_title(potion_button,"Poção • 8 M" if pet.potion_cost()>0 else "Poção grátis")
 	if is_instance_valid(sleep_button): fit_icon_title(sleep_button,"Acordar" if pet.sleeping else "Dormir")
-	if pet.save_error and is_instance_valid(status_label):
-		status_label.text="Não foi possível salvar. Tente novamente."
+	refresh_home_feedback()
 
 func sync_emotion_context(mood:String)->void:
 	if screen!="house" or not is_instance_valid(art) or not is_instance_valid(art.world): return
@@ -2292,7 +2426,11 @@ func feedback(message: String, celebrate := true, effect: String="magic") -> voi
 		routine_notice=message
 		routine_notice_until=elapsed+4.0
 		refresh_routine()
-	if is_instance_valid(status_label): status_label.text=message
+	if screen=="house":
+		home_result=message
+		home_result_until=elapsed+3.0
+		refresh_home_feedback()
+	elif is_instance_valid(status_label): status_label.text=message
 	var performed:=false
 	if is_instance_valid(art) and celebrate:
 		if screen=="house" and is_instance_valid(art.world):
@@ -2340,7 +2478,10 @@ func care(stat: int, amount: float, cost: int, message: String,food_key:String="
 func pet_says(message:String,force:=false)->void:
 	if screen!="house" or not is_instance_valid(art) or message.is_empty():return
 	if not force and (elapsed<speech_next or (speech_last==message and elapsed<speech_next+25)):return
-	art.say(message)
+	art.say(message,4.8)
+	home_reaction=message
+	home_reaction_until=elapsed+4.8
+	refresh_home_feedback()
 	speech_next=elapsed+18.0
 	speech_last=message
 
@@ -2403,7 +2544,6 @@ func update_mood() -> void:
 		if not world.begin_request(): return
 		if next=="attention" and emotion_override=="attention": emotion_until=maxf(emotion_until,elapsed+world.expression_duration+.1)
 		var message:=mood_phrase(next)
-		if not message.is_empty() and is_instance_valid(status_label): status_label.text=message
 		var phrase:String={"tired":"Tô tão cansado… hora de ir pra caminha!","angry":"Ei, pega leve comigo!","cry":"Eu tô com fome, me alimenta?" if pet.needs[0]<36 else "Quero um pouquinho de carinho!","attention":"Vamos brincar juntos?","sick":"Não tô me sentindo muito bem."}.get(next,message)
 		if pet.needs[0]<36:phrase="Eu tô com fome, me alimenta?"
 		elif pet.needs[1]<27:phrase="Tô sujinho. Vamos tomar banho?"
@@ -2440,6 +2580,7 @@ func cuddle() -> void:
 	feedback(phrase,true,"cuddle")
 
 func toggle_sleep() -> void:
+	first_visit_hint=false
 	pet.advance(now())
 	if show_loss(): return
 	pet.sleeping=not pet.sleeping
@@ -2920,7 +3061,7 @@ func return_from_cup()->void:
 	arcade_page=4;open_arcade()
 
 func competition_name(id:int)->String:
-	return pet.pet_name+" (você)" if id==0 else CompetitionArena.RIVAL_NAMES[id]
+	return pet.pet_name+" (você)" if id==0 else CompetitionArena.rival_name(pet.species,id)
 
 func competition_trophy(rect:Rect2)->void:
 	var icon=GameIcon.new()
@@ -2979,7 +3120,7 @@ Recompensas já recebidas nas provas.",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER
 		var x:=28+i*107
 		var icon=make_art(Rect2(x+16,276,72,65),ids[i],"pet_icon")
 		icon.stage=pet.growth_stage()
-		label(Rect2(x,343,103,25),"Você" if i==0 else CompetitionArena.RIVAL_NAMES[i],15,TEAL if i==0 else CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(x,343,103,25),"Você" if i==0 else CompetitionArena.rival_name(pet.species,i),15,TEAL if i==0 else CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(3):
 		var key:String=Games.COMPETITIONS[i]
 		var y:=385+i*66
@@ -3229,6 +3370,7 @@ func draw_game() -> void:
 	avatar.stage=pet.growth_stage()
 	label(Rect2(100,126,160,29),"Projeção mágica" if game_projection else pet.pet_name,15 if game_projection else 17,CREAM,BOLD)
 	game_level_label=label(Rect2(100,157,160,25),"Fase %d · %s"%[game_difficulty,Games.phase_name(game_kind,game_difficulty)],11,accent,BOLD)
+	game_level_label.tooltip_text=Games.phase_name(game_kind,game_difficulty)
 	game_timer_label=label(Rect2(258,126,85,52),"%02d s" % ceili(game_left) if game_left>0 else "Livre",21,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	game_score_label=label(Rect2(345,126,106,52),"%d pts" % game_hits,21,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	if game_left>0:
@@ -3320,6 +3462,7 @@ func update_live_level(points:int)->void:
 		if game_kind=="dash": arcade.run.difficulty=unlocked
 	if is_instance_valid(game_level_label):
 		game_level_label.text="Fase %d · %s"%[unlocked,Games.phase_name(game_kind,unlocked)]
+		game_level_label.tooltip_text=Games.phase_name(game_kind,unlocked)
 		game_level_label.add_theme_color_override("font_color",GOLD)
 		if DisplayServer.get_name()!="headless":
 			game_level_label.pivot_offset=game_level_label.size*.5
@@ -3426,9 +3569,10 @@ func draw_settings() -> void:
 	panel(Rect2(26,314,428,170),PANEL,18)
 	menu_icon(Rect2(38,321,44,44),"game")
 	label(Rect2(90,323,340,32),"Interação por toque",20,CREAM,BOLD)
-	label(Rect2(42,369,396,24),"Carícias acalmam; cutucadas irritam.",15,CREAM)
-	label(Rect2(42,393,396,24),"Toques rápidos seguidos fazem perder o equilíbrio.",13,MUTED)
-	button(Rect2(42,429,396,44),"Voltar e interagir",func():home(),GOLD,BG,17)
+	label(Rect2(42,373,385,23),"Carícias acalmam; cutucadas irritam.",15,CREAM)
+	label(Rect2(42,424,240,48),"Reduzir movimento",17,CREAM,BOLD)
+	var motion_toggle:=button(Rect2(290,424,148,48),"Ligado" if reduce_motion else "Desligado",toggle_home_motion,TEAL if reduce_motion else PANEL_DARK,BG if reduce_motion else CREAM,15)
+	enable_home_focus(motion_toggle)
 	panel(Rect2(26,496,428,110),PANEL,18)
 	menu_icon(Rect2(38,501,42,42),"egg")
 	label(Rect2(88,502,348,28),"Progresso",19,CREAM,BOLD)
@@ -3446,6 +3590,20 @@ func load_music_preference()->void:
 	var cfg:=ConfigFile.new()
 	cfg.load(preferences_path)
 	music_enabled=bool(cfg.get_value("audio","music",true))
+
+func load_home_preferences()->void:
+	var cfg:=ConfigFile.new()
+	reduce_motion=cfg.load(preferences_path)==OK and HomeFeedback.reduce_motion(cfg)
+
+func toggle_home_motion()->void:
+	var cfg:=ConfigFile.new()
+	var loaded:=cfg.load(preferences_path)
+	if loaded not in [OK,ERR_FILE_NOT_FOUND]: return
+	cfg.set_value("display","reduce_motion",not reduce_motion)
+	if cfg.save(preferences_path)!=OK: return
+	reduce_motion=not reduce_motion
+	play_game_foley("toggle",-20)
+	redraw()
 
 func toggle_music()->void:
 	music_enabled=not music_enabled
@@ -3590,7 +3748,7 @@ func on_world_balance(phase:String)->void:
 	if phase=="idle":
 		art.mood=display_mood()
 		if is_instance_valid(mood_label): mood_label.text=MOOD_LABELS.get(art.mood,"Contente")
-		if is_instance_valid(status_label): status_label.text="Pronto! De volta ao equilíbrio."
+		feedback("Pronto! De volta ao equilíbrio.",false)
 		return
 	var mood_key:="balance_angry" if phase=="angry" else phase
 	art.mood=mood_key

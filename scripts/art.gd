@@ -69,6 +69,9 @@ var trust:=0.0
 const BOLD = preload("res://fonts/Nunito_700Bold.ttf")
 const ATLAS_PATH := "res://assets/rooms.webp"
 var speech_text:=""
+var reduce_motion:=false
+var show_speech_bubble:=true
+var show_first_touch:=false
 var speech_until:=0.0
 func say(message:String,seconds:=4.8)->void:
 	speech_text=message
@@ -560,13 +563,13 @@ func draw_room_activity(foreground:bool)->void:
 		# Counter/lip touches show depth. The water ripples originate at
 		# actual tiles, and the character can pass in front of the furniture.
 		if room==2: draw_bath_splash()
-		if room==2 and float(pulses.get("tub",0))>0.0:
+		if room==2 and not reduce_motion and float(pulses.get("tub",0))>0.0:
 			var v:=float(pulses.tub)/2.2
 			for i in range(9):
 				var q:=Vector2(55+i*15,179-fposmod(t*34+i*11,67))
 				draw_circle(q,5+float(i%3)*3,Color(.62,.93,1,.15*v))
 				draw_arc(q,5+float(i%3)*3,0,TAU,22,Color(.84,.98,1,.55*v),1.1,true)
-		if room==3 and float(pulses.get("flowers",0))>0.0:
+		if room==3 and not reduce_motion and float(pulses.get("flowers",0))>0.0:
 			for i in range(10):
 				var u:=1.0-float(pulses.flowers)/2.2
 				var q:=Vector2(47,136)+Vector2(cos(i*1.7)*u*83,-20-u*66+sin(i)*25)
@@ -577,7 +580,7 @@ func draw_room_activity(foreground:bool)->void:
 			var p:=RoomObjects.point(room,"lamp")
 			for i in range(6): draw_circle(p,18+i*10,Color(1,.74,.36,.022))
 		else: draw_rect(Rect2(0,0,440,400),Color(.08,.13,.25,.22))
-		if bool(scene.get("window",false)):
+		if bool(scene.get("window",false)) and not reduce_motion:
 			for i in range(7):
 				var q:=Vector2(210+fposmod(t*19+i*32,165),75+i*17)
 				draw_line(q,q+Vector2(14,-4),Color(.9,.96,1,.24),1.2,true)
@@ -586,10 +589,10 @@ func draw_room_activity(foreground:bool)->void:
 		if bool(scene.get("hearth",true)):
 			var p:=RoomObjects.point(room,"hearth")
 			for i in range(4):
-				var v:=sin(t*4+i*2)*.5+.5
+				var v:=.5 if reduce_motion else sin(t*4+i*2)*.5+.5
 				draw_circle(p+Vector2(i*10-15,4),17+v*12,Color(1,.47,.12,.035+v*.02))
 		var pulse:=float(pulses.get("cauldron",0))/2.2
-		for i in range(7):
+		for i in range(0 if reduce_motion else 7):
 			var u:=fposmod(t*.48+i*.17,1.0)
 			var q:=Vector2(48+sin(t*1.4+i)*11,137-u*63)
 			draw_circle(q,4+u*10,Color(.87,.77,1,(.065+.13*pulse)*(1-u)))
@@ -618,15 +621,15 @@ func draw_room_activity(foreground:bool)->void:
 			var u:=fposmod(t*.95+i*.10,1.0)
 			var q:=Vector2(397-9*u+sin(i)*5,112+u*79)
 			draw_line(q,q+Vector2(0,8),Color(.74,.95,1,.45*strength*(1-u*.5)),1.8,true)
-		for i in range(9):
+		for i in range(0 if reduce_motion else 9):
 			var q:=Vector2(16+fposmod(t*11+i*51,414),98+sin(t*.65+i)*38)
 			star(q,2.0,Color(.98,.89,.43,.38+sin(t*1.7+i)*.2),4)
 	elif room==4:
 		var p:=RoomObjects.point(room,"arcade")
-		for i in range(7):
+		for i in range(0 if reduce_motion else 7):
 			var q:=Vector2(349+i*8,138+sin(t*2+i)*7)
 			star(q,2.2,Color(.86,.83,1,.24+.3*pow(sin(t*2+i),2)),4)
-		if float(pulses.get("toys",0))>0:
+		if not reduce_motion and float(pulses.get("toys",0))>0:
 			var q:=RoomObjects.point(room,"toys")
 			star(q,7+sin(t*6)*3,Color(1,.91,.58,.8),5)
 	# Subtle glint on the selected physical object, fades instead of an overlay button.
@@ -699,7 +702,7 @@ func _draw() -> void:
 			var shadow_alpha:=clampf(1-(altitude+maxf(0,-bob))/250,.17,1)
 			for i in range(5):
 				oval(Vector2(feet.x,shadow_y),Vector2((60-i*8)*shadow_alpha,13-i*1.5),Color(.04,.10,.13,.073*shadow_alpha))
-		if mode=="pet" and is_instance_valid(world): draw_footstep_trail()
+		if mode=="pet" and is_instance_valid(world) and not reduce_motion: draw_footstep_trail()
 		draw_set_transform(anchor*sc,spin,sc*scale_factor*squash*Vector2(direction,1))
 		if pet_atlas!=null and pet_regions.size()==6: sprite_pet()
 		else: creature()
@@ -714,12 +717,15 @@ func _draw() -> void:
 			var strength:float=world.petting_strength
 			draw_arc(world.pointer,9.0+4.0*strength,0,TAU,30,Color(1,.93,.72,.30*strength),1.3,true)
 		if world.rest_progress>.02: draw_sleep_ritual(sc)
-		draw_speech()
-	if mode=="pet" and is_instance_valid(world) and world.gesture_kind!="":
+		if show_first_touch and not world.pressed and not world.is_airborne():
+			# A still arc points to the actual head hit area without covering the face.
+			draw_arc(world.head_pos(),33.0,-2.75,-.39,26,Color("#ffe5a6"),2.0,true)
+		if show_speech_bubble: draw_speech()
+	if mode=="pet" and is_instance_valid(world) and world.gesture_kind!="" and not reduce_motion:
 		elemental_trace(world.visual_feet()-Vector2(0,83*growth_scale()),world.gesture_progress(),.75)
-	if mode == "pet" and reaction_until > t and not reaction_is_face:
+	if mode == "pet" and reaction_until > t and not reaction_is_face and not reduce_motion:
 		effects()
-	if reveal_until>t:
+	if reveal_until>t and not reduce_motion:
 		var u:=clampf(1.0-(reveal_until-t)/1.4,0,1)
 		for i in range(20):
 			var a:=i*TAU/20
@@ -1144,7 +1150,7 @@ func sprite_pet() -> void:
 	elif mood=="tired": modulate_color=Color("#e0dcdf")
 	# Growth and magical power physically alter the aura.
 	var sparks:=stage+floori(magic_power/30)
-	if sparks>0 and not is_resting:
+	if sparks>0 and not is_resting and not reduce_motion:
 		var light:=Color(DATA.SPECIES[species].light)
 		for i in range(sparks):
 			var a:=TAU*i/sparks+t*.6
@@ -1683,7 +1689,7 @@ func draw_nest(sc:Vector2)->void:
 		if mode=="birth": cracks=pose.cracks
 		egg(Vector2(0,-h*.5),h/128.0,true)
 		cracks=before
-		if mode=="egg" and warm_until>t:
+		if mode=="egg" and warm_until>t and not reduce_motion:
 			for i in range(6):
 				var u:=1.0-clampf((warm_until-t)/1.2,0,1)
 				var q:=Vector2(cos(i*TAU/6)*(wh.x*.48+8*u),-h*.55+sin(i*TAU/6)*h*.47-12*u)
@@ -1693,6 +1699,11 @@ func draw_nest(sc:Vector2)->void:
 	# The cap is pushed up and tips aside. The cup remains on the nest,
 	# occluding the baby's lower body until it jumps physically across the rim.
 	var split:float=pose.split
+	var light:=Color(DATA.SPECIES[species].light)
+	for i in range(5):
+		var falloff:=1.0-float(i)/6.0
+		light.a=.043*split*falloff
+		oval(nest-Vector2(0,55),Vector2(80-i*8,76-i*8),light)
 	var baby_region:Rect2=growth_regions[species] if growth_regions.size()>=6 else pet_regions[species]
 	var baby_tex:Texture2D=growth_atlas if growth_regions.size()>=6 else pet_atlas
 	var baby_h:=140.0
@@ -1708,7 +1719,8 @@ func draw_nest(sc:Vector2)->void:
 	var cap_tilt:=-1.05*split
 	var draw_baby:=func()->void:
 		draw_set_transform(Vector2.ZERO,0,sc)
-		oval(Vector2(feet.x,nest.y+8),Vector2(29,6),Color(.15,.10,.07,.15*float(pose.baby_alpha)))
+		var contact:float=pose.ground_contact
+		oval(Vector2(feet.x,nest.y+8),Vector2(23+contact*9,5+contact*2),Color(.12,.08,.06,lerpf(.09,.29,contact)*float(pose.baby_alpha)))
 		draw_set_transform(feet*sc,float(pose.baby_tilt),sc*shape)
 		var rect:=Rect2(-baby_size.x*.5,-baby_h,baby_size.x,baby_h)
 		if life!=null and growth_regions.size()>=6:
@@ -1728,7 +1740,7 @@ func draw_nest(sc:Vector2)->void:
 	draw_set_transform(Vector2.ZERO,0,sc)
 	# Shell chips and light motes drift out as the cap breaks free.
 	var u:=clampf((clock-Birth.SPLIT_AT)/.80,0,1)
-	if u<1.0:
+	if u<1.0 and not reduce_motion:
 		for i in range(8):
 			var direction:=Vector2(cos(i*1.7),-absf(sin(i*1.7))-.3)
 			var q:=Vector2(center.x,center.y-h*.18)+direction*(16+48*u)+Vector2(0,54*u*u)

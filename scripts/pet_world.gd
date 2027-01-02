@@ -624,7 +624,7 @@ func can_inspect()->bool:
 	return is_instance_valid(prop) and prop_kind!="" and not prop_kind in ["stock_treatment","potion"] and prop.linear_velocity.length()<30.0 and prop.position.y>=FLOOR_Y-145.0
 
 func idle_possible()->bool:
-	return ball_phase=="" and serve_kind=="" and shake_t<0.0 and bath_jump_t<0.0 and not expression_active() and care_kind=="" and refusal_left<=0 and not balance.holds_body() and foreground and idle_allowed and not sleep_goal and drag=="" and not pressed and chase_left<=0 and is_instance_valid(actor) and not is_airborne() and not jump_queued
+	return not departing and ball_phase=="" and serve_kind=="" and shake_t<0.0 and bath_jump_t<0.0 and not expression_active() and care_kind=="" and refusal_left<=0 and not balance.holds_body() and foreground and idle_allowed and not sleep_goal and drag=="" and not pressed and chase_left<=0 and is_instance_valid(actor) and not is_airborne() and not jump_queued
 
 func start_idle_intent(kind:String)->bool:
 	if not idle_possible() or inspection_pending or gesture_kind!="": return false
@@ -680,7 +680,7 @@ func finish_inspection()->void:
 	if not idle_possible() or not can_inspect() or prop_kind!=inspection_prop:
 		inspection_pending=false
 		inspection_prop=""
-		target_x=actor.position.x
+		if not departing: target_x=actor.position.x
 		return
 	if absf(actor.position.x-target_x)>=8 or absf(actor.velocity.x)>=15: return
 	if absf(prop.position.x-actor.position.x)>maxf(95.0,body_width*.70):

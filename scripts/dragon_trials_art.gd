@@ -3,6 +3,7 @@ const Rig=preload("res://scripts/draco_motion_library.gd")
 const BG_PATH:="res://assets/trials_realms.webp"
 const PROP_PATH:="res://assets/trials_props.webp"
 const REGIONS:=[Rect2(9,31,652,462),Rect2(700,1,588,520),Rect2(5,524,695,673),Rect2(710,616,581,501)]
+static var stage_atlas:Texture2D
 static var sky:Texture2D
 static var bg:Texture2D
 static var atlas:Texture2D
@@ -21,18 +22,27 @@ static func prop(canvas:CanvasItem,index:int,bounds:Rect2,tint:=Color.WHITE)->Re
 	var rect:=Rect2(bounds.get_center()-wh*.5,wh)
 	canvas.draw_texture_rect_region(atlas,rect,r,tint)
 	return rect
-static func background_region(canvas:CanvasItem,index:int,target:Rect2,vertical:float)->void:
+static func background_region(canvas:CanvasItem,index:int,target:Rect2,vertical:float,phase:=1,opacity:=1.0)->void:
+	if phase>1:
+		if stage_atlas==null:stage_atlas=load("res://assets/trials_stages_58.webp")
+		if stage_atlas!=null:
+			var tile:=Vector2(stage_atlas.get_size())/Vector2(3,2)
+			var origin:=Vector2(index,phase-2)*tile
+			var h:=minf(tile.y-4,(tile.x-4)*target.size.y/target.size.x)
+			var w:=h*target.size.x/target.size.y
+			canvas.draw_texture_rect_region(stage_atlas,target,Rect2(origin+Vector2((tile.x-w)*.5,2+clampf(vertical,0,1)*(tile.y-h-4)),Vector2(w,h)),Color(1,1,1,opacity))
+			return
 	if index==2:
 		if sky==null:sky=load("res://assets/trials_sky_51.webp")
 		var h:=870.0
 		var w:=h*target.size.x/target.size.y
-		canvas.draw_texture_rect_region(sky,target,Rect2((1024-w)*.5+sin(vertical*TAU)*36,clampf(vertical,0,1)*(1000-h),w,h))
+		canvas.draw_texture_rect_region(sky,target,Rect2((1024-w)*.5+sin(vertical*TAU)*36,clampf(vertical,0,1)*(1000-h),w,h),Color(1,1,1,opacity))
 		return
 	if bg==null:bg=load(BG_PATH)
 	if bg==null:return
 	var h:=clampf(508.0*target.size.y/target.size.x,450,1018)
 	var y:=lerpf(2,1020-h,clampf(vertical,0,1))
-	canvas.draw_texture_rect_region(bg,target,Rect2(index*512+2,y,508,h))
+	canvas.draw_texture_rect_region(bg,target,Rect2(index*512+2,y,508,h),Color(1,1,1,opacity))
 
 
 # Six-by-eight texture patches share exact edges and UVs. Only the wings and
