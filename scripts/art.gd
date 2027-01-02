@@ -40,8 +40,8 @@ const PANTRY=preload("res://assets/pantry.webp")
 const BATH_PROPS=preload("res://assets/bath_props.webp")
 # Pantry cabinet beside the Felidraco in the kitchen; the middle shelf is
 # where the served item rests before it travels to the mouth.
-const PANTRY_RECT:=Rect2(322,148,118,186)
-const PANTRY_SHELF:=Vector2(381,246)
+const PANTRY_RECT:=Rect2(302,148,118,186)
+const PANTRY_SHELF:=Vector2(361,246)
 # Shower fixture mounted over the tub; the head rains on the Felidraco inside.
 const SHOWER_RECT:=Rect2(14,34,142,142)
 const SHOWER_HEAD:=Vector2(112,88)

@@ -149,6 +149,9 @@ var growth_announcement := ""
 var memorial_page := 0
 var bars: Array[Panel] = []
 var values: Array[Label] = []
+var need_alerts: Array[Label] = []
+const METER_W := 56.0
+const XP_W := 342.0
 var action_buttons: Array[Button] = []
 var name_field: LineEdit
 var elapsed := 0.0
@@ -1419,8 +1422,8 @@ func adopt() -> void:
 
 func draw_house() -> void:
 	if not pet.born: return
-	label(Rect2(25,26,304,39),pet.pet_name,28,CREAM,DISPLAY_FONT)
-	stage_label=label(Rect2(26,64,158,24),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15,MUTED,BOLD)
+	label(Rect2(22,16,292,42),pet.pet_name,32,CREAM,DISPLAY_FONT)
+	stage_label=label(Rect2(22,58,164,40),"%s · %s" % [Pet.SPECIES[pet.species].element,pet.stage()],15,MUTED,BOLD)
 	panel(Rect2(320,23,94,42),PANEL,14,Color("#9a7434"))
 	menu_icon(Rect2(323,26,36,36),"coin")
 	coin_label=label(Rect2(360,25,52,38),str(pet.coins),18,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -1429,48 +1432,53 @@ func draw_house() -> void:
 	icon_button(Rect2(188,59,94,39),"Coleção","egg",open_collection,PANEL,CREAM,14,11)
 	icon_button(Rect2(286,59,86,39),"Diário","book",open_daily,PANEL,CREAM,14,11)
 	journey_button=icon_button(Rect2(376,59,88,39),"Jornada","journey",open_journey,GOLD,BG,14,11)
-	level_label=label(Rect2(26,91,220,20),"Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)],15,TEAL,BOLD)
-	growth_label=label(Rect2(240,91,214,20),growth_hint(),13,GOLD,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-	panel(Rect2(26,114,428,7),Color("#35525b"),4)
-	xp_fill=panel(Rect2(26,114,maxf(1,428*pet.growth_progress()),7),GOLD,4)
+	# A idade e a contagem para a próxima fase ficam na tela de crescimento.
+	level_label=label(Rect2(22,100,90,20),"Nível %d" % pet.level(),15,TEAL,BOLD)
+	growth_label=null
+	panel(Rect2(116,106,342,9),Color("#35525b"),4)
+	xp_fill=panel(Rect2(116,106,maxf(1,XP_W*pet.growth_progress()),9),GOLD,4)
 	var growth_hit:=Button.new()
-	growth_hit.position=Vector2(26,90)
-	growth_hit.size=Vector2(428,38)
+	growth_hit.position=Vector2(22,98)
+	growth_hit.size=Vector2(436,24)
 	growth_hit.focus_mode=Control.FOCUS_NONE
 	growth_hit.flat=true
 	for style in ["normal","hover","pressed","focus"]: growth_hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 	growth_hit.pressed.connect(open_growth)
 	content.add_child(growth_hit)
+	need_alerts.clear()
 	for i in range(6):
-		var x:=25+(i%3)*145
-		var y:=137+floori(float(i)/3.0)*50
-		panel(Rect2(x,y,140,46),PANEL,12)
-		menu_icon(Rect2(x+3,y+1,27,27),STAT_ICONS[i])
-		label(Rect2(x+33,y+4,61,20),Pet.STAT_NAMES[i],14,CREAM,BOLD)
-		var value:=label(Rect2(x+91,y+4,43,20),"%d%%" % roundi(pet.needs[i]),14,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+		var x:=16+i*75
+		var y:=124
+		panel(Rect2(x,y,72,74),PANEL,14)
+		menu_icon(Rect2(x+11,y+4,50,50),STAT_ICONS[i])
+		var value:=label(Rect2(x,y,72,20),"%d%%" % roundi(pet.needs[i]),12,STAT_COLORS[i],BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+		value.visible=false
 		values.append(value)
-		panel(Rect2(x+8,y+28,124,7),Color("#36535b"),4)
-		var bar:=panel(Rect2(x+8,y+28,124*float(pet.needs[i])/100.0,7),STAT_COLORS[i],4)
+		panel(Rect2(x+8,y+59,METER_W,8),Color("#36535b"),4)
+		var bar:=panel(Rect2(x+8,y+59,METER_W*float(pet.needs[i])/100.0,8),STAT_COLORS[i],4)
 		bars.append(bar)
+		var alert:=label(Rect2(x+50,y-7,26,28),"!",22,Color("#ff958e"),DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		alert.visible=Guide.severity(i,pet.needs[i])==2
+		need_alerts.append(alert)
 		# All six indicators are touch targets. Health retains the detailed clinic.
 		var hit:=Button.new()
 		hit.position=Vector2(x,y)
-		hit.size=Vector2(140,46)
+		hit.size=Vector2(72,74)
+		hit.tooltip_text=Pet.STAT_NAMES[i]
 		hit.flat=true
 		hit.focus_mode=Control.FOCUS_NONE
 		for style in ["normal","hover","pressed","focus"]: hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 		hit.pressed.connect(open_clinic if i==4 else open_routine)
 		content.add_child(hit)
-	label(Rect2(25,242,103,27),ROOM_NAMES[room].to_upper(),15,GOLD,BOLD)
 	if room==3:
-		button(Rect2(124,236,99,38),"Cuidar ›",open_routine,TEAL,BG,15,12)
-		button(Rect2(228,236,98,38),"Praça ›",open_plaza,GOLD,BG,15,12)
-		mood_label=label(Rect2(330,242,125,27),"",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+		button(Rect2(16,206,130,40),"Cuidar ›",open_routine,TEAL,BG,18,12)
+		button(Rect2(154,206,130,40),"Praça ›",open_plaza,GOLD,BG,18,12)
 	else:
-		button(Rect2(130,236,150,38),"Cuidar ›",open_routine,TEAL,BG,16,12)
-		mood_label=label(Rect2(288,242,167,27),"",15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-	panel(Rect2(20,275,440,400),PANEL,10,Color("#557277"))
-	art=make_art(Rect2(20,275,440,400),pet.species,"pet",room)
+		button(Rect2(16,206,160,40),"Cuidar ›",open_routine,TEAL,BG,18,12)
+	mood_label=label(Rect2(294,212,170,28),"",17,TEAL,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	# Cenário de borda a borda, em escala uniforme (1,2x); sobram 20 unidades do mundo em cada lado.
+	art=make_art(Rect2(0,0,440,400),pet.species,"pet",room)
+	frame_room(art,Rect2(-24,252,528,480))
 	art.sleeping=pet.sleeping
 	art.sad=pet.needs[0]<25 or pet.needs[3]<25
 	art.mood="sad" if art.sad else "tired" if pet.needs[2]<28 else "happy"
@@ -1508,43 +1516,60 @@ func draw_house() -> void:
 	if pet.sleeping and rendered_screen!="house": art.world.restore_sleeping()
 	var hints:=["Toque na cama ou luminária. Deslize ↑ para pular.","Toque na dispensa: a fruta vem até ele.","Toque na banheira: ele pula pra dentro!","Toque na fonte, flores ou brinque com a bola.","Toque no fliperama ou nos brinquedos."]
 	var room_hint:String=Personality.text("sleep",pet.species) if pet.sleeping else hints[room]
-	status_label=label(Rect2(26,680,428,34),status if not status.is_empty() else room_hint,16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	warning_button=button(Rect2(26,680,428,34),"",go_to_care,Color("#6c3945"),CREAM,13,10)
+	panel(Rect2(12,690,456,40),Color("#17324bcc"),14)
+	status_label=label(Rect2(18,692,444,36),status if not status.is_empty() else room_hint,16,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	warning_button=button(Rect2(12,690,456,40),"",go_to_care,Color("#6c3945"),CREAM,16,12)
 	warning_button.hide()
 	match room:
 		0:
-			sleep_button=icon_button(Rect2(26,720,211,66),"Acordar" if pet.sleeping else "Dormir","bed",toggle_sleep,STAT_COLORS[2],BG,19)
-			icon_button(Rect2(244,720,210,66),"Minijogos","game",open_arcade,GOLD if pet.sleeping else PANEL,BG if pet.sleeping else CREAM,17)
+			sleep_button=icon_button(Rect2(26,740,428,66),"Acordar" if pet.sleeping else "Dormir","bed",toggle_sleep,STAT_COLORS[2],BG,19)
+			sleep_button.alignment=HORIZONTAL_ALIGNMENT_CENTER
 		1:
-			fruit_button=icon_button(Rect2(26,720,139,66),"Fruta • 5 M","food",func(): choose_object("fruit"),STAT_COLORS[0],BG,15)
-			button(Rect2(171,720,139,66),"",func(): choose_object("banquet"),Color(Pet.SPECIES[pet.species].color).darkened(.50),CREAM,14)
-			menu_icon(Rect2(226,723,30,30),"coin")
-			label(Rect2(174,752,133,30),str(pet.profile().food)+" · 12 M",13,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-			icon_button(Rect2(316,720,138,66),"Despensa","market",func(): open_market("food"),GOLD,BG,15)
+			fruit_button=icon_button(Rect2(26,740,139,66),"Fruta • 5 M","food",func(): choose_object("fruit"),STAT_COLORS[0],BG,15)
+			button(Rect2(171,740,139,66),"",func(): choose_object("banquet"),Color(Pet.SPECIES[pet.species].color).darkened(.50),CREAM,14)
+			menu_icon(Rect2(226,743,30,30),"coin")
+			label(Rect2(174,772,133,30),str(pet.profile().food)+" · 12 M",13,CREAM,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+			icon_button(Rect2(316,740,138,66),"Despensa","market",func(): open_market("food"),GOLD,BG,15)
 		2:
-			wash_button=icon_button(Rect2(26,720,139,66),"Sabonete","bath",wash_action,STAT_COLORS[1],BG,16)
-			potion_button=icon_button(Rect2(171,720,139,66),"Poção • 8 M","market",func(): choose_object("potion"),PANEL,CREAM,15)
-			icon_button(Rect2(316,720,138,66),"Farmácia","clinic",func(): open_market("care"),GOLD,BG,15)
+			wash_button=icon_button(Rect2(26,740,139,66),"Sabonete","bath",wash_action,STAT_COLORS[1],BG,16)
+			potion_button=icon_button(Rect2(171,740,139,66),"Poção • 8 M","market",func(): choose_object("potion"),PANEL,CREAM,15)
+			icon_button(Rect2(316,740,138,66),"Farmácia","clinic",func(): open_market("care"),GOLD,BG,15)
 		3:
-			icon_button(Rect2(26,720,139,66),"Bola","game",func(): choose_object("ball"),STAT_COLORS[3],BG,17)
-			icon_button(Rect2(171,720,139,66),"Cócegas","heart",func(): choose_object("feather"),PANEL,CREAM,16)
-			icon_button(Rect2(316,720,138,66),"Cultivar","garden",open_garden,GOLD,BG,16)
+			icon_button(Rect2(26,740,139,66),"Bola","game",func(): choose_object("ball"),STAT_COLORS[3],BG,17)
+			icon_button(Rect2(171,740,139,66),"Cócegas","heart",func(): choose_object("feather"),PANEL,CREAM,16)
+			icon_button(Rect2(316,740,138,66),"Cultivar","garden",open_garden,GOLD,BG,16)
 		4:
-			icon_button(Rect2(26,720,139,66),"Cristal mágico","echo",func(): choose_object("magic"),STAT_COLORS[3],BG,14)
-			icon_button(Rect2(171,720,139,66),"Eco da voz","echo",open_echo,TEAL,BG,16)
-			icon_button(Rect2(316,720,138,66),"Minijogos","game",open_arcade,GOLD,BG,15)
+			icon_button(Rect2(26,740,139,66),"Cristal mágico","echo",func(): choose_object("magic"),STAT_COLORS[3],BG,14)
+			icon_button(Rect2(171,740,139,66),"Eco da voz","echo",open_echo,TEAL,BG,16)
+			icon_button(Rect2(316,740,138,66),"Minijogos","game",open_arcade,GOLD,BG,15)
 	# Feed the visual simulation with the saved creature's actual needs.
 	refresh_stats()
 	for i in range(5):
 		var x:=23+87*i
 		var fore:=BG if room==i else CREAM
 		var lift:=5 if room==i else 0
-		button(Rect2(x,805-lift,84,67+lift),"",func(): change_room(i),TEAL if room==i else PANEL,fore,14,13)
-		menu_icon(Rect2(x+22,808-lift,40,40),ROOM_GLYPHS[i],room!=i)
-		label(Rect2(x+2,846-lift,80,22),ROOM_NAMES[i],15,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		button(Rect2(x,819-lift,84,70+lift),"",func(): change_room(i),TEAL if room==i else PANEL,fore,14,13)
+		menu_icon(Rect2(x+19,822-lift,46,46),ROOM_GLYPHS[i],room!=i)
+		label(Rect2(x+2,864-lift,80,22),ROOM_NAMES[i],17,fore,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 var portal_overlay: Control = null
 var portal_busy := false
+
+func frame_room(room_art:Control,rect:Rect2)->void:
+	# Amplia só a imagem: dentro da viewport o quarto continua com 440x400,
+	# então física, toque e coordenadas não mudam.
+	var frame:=SubViewportContainer.new()
+	frame.position=rect.position
+	frame.size=rect.size
+	frame.stretch=true
+	content.add_child(frame)
+	var view:=SubViewport.new()
+	view.size_2d_override=Vector2i(440,400)
+	view.size_2d_override_stretch=true
+	view.transparent_bg=true
+	frame.add_child(view)
+	content.remove_child(room_art)
+	view.add_child(room_art)
 
 func change_room(next_room:int)->void:
 	if next_room==4 and pet.sleeping:
@@ -2128,7 +2153,7 @@ func refresh_stats() -> void:
 	if screen!="house" or not pet.born: return
 	for i in range(bars.size()):
 		if is_instance_valid(bars[i]):
-			var target_w:=124*float(pet.needs[i])/100.0
+			var target_w:=METER_W*float(pet.needs[i])/100.0
 			if absf(bars[i].size.x-target_w)>0.5 and DisplayServer.get_name()!="headless":
 				var previous_tween=bars[i].get_meta("meter_tween") if bars[i].has_meta("meter_tween") else null
 				if previous_tween is Tween and previous_tween.is_valid(): previous_tween.kill()
@@ -2141,12 +2166,13 @@ func refresh_stats() -> void:
 			var col:Color=Color("#ff958e") if Guide.severity(i,pet.needs[i])==2 else STAT_COLORS[i]
 			values[i].add_theme_color_override("font_color",col)
 			bars[i].get_theme_stylebox("panel").bg_color=col
+			if i<need_alerts.size() and is_instance_valid(need_alerts[i]): need_alerts[i].visible=Guide.severity(i,pet.needs[i])==2
 	if is_instance_valid(journey_button): journey_button.text="Prêmio!" if pet.chapter_ready() else "Jornada"
 	if is_instance_valid(coin_label): coin_label.text=str(pet.coins)
-	if is_instance_valid(level_label): level_label.text="Nível %d  •  %s de vida" % [pet.level(),pet.format_age(pet.growth_seconds)]
+	if is_instance_valid(level_label): level_label.text="Nível %d" % pet.level()
 	if is_instance_valid(growth_label): growth_label.text=growth_hint()
 	if is_instance_valid(xp_fill):
-		var xp_w:=maxf(1,428*pet.growth_progress())
+		var xp_w:=maxf(1,XP_W*pet.growth_progress())
 		if absf(xp_fill.size.x-xp_w)>0.5 and DisplayServer.get_name()!="headless":
 			var tw:=create_tween()
 			tw.tween_property(xp_fill,"size:x",xp_w,0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -3189,12 +3215,12 @@ func draw_game() -> void:
 		star_board.size=board_rect.size
 		content.add_child(star_board)
 		star_board.tapped.connect(hit_target)
-	game_goal_label=label(Rect2(25,715,178,30),"",13,GOLD,BOLD)
+	game_goal_label=label(Rect2(22,715,180,32),"",16,GOLD,BOLD)
 	panel(Rect2(203,728,245,9),PANEL_DARK,5)
 	game_goal_fill=panel(Rect2(203,728,1,9),GOLD,5)
 	for mark in [5,12]: panel(Rect2(203+245*float(mark)/20-1,726,2,13),CREAM,1)
 	update_game_goal()
-	label(Rect2(25,756,430,28),"2 moedas/ponto · Sem gastar energia do Felidraco" if game_projection else "2 moedas por ponto · Energia %d%%"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,756,430,28),"2 moedas/ponto · Sem gastar energia do Felidraco" if game_projection else "2 moedas por ponto · Energia %d%%"%roundi(pet.needs[2]),16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(25,800,430,55),"Encerrar e receber recompensa",finish_game,PANEL,CREAM,17,14)
 
 func update_game_goal()->void:
@@ -5316,7 +5342,7 @@ func draw_dash_game()->void:
 	var session:=game_session
 	arcade.completed.connect(func(): call_deferred("finish_session",session))
 	content.add_child(arcade)
-	label(Rect2(12,875,456,22),"Encerrar corrida: menu de pausa",12,Color("#8ba8ad"),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(12,875,456,22),"Encerrar corrida: menu de pausa",16,Color("#8ba8ad"),BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 
 func dash_command(action:String)->void:
 	if screen=="game" and game_kind=="dash" and not game_paused and app_active and is_instance_valid(arcade):
