@@ -127,9 +127,9 @@ func run()->void:
 	await process_frame
 	g=start(ui,"portals")
 	g.award(5)
-	check(ui.game_goal_label.text.contains("Prata") and is_equal_approx(ui.game_goal_fill.size.x,245.0*.25),"live medal target advances at bronze")
+	check(ui.game_goal_label.text.contains("2ª estrela") and is_equal_approx(ui.game_goal_fill.size.x,245.0*.25),"live medal target advances at bronze")
 	g.award(7)
-	check(ui.game_goal_label.text.contains("Ouro") and is_equal_approx(ui.game_goal_fill.size.x,245.0*.6),"live medal target advances at silver")
+	check(ui.game_goal_label.text.contains("3ª estrela") and is_equal_approx(ui.game_goal_fill.size.x,245.0*.6),"live medal target advances at silver")
 	ui.finish_game()
 	await process_frame
 	# Save/load medal record and once-only claim. No cross-element pooling.

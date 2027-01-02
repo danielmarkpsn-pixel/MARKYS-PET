@@ -1,6 +1,7 @@
 extends Control
 const RearArt=preload("res://scripts/runner_art.gd")
 const Pointer=preload("res://scripts/touch_pointer.gd")
+const ControlArt=preload("res://scripts/control_art.gd")
 const Landscape=preload("res://scripts/dash_landscape.gd")
 var pointer:=Pointer.new()
 var difficulty:=1
@@ -494,8 +495,15 @@ func draw_hud()->void:
 		txt(note.text,Rect2(85,129 if effect_text=="" else 156,266,30),Color("#ffb5a9") if note.type=="hit" else Color("#b1f5d1"),14)
 	# One succinct instruction always available at the bottom.
 	if run.elapsed<12.0:
-		box(Rect2(9,672,418,43),Color("#211931d9"),Color("#b99864"),10)
-		txt("← → Desviar     ↑ ou toque Pular     ↓ Abaixa",Rect2(12,673,412,39),PAPER,15)
+		# Um medalhão por gesto, com o cristal do Felidraco e a direção do dedo.
+		var hints:=[["Desviar",[Vector2.LEFT,Vector2.RIGHT]],["Pular",[Vector2.UP]],["Abaixar",[Vector2.DOWN]]]
+		for i in range(3):
+			var x:=12.0+i*139.0
+			box(Rect2(x,662,134,56),Color("#231d3de6"),Color("#b99864"),18)
+			var c:=Vector2(x+34,690)
+			ControlArt.medallion(self,c,17,species)
+			ControlArt.arrows(self,c,17,hints[i][1])
+			txt(hints[i][0],Rect2(x+62,662,70,56),PAPER,15)
 	elif run.combo>=5:
 		txt("Sequência ×%d"%run.combo,Rect2(110,676,216,35),GOLD,18,DISPLAY_FONT)
 	# Context cue matches the actual obstacle at the chosen lane.

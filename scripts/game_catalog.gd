@@ -36,7 +36,7 @@ const INFO := {
 static func medal(points:int)->int:
 	return 3 if points>=20 else 2 if points>=12 else 1 if points>=5 else 0
 static func medal_name(points:int)->String:
-	return ["Sem medalha","Bronze","Prata","Ouro"][medal(points)]
+	return ["Sem estrelas","1 estrela","2 estrelas","3 estrelas"][medal(points)]
 static func medal_color(points:int)->Color:
 	return [Color("#95b8bc"),Color("#d5a37a"),Color("#c3d8e5"),Color("#f8d983")][medal(points)]
 
@@ -101,5 +101,5 @@ const PHASE_NAMES:={
 static func phase_name(game:String,level:int)->String:
 	return str(PHASE_NAMES.get(game,LEVEL_NAMES)[clampi(level,1,3)-1])
 static func next_objective(game:String,level:int,points:int)->String:
-	if level>=3:return "Fase final · "+str(maxi(0,20-points))+" p/ ouro" if points<20 else "Fase final concluída"
+	if level>=3:return "Fase final · "+str(maxi(0,20-points))+" p/ 3 estrelas" if points<20 else "Fase final concluída"
 	return "%d pts até a fase %d"%[maxi(0,(5 if level==1 else 12)-points),level+1]

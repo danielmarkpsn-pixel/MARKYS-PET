@@ -1,5 +1,6 @@
 extends Control
 
+const StarRating=preload("res://scripts/star_rating.gd")
 const Soundscape=preload("res://scripts/soundscape.gd")
 const SoundBank=preload("res://scripts/sound_bank.gd")
 var soundscape:Node
@@ -864,8 +865,17 @@ func menu_icon(rect: Rect2, kind: String, dim := false) -> Control:
 	return m
 
 func medal_icon(rect: Rect2, tier: int, dim := false) -> Control:
-	# Illustrated Bronze/Prata/Ouro medal (kingdom_icons.webp); tier 1..3.
-	return menu_icon(rect,["medal_bronze","medal_silver","medal_gold"][clampi(tier,1,3)-1],dim)
+	# Mesma linguagem em todo o jogo: 1 a 3 estrelas.
+	return star_row(rect,0 if dim else clampi(tier,1,3))
+
+func star_row(rect:Rect2,count:int,animate:=false)->Control:
+	var stars:=StarRating.new()
+	stars.position=rect.position
+	stars.size=rect.size
+	stars.count=clampi(count,0,3)
+	stars.animate=animate
+	content.add_child(stars)
+	return stars
 
 func icon_button(rect: Rect2, title: String, kind: String, callback: Callable, fill := TEAL, font_color := BG, fs := 19, radius := 16) -> Button:
 	var b:=button(rect,title,callback,fill,font_color,fs,radius)
@@ -963,8 +973,15 @@ func redraw() -> void:
 	if screen!="echo" and is_instance_valid(echo_session) and echo_session.enabled: echo_session.clear()
 	if is_instance_valid(account_input): account_input.clear()
 	account_input=null
+	drop_fading_screen()
 	if is_instance_valid(content):
-		if location_changed and DisplayServer.get_name()!="headless" and app_active:
+		if screen_changed and not location_changed and not rendered_screen.is_empty() and DisplayServer.get_name()!="headless" and app_active:
+			# A tela anterior se dissolve por cima da nova, sem passar pelo escuro.
+			fading_screen=content
+			fading_screen.process_mode=Node.PROCESS_MODE_DISABLED
+			fading_screen.z_index=60
+			ignore_mouse(fading_screen)
+		elif location_changed and DisplayServer.get_name()!="headless" and app_active:
 			# Retain the whole outgoing scene, not only the Felidraco illustration.
 			outgoing_content=content
 			outgoing_content.process_mode=Node.PROCESS_MODE_DISABLED
@@ -1106,11 +1123,36 @@ static func is_location_change(from_screen:String,from_room:int,to_screen:String
 		return to_screen=="house" and from_room!=to_room
 	return from_screen in LOCAL_SCREENS and to_screen in LOCAL_SCREENS
 
+var fading_screen:Control
+var fading_tween:Tween
+
+func ignore_mouse(node:Node)->void:
+	if node is Control: (node as Control).mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children(): ignore_mouse(child)
+
+func drop_fading_screen()->void:
+	if is_instance_valid(fading_tween): fading_tween.kill()
+	fading_tween=null
+	if is_instance_valid(fading_screen):
+		if fading_screen.get_parent()==self: remove_child(fading_screen)
+		fading_screen.queue_free()
+	fading_screen=null
+
 func animate_screen_in()->void:
 	# Actual menu navigation only; an inventory or settings refresh stays still.
-	if DisplayServer.get_name()=="headless" or not is_instance_valid(content): return
-	content.modulate.a=0.0
-	create_tween().bind_node(content).tween_property(content,"modulate:a",1.0,.15).set_trans(Tween.TRANS_SINE)
+	if not is_instance_valid(fading_screen) or not is_instance_valid(content): return
+	var old:=fading_screen
+	content.pivot_offset=Vector2(240,450)
+	content.scale=Vector2(.97,.97)
+	old.pivot_offset=Vector2(240,450)
+	# O tween fica na cena principal; preso à tela antiga, já desativada, ele pausaria.
+	var tw:=create_tween().set_parallel()
+	fading_tween=tw
+	tw.tween_property(old,"modulate:a",0.0,.24).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(old,"scale",Vector2(1.04,1.04),.24).set_trans(Tween.TRANS_SINE)
+	var enter:=create_tween().bind_node(content)
+	enter.tween_property(content,"scale",Vector2.ONE,.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(drop_fading_screen)
 
 func animate_location_in()->void:
 	portal_busy=true
@@ -2990,9 +3032,9 @@ func draw_competition_result()->void:
 	competition_trophy(Rect2(337,143,94,94))
 	label(Rect2(28,299,424,46),("1º lugar!" if rank==1 else "%dº lugar"%rank) if done else "Até a próxima!",31,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_cup_table(355,values)
-	var extra:="Medalha: %s · +%d moedas"%[Games.medal_name(game_hits),game_reward] if done else "Sem medalhas por uma prova abandonada."
-	if done and Games.medal(game_hits)>0: medal_icon(Rect2(118,614,42,42),Games.medal(game_hits))
-	label(Rect2(58 if done and Games.medal(game_hits)>0 else 28,620,424,31),extra,17,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var extra:="%s · +%d moedas"%[Games.medal_name(game_hits),game_reward] if done else "Sem estrelas em uma prova abandonada."
+	if done: star_row(Rect2(130,240,220,54),Games.medal(game_hits),true)
+	label(Rect2(28,620,424,31),extra,17,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	if cup_round_recorded:
 		label(Rect2(28,659,424,28),"Placar da copa: %d pts · %d/3 provas"%[cup.totals[0],cup.cursor],17,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		button(Rect2(28,713,424,65),"Ver classificação final" if cup.done() else "Ver classificação da copa",open_competition_cup,TEAL,BG,20)
@@ -3098,7 +3140,7 @@ func draw_medals()->void:
 		emblem.tint=CREAM if medal_species==i else c
 		content.add_child(emblem)
 	var col:=Color(Pet.SPECIES[medal_species].color)
-	label(Rect2(25,250,430,26),Pet.SPECIES[medal_species].element+"  ·  "+str(pet.medal_count(medal_species,3))+" ouros · meta "+str(Games.mastery_goal(3)),17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,250,430,26),Pet.SPECIES[medal_species].element+"  ·  "+str(pet.medal_count(medal_species,3))+" com 3 estrelas · meta "+str(Games.mastery_goal(3)),17,col,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(GAME_ORDER.size()):
 		var x:=28+(i%2)*214
 		var y:=281+floori(float(i)/2)*42
@@ -3113,7 +3155,7 @@ func draw_medals()->void:
 		gi.size=Vector2(34,34)
 		content.add_child(gi)
 		label(Rect2(x+40,y+1,128,20),GAME_INFO[key][0],12,CREAM,BOLD)
-		label(Rect2(x+40,y+20,128,19),"%d pts · %s" % [pts,Games.medal_name(pts)] if pts>0 else "Ainda sem medalha",13,color,BOLD)
+		label(Rect2(x+40,y+20,128,19),"%d pts · %s" % [pts,Games.medal_name(pts)] if pts>0 else "Sem estrelas ainda",13,color,BOLD)
 		if Games.medal(pts)>0: medal_icon(Rect2(x+165,y,40,40),Games.medal(pts))
 	for i in range(3):
 		var tier:=i+1
@@ -3227,8 +3269,8 @@ func update_game_goal()->void:
 	if not is_instance_valid(game_goal_label) or not is_instance_valid(game_goal_fill): return
 	var tier:=Games.medal(game_hits)
 	var target:int=[5,12,20,20][tier]
-	var name:String=["Bronze","Prata","Ouro","Ouro!"][tier]
-	game_goal_label.text=name+": faltam %d" % (target-game_hits) if tier<3 else "Medalha de ouro!"
+	var name:String=["1ª estrela","2ª estrela","3ª estrela","3 estrelas!"][tier]
+	game_goal_label.text=name+": faltam %d" % (target-game_hits) if tier<3 else name
 	var col:=Games.medal_color(target)
 	game_goal_label.add_theme_color_override("font_color",col)
 	game_goal_fill.size.x=clampf(245*float(game_hits)/20.0,1,245)
@@ -3345,18 +3387,15 @@ func draw_result() -> void:
 	var color:=Games.medal_color(game_hits)
 	label(Rect2(25,153,430,48),"Nova marca!" if game_record_new else "Bela aventura!" if game_hits>0 else "Vamos tentar outra vez?",33,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,205,430,28),GAME_INFO[game_kind][0]+" · Nível %d · "%game_difficulty+Games.medal_name(game_hits),17,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	art=make_art(Rect2(20,244,440,338),pet.species,"pet",4)
+	art=make_art(Rect2(20,238,440,324),pet.species,"pet",4)
 	art.stage=pet.growth_stage()
 	art.cosmetic_style=pet.worn
 	art.mood="laugh" if pet.current_mood()=="happy" and (earned>=2 or (game_hits>0 and pet.learned_preference("game")==game_kind)) else pet.current_mood()
 	art.hygiene=pet.needs[1]
 	art.health=pet.needs[4]
 	art.hunger=pet.needs[0]
-	for i in range(3):
-		var c:=Games.medal_color([5,12,20][i]) if earned>i else Color("#45626b")
-		panel(Rect2(98+i*96,592,92,50),PANEL,11,c.darkened(.3))
-		medal_icon(Rect2(101+i*96,594,46,46),i+1,earned<=i)
-		label(Rect2(147+i*96,598,40,38),["5","12","20"][i],18,c,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	star_row(Rect2(90,564,300,56),earned,true)
+	label(Rect2(30,625,420,22),"1 estrela: 5 pts  ·  2: 12 pts  ·  3: 20 pts",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	panel(Rect2(30,655,420,93),PANEL,17,color.darkened(.42))
 	label(Rect2(35,663,410,34),"%d/20 pontos · +%d moedas" % [game_hits,game_reward],22,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(35,702,410,29),"+%d XP · Projeção · Recorde %d"%[game_hits*3,pet.element_record(pet.species,game_kind)] if game_projection else "+%d XP  ·  Energia %d%%  ·  Recorde %d" % [game_hits*3,roundi(pet.needs[2]),pet.element_record(pet.species,game_kind)],15,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
@@ -4287,7 +4326,7 @@ func card_payload(title:String,subtitle:String,detail:String,caption:String,file
 
 func open_share_result()->void:
 	var kind_name:=str(GAME_INFO[game_kind][0])
-	open_share(card_payload(kind_name,"Medalha de "+Games.medal_name(game_hits) if game_hits>=5 else "Bela aventura!",
+	open_share(card_payload(kind_name,"Conquista: "+Games.medal_name(game_hits) if game_hits>=5 else "Bela aventura!",
 		"%d/20 pontos · Nível %d" % [game_hits,game_difficulty],
 		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" fez %d/20 em %s — %s! #Encantics #MeuFelidraco" % [game_hits,kind_name,Games.medal_name(game_hits)],
 		"encantics-"+game_kind,Games.medal(game_hits),"trophy",Games.medal_color(game_hits)))
@@ -4296,7 +4335,7 @@ func open_share_dash()->void:
 	var crystals:int=int(dash_result.get("crystals",0))
 	var meters:int=int(dash_result.get("meters",0))
 	var points:int=int(dash_result.get("points",Games.dash_points(crystals)))
-	open_share(card_payload("Disparada dos Cristais","Medalha de "+Games.medal_name(points) if points>=5 else "Corrida concluída!",
+	open_share(card_payload("Disparada dos Cristais","Conquista: "+Games.medal_name(points) if points>=5 else "Corrida concluída!",
 		"%d cristais · %d m" % [crystals,meters],
 		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" coletou %d cristais e correu %d m na Disparada dos Cristais! #Encantics #MeuFelidraco" % [crystals,meters],
 		"encantics-disparada",Games.medal(points),"trophy",Games.medal_color(points)))
@@ -4306,7 +4345,7 @@ func open_share_competition()->void:
 	var rank:int=CompetitionCup.placements(values)[0]
 	var kind_name:=str(GAME_INFO[game_kind][0])
 	open_share(card_payload(kind_name,"%dº lugar na prova" % rank,
-		"Medalha de "+Games.medal_name(game_hits) if game_hits>=5 else "Copa dos Felidracos",
+		"Conquista: "+Games.medal_name(game_hits) if game_hits>=5 else "Copa dos Felidracos",
 		"Encantics ✦ Meu "+str(Pet.SPECIES[pet.species].kind)+" ficou em %dº lugar em %s! #Encantics #MeuFelidraco" % [rank,kind_name],
 		"encantics-"+game_kind,Games.medal(game_hits),"cup_trophy",Games.medal_color(game_hits)))
 
@@ -5382,10 +5421,10 @@ func draw_dash_result()->void:
 	var why:String=str(dash_result.get("reason","manual"))
 	var color:=Games.medal_color(points)
 	label(Rect2(25,22,430,45),"Novo recorde!" if game_record_new else "Corrida concluída!",32,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
-	if Games.medal(points)>0: medal_icon(Rect2(66,60,44,44),Games.medal(points))
-	label(Rect2(55 if Games.medal(points)>0 else 25,70,430,26),"Disparada dos Cristais · "+Games.medal_name(points),17,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,70,430,26),"Disparada dos Cristais · "+Games.medal_name(points),17,color,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var portal=make_art(Rect2(26,106,428,286),pet.species,"farewell",3)
 	portal.stage=pet.growth_stage()
+	star_row(Rect2(100,330,280,64),Games.medal(points),true)
 	panel(Rect2(28,406,424,156),PANEL,17,color.darkened(.35))
 	label(Rect2(39,419,199,46),str(crystals),36,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(240,419,200,46),str(meters)+"m",36,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
@@ -5397,7 +5436,7 @@ func draw_dash_result()->void:
 	label(Rect2(40,611,400,26),"%d desafios desviados · Combo %d"%[int(dash_result.get("dodged",0)),int(dash_result.get("combo",0))],14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var msg:String="O Felidraco precisa descansar." if why=="tired" else "Hora de comer antes de correr." if why=="hungry" else "O Felidraco se recuperou dos obstáculos." if why=="collision" else "Uma aventura favorita!" if crystals>0 and pet.learned_preference("game")=="dash" else "Até a próxima corrida!"
 	label(Rect2(40,641,400,29),msg,14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(28,690,424,28),"Energia %d%%  ·  Ouro: 60 cristais"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,690,424,28),"Energia %d%%  ·  3 estrelas: 60 cristais"%roundi(pet.needs[2]),14,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,733,424,57),"Próximo nível · %d"%next_game_level() if next_game_level()>game_initial_difficulty else "Correr novamente",func(): start_game("dash",next_game_level()),GOLD,BG,20,13)
 	button(Rect2(28,804,137,56),"Mais jogos",open_arcade,TEAL,BG,15,12)
 	button(Rect2(173,804,137,56),"Compartilhar",open_share_dash,GOLD,BG,14,12)
@@ -5549,6 +5588,7 @@ func draw_trials_result()->void:
 	label(Rect2(25,20,430,42),TrialRules.TITLES[trial_index()],28,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	var rank:int=trial_result.ranks[trial_local_id] if not trial_result.is_empty() else 4
 	trial_thumbnail(Rect2(28,79,424,193),trial_index())
+	star_row(Rect2(120,170,240,62),maxi(0,4-rank),true)
 	panel(Rect2(28,237,424,49),PANEL_DARK,10)
 	label(Rect2(34,242,412,41),"Campeão!" if rank==1 else "%dº lugar"%rank,30,TEAL,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	var ids:=range(trial_result.get("players",[]).size())

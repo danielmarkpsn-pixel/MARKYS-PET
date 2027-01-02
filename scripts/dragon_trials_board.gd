@@ -8,6 +8,7 @@ const Art=preload("res://scripts/dragon_trials_art.gd")
 const Runner=preload("res://scripts/runner_art.gd")
 const Frames=preload("res://scripts/draco_motion_frames.gd")
 const Gems=preload("res://scripts/arcade_prop_art.gd")
+const ControlArt=preload("res://scripts/control_art.gd")
 const FONT=preload("res://fonts/Nunito_700Bold.ttf")
 const TITLE=preload("res://fonts/Nunito_700Bold.ttf")
 const W:=428.0
@@ -203,28 +204,33 @@ func button_face(rect:Rect2,title:String,sub:String,pressed:bool,color:Color)->v
 	text_at(sub,Vector2(rect.position.x,rect.position.y+67),13,CREAM,rect.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 func style_box(fill:Color,border:Color,r:int,b:int)->StyleBoxFlat:
 	var s:=StyleBoxFlat.new();s.bg_color=fill;s.border_color=border;s.set_corner_radius_all(r);s.set_border_width_all(b);return s
+func control_species()->int:
+	var ps:Array=snapshot.get("players",[])
+	return int(ps[local_id].get("species",species)) if local_id<ps.size() else species
+func pad_button(rect:Rect2,title:String,direction_mark:Vector2,pressed:bool,color:Color)->void:
+	draw_style_box(style_box(Color("#233c47") if pressed else Color("#231d3d"),color if pressed else Color("#9a7434"),22,2),rect)
+	var c:=Vector2(rect.get_center().x,rect.position.y+42)
+	ControlArt.medallion(self,c,33,control_species(),pressed)
+	ControlArt.chevron(self,c+direction_mark*37,direction_mark,10)
+	text_at(title,Vector2(rect.position.x,rect.position.y+101),16,CREAM,rect.size.x,HORIZONTAL_ALIGNMENT_CENTER)
 func draw_controls()->void:
-	draw_rect(Rect2(0,558,W,122),Color("#131b2e"))
+	draw_rect(Rect2(0,558,W,122),Color("#171230"))
+	draw_line(Vector2(0,559),Vector2(W,559),Color("#9a7434"),2)
 	if mode=="sky":
-		button_face(DUCK_RECT,"↓  ABAIXAR","","duck" in action_fingers.values(),Color("#ffd75d"))
-		button_face(SKY_JUMP,"↑  PULAR","","jump" in action_fingers.values(),Color("#ff756f"))
+		pad_button(DUCK_RECT,"Abaixar",Vector2.DOWN,"duck" in action_fingers.values(),Color("#ffd75d"))
+		pad_button(SKY_JUMP,"Pular",Vector2.UP,"jump" in action_fingers.values(),Color("#ff756f"))
 	else:
 		var rect:=MOVE_RECT if mode=="vault" else Rect2(13,566,402,105)
-		draw_style_box(style_box(Color("#182536"),Color("#5a8c8e"),16,2),rect)
-		var ctr:=Vector2(104,618) if mode=="vault" else Vector2(214,618)
-		draw_circle(ctr,37,Color("#10202d"));draw_arc(ctr,37,0,TAU,48,Color("#59808c"),2,true)
-		for j in range(4):
-			var v:=Vector2.from_angle(j*PI*.5)
-			var tip:=ctr+v*48
-			draw_colored_polygon(PackedVector2Array([tip,tip-v*12+v.orthogonal()*6,tip-v*12-v.orthogonal()*6]),AQUA if direction.dot(v)>.4 else CREAM)
-		draw_circle(ctr+direction*27,14,AQUA.darkened(.15))
-		text_at("MOVER",Vector2(19,598),14,AQUA,65,HORIZONTAL_ALIGNMENT_CENTER)
-		if mode=="mountain":
-			text_at("Arraste em",Vector2(260,604),14,CREAM,140,HORIZONTAL_ALIGNMENT_CENTER)
-			text_at("qualquer direção",Vector2(260,624),14,CREAM,140,HORIZONTAL_ALIGNMENT_CENTER)
-		else:button_face(JUMP_RECT,"↑ PULAR","Toque", "jump" in action_fingers.values(),AQUA)
+		draw_style_box(style_box(Color("#231d3d"),Color("#9a7434"),22,2),rect)
+		var ctr:=Vector2(rect.get_center().x,618)
+		ControlArt.medallion(self,ctr,36,control_species(),false,false)
+		ControlArt.arrows(self,ctr,36,[Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN],direction)
+		Gems.crystal(self,ctr+direction*22,18,control_species())
+		text_at("Mover",Vector2(rect.position.x+14,624),16,CREAM,70,HORIZONTAL_ALIGNMENT_CENTER)
+		if mode=="vault": pad_button(JUMP_RECT,"Pular",Vector2.UP,"jump" in action_fingers.values(),AQUA)
 		if move_finger!=-1 and FIELD.has_point(anchor):
-			draw_circle(anchor,35,Color(0,0,0,.30));draw_arc(anchor,35,0,TAU,32,AQUA,2,true);draw_circle(anchor+direction*27,11,AQUA)
+			ControlArt.medallion(self,anchor,35,control_species(),false,false)
+			Gems.crystal(self,anchor+direction*25,14,control_species())
 func draw_chain(a:Vector2,b:Vector2,col:Color,width:=7.0)->void:
 	var delta:=b-a;var dist:=delta.length()
 	if dist<1:return
