@@ -94,8 +94,9 @@ func run()->void:
 	ui.redraw()
 	w=ui.art.world
 	w.prop.freeze=true
-	w.prop.position=Vector2(350,250)
-	w.pointer_down(w.prop.position)
+	w.ball_depth=0.0
+	w.place_held_prop(Vector2(350,250))
+	w.pointer_down(w.ball_visual_position())
 	w.pointer_move(Vector2(285,200))
 	w.pointer_up(Vector2(285,200))
 	check(w.temperament_stage==4 and w.ball_phase=="watch" and is_equal_approx(w.chase_left,BallPlay.round_seconds(w.species,4)) and w.chase_left<BallPlay.round_seconds(w.species,1),"adult plays for a shorter time")

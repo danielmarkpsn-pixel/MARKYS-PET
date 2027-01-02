@@ -8,8 +8,9 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.60)
+## Estado atual (v0.61)
 
+- Bola e perspectiva: 72 poses originais (seis elementos × três faixas etárias × quatro movimentos), interpolação de malha medida, cinco bolas ilustradas e um efeito de grama. O Felidraco observa, corre até a mesma profundidade, prepara a pata, devolve a bola em contato e acompanha a trajetória. Colisões reais e materiais diferentes no centro e bordas dos cinco cômodos, sombras e oclusão pela profundidade.
 - Jardim vivo: 24 quadros exclusivos de oito plantas, quatro objetos de cultivo, canteiros tocáveis no cenário, rega e colheita animadas e estágios baseados no tempo real.
 - Banho: aproximação da borda, antecipação, salto com poses pintadas, contato com a água, enxágue, saída com pouso e sacudida antes de mudar de cômodo.
 - Expedições solo nas três Arenas Míticas: 5 etapas por arena, 45 estrelas, metas de distância/cristais/esquiva, restrições de impacto e tempo, desbloqueio e recompensa por novas estrelas. Partidas livres e online mantêm suas regras. Progresso da expedição é salvo localmente junto ao perfil do dispositivo; sincronização em nuvem ainda não incluída.
@@ -28,7 +29,7 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 - Banho em quatro regiões com espuma localizada, enxágue separado, jatos, água e limpeza completa. Sabão floral também aumenta a alegria. Inventário debitado somente após a conclusão.
 - Eco da voz: até 30 segundos, processamento e reprodução local sem guardar nem enviar a gravação.
 - Melhor resposta dos controles, tolerância de salto, ajuste de plataformas e voo, gestos sequenciais e áudio contextual com a biblioteca existente.
-- APK de teste: artefato `ENCANTICS-v0.60-ANDROID`. Multiplayer das Arenas necessita de endpoint WSS público antes de ficar disponível pela internet.
+- APK de teste: artefato `ENCANTICS-v0.61-ANDROID`. Multiplayer das Arenas necessita de endpoint WSS público antes de ficar disponível pela internet.
 
 ## Histórico anterior (até v0.48)
 
@@ -112,7 +113,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.60-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.61-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

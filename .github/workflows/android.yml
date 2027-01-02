@@ -64,6 +64,7 @@ jobs:
           godot --headless --path . --script res://tests/test_pet.gd | tee build/test-results.txt
           godot --headless --path . --script res://tests/test_world.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_ball_play.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_ball_room_detail.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_arcade.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_collection.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_growth.gd --fixed-fps 60 | tee -a build/test-results.txt
@@ -177,6 +178,16 @@ jobs:
             test -s "build/screenshots/v60-$name.png"
           done
 
+      - name: Validar visual e profundidade da bola
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a timeout 100 godot --path . --resolution 480x900 --fixed-fps 60 --audio-driver Dummy --script res://tests/ball_room_visual_preview.gd 2>&1 | tee build/detail61.log
+          if grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:|CAPTURE FAILED' build/detail61.log; then exit 1; fi
+          for name in 01-mira-a-bola 02-persegue 03-prepara 04-pata-erguida 05-contato 06-acompanha 07-passe room-0 room-1 room-2 room-3 room-4; do
+            test -s "build/screenshots/v61-$name.png"
+          done
+
       - name: Validar gráficos e poses da Disparada
         shell: bash
         run: |
@@ -214,7 +225,7 @@ jobs:
         if: always() && github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.60-PREVIA
+          name: ENCANTICS-v0.61-PREVIA
           path: |
             build/screenshots/v43-*.png
             build/screenshots/v44-*.png
@@ -222,7 +233,11 @@ jobs:
             build/screenshots/v47-*.png
             build/screenshots/v48-*.png
             build/screenshots/v50-*.png
+            build/screenshots/v59-*.png
             build/screenshots/v60-*.png
+            build/screenshots/v61-*.png
+            build/detail61.log
+            build/expeditions-preview.log
             build/detail60.log
             build/trials-*.log
             build/dash-preview.log
@@ -333,19 +348,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.60-debug.apk"
-          test -s build/Encantics-v0.60-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.60-debug.apk
-          (cd build && sha256sum Encantics-v0.60-debug.apk > SHA256SUMS.txt)
-          printf "Versão: 0.60.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.61-debug.apk"
+          test -s build/Encantics-v0.61-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.61-debug.apk
+          (cd build && sha256sum Encantics-v0.61-debug.apk > SHA256SUMS.txt)
+          printf "Versão: 0.61.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.60-ANDROID
+          name: ENCANTICS-v0.61-ANDROID
           path: |
-            build/Encantics-v0.60-debug.apk
+            build/Encantics-v0.61-debug.apk
             build/SHA256SUMS.txt
             build/BUILD_INFO.txt
             build/trials-*.log

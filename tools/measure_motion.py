@@ -99,27 +99,28 @@ def offsets(src,h,fields,other_h):
         if minimum(offsets)>.40:break
         offsets*=.86
     return np.round(offsets*400).clip(-127,127).astype(np.int8).tobytes()
-rows=[]
-for spec,name in enumerate(NAMES):
-    chunks=[]
-    for stage in range(5):
-        walk=[crop_atlas("motion_walk_"+name,r) for r in regions["motion_walk_"+name][stage*4:stage*4+4]]
-        jump=[crop_atlas("motion_jump_"+JUMPS[spec//2],r) for r in regions["motion_jump_"+JUMPS[spec//2]][stage*4+(spec%2)*2:stage*4+(spec%2)*2+2]]
-        crops=[idle(spec,stage)]+walk+jump
-        mean=np.mean([im.shape[0] for im in walk])
-        heights=[1.0]+[np.clip(im.shape[0]/mean,.94,1.06) for im in walk]+[.78,.94]
-        feats=[feature(im,h) for im,h in zip(crops,heights)]
-        for i,j in PAIRS:
-            chunks.append(offsets(crops[i],heights[i],flow(feats[i],feats[j]),heights[j]))
-            chunks.append(offsets(crops[j],heights[j],flow(feats[j],feats[i]),heights[i]))
-        print(name,stage,flush=True)
-    raw=b"".join(chunks)
-    rows.append((len(raw),base64.b64encode(zlib.compress(raw,9)).decode()))
-output=ROOT/"scripts/draco_pose_data.gd"
-out=["extends RefCounted","# Generated geometry metadata, NOT artwork. See tools/measure_motion.py.","const GRID:=13","const QUANTIZATION:=400.0","const PAIRS:=[Vector2i(1,2),Vector2i(2,3),Vector2i(3,4),Vector2i(4,1),Vector2i(0,1),Vector2i(0,2),Vector2i(0,3),Vector2i(0,4),Vector2i(0,5),Vector2i(5,6),Vector2i(0,6)]",f"const RAW_SIZE:={rows[0][0]}","const PACKED:=["]
-for length,payload in rows:
-    assert length==rows[0][0]
-    out.append('\t"'+payload+'",')
-out += ["]",""]
-output.write_text("\n".join(out))
-print("Wrote",output,output.stat().st_size,"bytes",flush=True)
+if __name__ == "__main__":
+    rows=[]
+    for spec,name in enumerate(NAMES):
+        chunks=[]
+        for stage in range(5):
+            walk=[crop_atlas("motion_walk_"+name,r) for r in regions["motion_walk_"+name][stage*4:stage*4+4]]
+            jump=[crop_atlas("motion_jump_"+JUMPS[spec//2],r) for r in regions["motion_jump_"+JUMPS[spec//2]][stage*4+(spec%2)*2:stage*4+(spec%2)*2+2]]
+            crops=[idle(spec,stage)]+walk+jump
+            mean=np.mean([im.shape[0] for im in walk])
+            heights=[1.0]+[np.clip(im.shape[0]/mean,.94,1.06) for im in walk]+[.78,.94]
+            feats=[feature(im,h) for im,h in zip(crops,heights)]
+            for i,j in PAIRS:
+                chunks.append(offsets(crops[i],heights[i],flow(feats[i],feats[j]),heights[j]))
+                chunks.append(offsets(crops[j],heights[j],flow(feats[j],feats[i]),heights[i]))
+            print(name,stage,flush=True)
+        raw=b"".join(chunks)
+        rows.append((len(raw),base64.b64encode(zlib.compress(raw,9)).decode()))
+    output=ROOT/"scripts/draco_pose_data.gd"
+    out=["extends RefCounted","# Generated geometry metadata, NOT artwork. See tools/measure_motion.py.","const GRID:=13","const QUANTIZATION:=400.0","const PAIRS:=[Vector2i(1,2),Vector2i(2,3),Vector2i(3,4),Vector2i(4,1),Vector2i(0,1),Vector2i(0,2),Vector2i(0,3),Vector2i(0,4),Vector2i(0,5),Vector2i(5,6),Vector2i(0,6)]",f"const RAW_SIZE:={rows[0][0]}","const PACKED:=["]
+    for length,payload in rows:
+        assert length==rows[0][0]
+        out.append('\t"'+payload+'",')
+    out += ["]",""]
+    output.write_text("\n".join(out))
+    print("Wrote",output,output.stat().st_size,"bytes",flush=True)

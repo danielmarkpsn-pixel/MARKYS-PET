@@ -54,5 +54,6 @@ func run()->void:
 	while w.shake_t<0 and guard<200:await physics_frame;guard+=1
 	await frames(18);await capture("13-secagem")
 	await frames(95);await capture("14-patas-secas")
-	ui.queue_free();await process_frame
+	ui.release_presentation_audio();await create_timer(.35).timeout
+	root.remove_child(ui);ui.queue_free();w=null;ui=null;await process_frame;await process_frame
 	quit()

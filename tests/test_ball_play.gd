@@ -13,8 +13,9 @@ func frames(n:int)->void:
 
 func gentle_throw(w,from_x:float,at:Vector2)->void:
 	w.prop.freeze=true
+	w.ball_depth=0.0
 	w.prop.position=Vector2(from_x,280)
-	w.pointer_down(w.prop.position)
+	w.pointer_down(w.ball_visual_position())
 	w.pointer_move(at)
 	# A held ball is released with no flick; real falling/rolling follows.
 	w.throw_velocity=Vector2.ZERO

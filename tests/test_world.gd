@@ -105,9 +105,11 @@ func run() -> void:
 	await frames(4)
 	w=ui.art.world
 	# Drop a ball from height and sample the velocity sign at ground impact.
-	w.prop.freeze=false
-	w.prop.position=Vector2(305,110)
-	w.prop.linear_velocity=Vector2(75,0)
+	w.prop.freeze=true
+	w.ball_depth=0.0
+	w.place_held_prop(Vector2(305,110))
+	await frames(2)
+	w.release_prop_physics(Vector2(75,0),0.0,Vector2(305,110))
 	var fell:=false
 	var bounced:=false
 	for i in range(90):
@@ -116,8 +118,9 @@ func run() -> void:
 		if fell and w.prop.linear_velocity.y < -20: bounced=true
 	verify(fell and bounced and w.prop.position.y<=w.FLOOR_Y,"ball falls, contacts floor and bounces")
 	w.prop.freeze=true
+	w.ball_depth=0.0
 	w.prop.position=Vector2(350,250)
-	w.pointer_down(w.prop.position)
+	w.pointer_down(w.ball_visual_position())
 	w.pointer_move(Vector2(285,200))
 	w.pointer_up(Vector2(285,200))
 	verify(w.chase_left>0 and not w.prop.freeze,"throw starts draco pursuit")

@@ -1,4 +1,5 @@
 extends RefCounted
+const FOLLOW_SECONDS:=.43
 const Personality=preload("res://scripts/draco_personality.gd")
 # Physical, reciprocal ball play. All times are elapsed foreground seconds;
 # the toy uses the existing rigid body rather than following a canned path.
@@ -6,7 +7,7 @@ static func observe_seconds(species:int,stage:int)->float:
 	return [.22,.35,.46,.18,.24,.52][clampi(species,0,5)]*[1.0,.83,1.0,1.15,1.35][clampi(stage,0,4)]
 
 static func prepare_seconds(species:int,stage:int)->float:
-	return [.18,.23,.25,.16,.19,.28][clampi(species,0,5)]*[1.0,.9,1.0,1.12,1.28][clampi(stage,0,4)]
+	return [.34,.40,.43,.32,.36,.47][clampi(species,0,5)]*[1.0,.9,1.0,1.12,1.28][clampi(stage,0,4)]
 
 static func run_scale(stage:int)->float:
 	return [1.20,1.52,1.39,1.22,1.04][clampi(stage,0,4)]
@@ -46,6 +47,12 @@ static func preparation(u:float,species:int,stage:int,side:float)->Dictionary:
 	var strength:float=age*[1.0,.86,.79,1.09,.95,.66][clampi(species,0,5)]
 	return {"oral":.40*load,"open":0.0,"eyes":.22*load,"look":Vector2(clampf(side,-1,1)*.78,.72),"look_mix":load*.87,"quiet":.35*load,"focus":load*.70,
 		"body":{"bob":2.7*load*strength,"tilt":-side*.065*load*strength,"scale":Vector2(1.0+.035*load*strength,1.0-.075*load*strength)}}
+
+static func pose_frame(prepare:float,strike:float)->int:
+	if strike>=0.0:
+		return 2 if strike<.14 else 3
+	if prepare<0.0:return -1
+	return 0 if prepare<.38 else 1
 
 # Ball contact from a real CC0 recorded thud (see
 # docs/SONS-FONTES-E-LICENCAS.md), pitched/gained by impact power.

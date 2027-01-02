@@ -12,6 +12,7 @@ signal refused(reason:String)
 signal meal_sound(kind:String,food:String)
 signal expression_sound(kind:String)
 signal ball_impact(power:float)
+signal ball_surface_contact(power:float,where:String)
 signal performance_stopped
 signal care_sound(kind:String,material:String)
 const FaceMotion=preload("res://scripts/draco_expression.gd")
@@ -76,6 +77,7 @@ var pending_tumble:=false
 const Personality=preload("res://scripts/draco_personality.gd")
 const Motion=preload("res://scripts/draco_motion.gd")
 const Intent=preload("res://scripts/draco_intent.gd")
+const RoomPhysics=preload("res://scripts/room_physics.gd")
 const BallPlay=preload("res://scripts/draco_ball_play.gd")
 
 const FLOOR_Y := 338.0
@@ -202,6 +204,22 @@ var ball_phase_left:=0.0
 var ball_return_x:=220.0
 var ball_prepare_duration:=.20
 var ball_prepare_side:=1.0
+var ball_depth:=0.0
+var ball_depth_velocity:=0.0
+var ball_return_depth:=0.0
+var ball_strike_t:=-1.0
+var ball_contact_point:=Vector2.ZERO
+var ball_contact_age:=-1.0
+var ball_surface_age:=-1.0
+var ball_surface_point:=Vector2.ZERO
+var ball_prev_vx:=0.0
+var ball_last_surface:=-10.0
+var ball_contacts:=0
+var ball_origin_depth:=0.0
+var ball_material:=""
+var ball_surface_kind:=""
+var ball_squash_axis:="vertical"
+var kick_stance:=0.0
 var care_kind := ""
 var food_refusal:=""
 var play_refusal:=""
@@ -242,8 +260,9 @@ func _ready() -> void:
 	walk_timer=Personality.idle_seconds(species,temperament_stage,bond,room,rng.randf())
 	# Bodies in layer 1 are scenery. Character and props collide with floor/walls.
 	make_wall(Vector2(220,FLOOR_Y+20),Vector2(480,40))
-	make_wall(Vector2(-12,190),Vector2(24,440))
-	make_wall(Vector2(452,190),Vector2(24,440))
+	var limits:=RoomPhysics.wall_limits(room)
+	make_wall(Vector2(limits.x-12,190),Vector2(24,440))
+	make_wall(Vector2(limits.y+12,190),Vector2(24,440))
 	make_wall(Vector2(220,-16),Vector2(480,32))
 	actor=CharacterBody2D.new()
 	actor.name="Animal"
@@ -265,6 +284,10 @@ func _ready() -> void:
 	prop.collision_mask=1
 	prop.mass=.20
 	prop.gravity_scale=1.0
+	prop.continuous_cd=RigidBody2D.CCD_MODE_CAST_SHAPE
+	prop.contact_monitor=true
+	prop.max_contacts_reported=4
+	prop.body_entered.connect(on_prop_collision)
 	prop.linear_damp=.55
 	prop.angular_damp=.75
 	var mat:=PhysicsMaterial.new()
@@ -286,6 +309,7 @@ func _ready() -> void:
 func make_wall(at: Vector2, extent: Vector2) -> void:
 	var wall:=StaticBody2D.new()
 	wall.position=at
+	wall.set_meta("surface","floor" if at.y>FLOOR_Y else "ceiling" if at.y<0 else "wall")
 	wall.collision_layer=1
 	wall.collision_mask=0
 	var shape:=CollisionShape2D.new()
@@ -328,14 +352,14 @@ func select_prop(kind: String, reveal:=true) -> void:
 		"soap","stock_wash": prop_home=Vector2(198,198)
 		"fruit","banquet","stock_food":
 			if room==1: prop_home=PANTRY_SHELF
-		"ball": prop_home=Vector2(354,275)
+		"ball": prop_home=Vector2(354,FLOOR_Y-RoomPhysics.RADIUS)
 		"magic": prop_home=Vector2(366,248)
 		"potion","stock_treatment": prop_home=Vector2(366,268)
 	prop.position=prop_home
 	var mat:=prop.physics_material_override
-	mat.bounce=.84 if kind=="ball" else .24
-	mat.friction=.16 if kind=="ball" else .65
-	prop.linear_damp=.12 if kind=="ball" else .55
+	mat.bounce=float(RoomPhysics.profile(room).bounce) if kind=="ball" else .24
+	mat.friction=float(RoomPhysics.profile(room).friction) if kind=="ball" else .65
+	prop.linear_damp=float(RoomPhysics.profile(room).damp) if kind=="ball" else .55
 	prop.angular_damp=.25 if kind=="ball" else .75
 	prop.mass=.16 if kind=="ball" else .20
 	(prop_shape.shape as CircleShape2D).radius=21.0 if kind=="ball" else 17.0
@@ -353,12 +377,32 @@ func select_prop(kind: String, reveal:=true) -> void:
 	else:
 		stock_hidden=false
 	ball_trail.clear()
+	ball_depth=.95 if kind=="ball" else 0.0;ball_depth_velocity=0.0;ball_strike_t=-1.0;ball_contact_age=-1.0;ball_surface_age=-1.0;ball_prev_vx=0.0;ball_contacts=0;ball_material="";ball_surface_kind="";ball_squash_axis="vertical"
 	ball_squash=0.0
 	ball_prev_vy=0.0
 	if kind=="ball":
-		prop.freeze=false
-		prop.sleeping=false
+		release_prop_physics(Vector2.ZERO,0.0,prop_home)
 	if drag=="prop": drag="";pressed=false
+
+func place_held_prop(at:Vector2)->void:
+	prop.position=at
+	prop.force_update_transform()
+	PhysicsServer2D.body_set_state(prop.get_rid(),PhysicsServer2D.BODY_STATE_TRANSFORM,global_transform*prop.transform)
+
+func release_prop_physics(velocity:Vector2,spin:float,at:Vector2=Vector2.INF)->void:
+	# Commit the held transform to the physics server before enabling dynamic
+	# motion. A frozen body which was resting on the floor otherwise sometimes
+	# restores its old contact transform on release instead of the finger pose.
+	prop.force_update_transform()
+	var released_transform:=prop.global_transform
+	if at.is_finite():
+		released_transform=global_transform*Transform2D(prop.rotation,at)
+		prop.global_transform=released_transform
+	prop.freeze=false
+	PhysicsServer2D.body_set_state(prop.get_rid(),PhysicsServer2D.BODY_STATE_TRANSFORM,released_transform)
+	prop.sleeping=false
+	prop.linear_velocity=velocity
+	prop.angular_velocity=spin
 
 func cancel_expression(interrupted:bool=true)->void:
 	if interrupted and expression_kind!="" and expression_voiced: performance_stopped.emit()
@@ -368,7 +412,7 @@ func cancel_expression(interrupted:bool=true)->void:
 	expression_voiced=false
 
 func expression_active()->bool:
-	return ball_phase=="prepare" or expression_kind!="" or (pressed and head_touch and drag in ["pet_pending","stroke"] and petting_strength>.015) or tactile_active() or (presented_food>.012 and drag=="prop" and food_refusal.is_empty() and not unwell)
+	return ball_phase=="prepare" or ball_strike_t>=0.0 or expression_kind!="" or (pressed and head_touch and drag in ["pet_pending","stroke"] and petting_strength>.015) or tactile_active() or (presented_food>.012 and drag=="prop" and food_refusal.is_empty() and not unwell)
 
 func expression_possible(kind:String="")->bool:
 	var placed_feather:=kind=="giggle" and drag=="prop" and prop_kind=="feather"
@@ -807,12 +851,12 @@ func visual_feet() -> Vector2:
 		return bath_frame().feet
 	if room==2 and perch_progress>0:
 		var u:=smoothstep(0,1,perch_progress)
-		return (actor.position-Vector2(0,depth*34.0)).lerp(TUB_FEET,u)
+		return (RoomPhysics.project(room,actor.position,depth)).lerp(TUB_FEET,u)
 	if room==0 and rest_progress>0:
 		# Choreographed climb onto the illustrated bed after walking over.
 		var u:=smoothstep(0.0,1.0,rest_progress)
-		return (actor.position-Vector2(0,depth*34.0)).lerp(BED_CONTACT,u)-Vector2(0,sin(PI*u)*16.0)
-	return actor.position-Vector2(0,depth*34.0)
+		return (RoomPhysics.project(room,actor.position,depth)).lerp(BED_CONTACT,u)-Vector2(0,sin(PI*u)*16.0)
+	return RoomPhysics.project(room,actor.position,depth)
 
 func visual_scale() -> float:
 	# Keep broad adult elemental wings within the mattress and scene instead
@@ -820,7 +864,7 @@ func visual_scale() -> float:
 	var bed_scale:=.64 if temperament_stage>=3 else .70 if temperament_stage==2 else .76
 	if room==2 and bath_jump_t>=0.0:return lerpf(bath_from_scale,bath_to_scale,float(bath_frame().travel))
 	if room==2 and perch_progress>0:return .74
-	return lerpf(1.0-depth*.10,bed_scale,rest_progress) if room==0 else 1.0-depth*.10
+	return lerpf(RoomPhysics.scale_at(room,depth),bed_scale,rest_progress) if room==0 else RoomPhysics.scale_at(room,depth)
 
 func is_airborne() -> bool:
 	return is_instance_valid(actor) and (actor.position.y<FLOOR_Y-2.5)
@@ -1035,16 +1079,16 @@ func _physics_process(delta: float) -> void:
 	# Ball life: trail, bounce squash and a draco that watches it even at rest.
 	if prop_kind=="ball" and is_instance_valid(prop):
 		if prop.linear_velocity.length()>90.0:
-			ball_trail.push_front(prop.position)
+			ball_trail.push_front(ball_visual_position())
 			if ball_trail.size()>14: ball_trail.pop_back()
 		elif not ball_trail.is_empty():
 			ball_trail.pop_back()
-		if ball_prev_vy>260.0 and prop.linear_velocity.y<40.0 and prop.position.y>FLOOR_Y-46.0:
-			ball_squash=clampf(ball_prev_vy/900.0,.25,.8)
-		ball_prev_vy=prop.linear_velocity.y
+		step_ball_surface(delta)
+		if pressed and drag=="prop" and ball_allowed() and absf(prop.position.x-actor.position.x)>65.0:
+			facing=signf(prop.position.x-actor.position.x)
 		ball_squash=maxf(0.0,ball_squash-delta*5.5)
 		watch_ball=ball_allowed() and not pressed and care_kind=="" and (ball_phase!="" or (not expression_active() and prop.linear_velocity.length()>55.0))
-		if watch_ball and ball_phase!="prepare" and absf(prop.position.x-actor.position.x)>24.0 and absf(actor.velocity.x)<12.0 and chase_left<=0 and ball_phase!="invite":
+		if watch_ball and ball_phase!="prepare" and ball_strike_t<0.0 and absf(prop.position.x-actor.position.x)>24.0 and absf(actor.velocity.x)<12.0 and chase_left<=0 and ball_phase!="invite":
 			facing=signf(prop.position.x-actor.position.x)
 		step_ball_round(delta)
 	else: watch_ball=false
@@ -1120,7 +1164,7 @@ func _physics_process(delta: float) -> void:
 	if (absf(actor.velocity.x)>8 or absf(depth-old_depth)>.012) and not airborne_now and not jump_queued and not resting:
 		if absf(actor.velocity.x)>8: facing=signf(actor.velocity.x)
 		moving=true
-		gait+=(travelled+absf(depth-old_depth)*34.0)/Motion.stride(float(element_profile.get("stride",18.0)),temperament_stage)
+		gait+=(travelled+absf(depth-old_depth)*float(RoomPhysics.profile(room).span))/Motion.stride(float(element_profile.get("stride",18.0)),temperament_stage)
 		var step:=floori(gait)
 		if step>last_step:
 			footsteps+=step-last_step
@@ -1143,8 +1187,65 @@ func _physics_process(delta: float) -> void:
 	if prop_kind!="" and drag!="prop" and (prop.position.y>420 or prop.position.x< -20 or prop.position.x>460):
 		select_prop(prop_kind)
 
+func ball_visual_position()->Vector2:
+	return RoomPhysics.ball_projection(room,prop.position,ball_depth)
+
+func ball_ground_point()->Vector2:
+	return Vector2(prop.position.x,RoomPhysics.plane(room,ball_depth))
+
+func on_prop_collision(body:Node)->void:
+	if not foreground or prop_kind!="ball" or not is_instance_valid(prop) or prop.freeze:return
+	var where:=str(body.get_meta("surface","wall"))
+	var speed:=absf(ball_prev_vy) if where in ["floor","ceiling"] else absf(ball_prev_vx)
+	ball_surface_event(speed,where)
+
+func ball_surface_event(speed:float,where:String)->void:
+	# A body_entered signal or corroborating rebound velocity is a physical
+	# collision. A stationary resting ball does not repeatedly produce Foley.
+	if speed<22.0 or motion_clock-ball_last_surface<.09:return
+	var power:=clampf(speed/450.0,.08,1)
+	ball_last_surface=motion_clock;ball_contacts+=1
+	ball_surface_age=0.0
+	ball_surface_kind=where
+	ball_squash_axis="horizontal" if where=="wall" else "vertical"
+	ball_surface_point=ball_ground_point() if where=="floor" else ball_visual_position()
+	ball_squash=maxf(ball_squash,power*.65)
+	var material:=RoomPhysics.material(room,prop.position.x,ball_depth)
+	ball_surface_contact.emit(power*float(material.sound),where)
+
+func step_ball_surface(delta:float)->void:
+	if ball_contact_age>=0:
+		ball_contact_age+=delta
+		if ball_contact_age>.45:ball_contact_age=-1.0
+	if ball_surface_age>=0:
+		ball_surface_age+=delta
+		if ball_surface_age>.36:ball_surface_age=-1.0
+	if prop.freeze:
+		ball_prev_vy=0.0;ball_prev_vx=0.0
+		return
+	var depth_motion:=RoomPhysics.advance_depth(ball_depth,ball_depth_velocity,delta,room)
+	ball_depth=depth_motion.x;ball_depth_velocity=depth_motion.y
+	var ground_mat:=RoomPhysics.material(room,prop.position.x,ball_depth)
+	if ball_material!=str(ground_mat.name):
+		ball_material=str(ground_mat.name)
+		prop.physics_material_override.bounce=float(ground_mat.bounce)
+		prop.physics_material_override.friction=float(ground_mat.friction)
+		prop.linear_damp=float(ground_mat.damp)
+	var v:=prop.linear_velocity
+	var grounded:=prop.position.y>=FLOOR_Y-RoomPhysics.RADIUS-3
+	var landed:=grounded and ball_prev_vy>82.0 and v.y<35.0
+	var limits:=RoomPhysics.wall_limits(room)
+	var touched_wall:bool=(prop.position.x<limits.x+RoomPhysics.RADIUS+4 or prop.position.x>limits.y-RoomPhysics.RADIUS-4) and absf(ball_prev_vx)>80.0 and signf(v.x)!=signf(ball_prev_vx)
+	if landed or touched_wall:
+		ball_surface_event(ball_prev_vy if landed else absf(ball_prev_vx),"floor" if landed else "wall")
+	if grounded and absf(v.y)<80.0:
+		prop.linear_velocity.x=RoomPhysics.ground_speed(v.x,delta,room,prop.position.x,ball_depth)
+		if absf(prop.linear_velocity.x)<4:prop.linear_velocity.x=0.0
+		prop.angular_velocity=lerpf(prop.angular_velocity,prop.linear_velocity.x/RoomPhysics.RADIUS,1-exp(-delta*14.0))
+	ball_prev_vy=v.y;ball_prev_vx=v.x
+
 func ball_allowed()->bool:
-	return foreground and not sleep_goal and not unwell and energy>=30 and play_refusal.is_empty() and not balance.holds_body()
+	return foreground and not sleep_goal and perch_progress<.02 and bath_jump_t<0 and shake_t<0 and not unwell and energy>=30 and play_refusal.is_empty() and not balance.holds_body()
 
 func cancel_ball_round()->void:
 	# Keep the physical ball where it is. Interrupting a round never pays out.
@@ -1153,6 +1254,7 @@ func cancel_ball_round()->void:
 		active_move=false
 	ball_phase=""
 	ball_phase_left=0.0
+	ball_strike_t=-1.0
 	chase_left=0.0
 	watch_ball=false
 	if expression_kind in ["ball_pass","ball_invite"]: cancel_expression()
@@ -1164,6 +1266,7 @@ func begin_ball_round(from_x:float)->bool:
 	interrupt_gesture()
 	clear_stubborn()
 	ball_return_x=clampf(from_x,24.0,ROOM_WIDTH-24.0)
+	ball_return_depth=ball_origin_depth
 	ball_phase="watch"
 	ball_phase_left=BallPlay.observe_seconds(species,temperament_stage)
 	chase_left=BallPlay.round_seconds(species,temperament_stage)
@@ -1173,11 +1276,22 @@ func begin_ball_round(from_x:float)->bool:
 	instruction.emit("Observando a bola..." if temperament_stage>=3 else "Lá vai a bola!")
 	return true
 
+func kick_distance()->float:
+	# Real painted contact point provided by the visual rig; standalone worlds
+	# without an art node use the same original reach calibration.
+	return kick_stance*visual_scale() if kick_stance>0 else BallPlay.reach(body_width)*.60
+
 func ball_reachable()->bool:
-	return not prop.freeze and not is_airborne() and not jump_queued and prop.position.y>=actor.position.y-64.0 and absf(prop.position.x-actor.position.x)<=BallPlay.reach(body_width)
+	var separation:=absf(prop.position.x-actor.position.x)
+	return not prop.freeze and not is_airborne() and not jump_queued and prop.position.y>=actor.position.y-48.0 and absf(separation-kick_distance())<24.0 and absf(depth-ball_depth)<.18
 
 func step_ball_round(delta:float)->void:
 	if ball_phase=="": return
+	if ball_strike_t>=0:
+		ball_strike_t+=delta
+		if ball_strike_t>=BallPlay.FOLLOW_SECONDS:
+			ball_strike_t=-1.0
+			if ball_phase=="return": begin_expression("ball_pass")
 	ball_phase_left=maxf(0,ball_phase_left-delta)
 	if ball_phase in ["watch","seek","prepare"]:
 		chase_left=maxf(0,chase_left-delta)
@@ -1193,14 +1307,15 @@ func step_ball_round(delta:float)->void:
 		"seek":
 			var predicted:=clampf(prop.position.x+prop.linear_velocity.x*.23,24.0,ROOM_WIDTH-24.0)
 			var side:=signf(BallPlay.return_velocity(predicted,ball_return_x,actor.position.x,species,temperament_stage).x)
-			var approach:=clamp_destination(predicted-side*BallPlay.reach(body_width)*.60)
+			var approach:=clamp_destination(predicted-side*kick_distance())
 			# Near a wall, there may be no room on the preferred side. Use
 			# the nearest legal stance rather than walking through scenery.
-			if absf(approach-predicted)<10 or signf(predicted-approach)!=side:
+			if absf(approach-predicted)<10 or signf(predicted-approach)!=side or absf(absf(approach-predicted)-kick_distance())>23.0:
 				side=signf(predicted-actor.position.x)
 				if side==0: side=visual_facing
-				approach=clamp_destination(predicted-side*BallPlay.reach(body_width)*.60)
+				approach=clamp_destination(predicted-side*kick_distance())
 			target_x=approach
+			target_depth=ball_depth
 			# Don't fake contact with a fast airborne ball. Plant the feet first.
 			if ball_reachable() and prop.linear_velocity.length()<125 and absf(actor.velocity.x)<38 and absf(actor.position.x-approach)<BallPlay.reach(body_width)*.38:
 				ball_prepare_side=signf(prop.position.x-actor.position.x)
@@ -1210,15 +1325,22 @@ func step_ball_round(delta:float)->void:
 				ball_prepare_duration=BallPlay.prepare_seconds(species,temperament_stage)
 				ball_phase_left=ball_prepare_duration
 				ball_phase="prepare"
+				actor.velocity.x=0.0
 		"prepare":
 			if not ball_reachable() or prop.linear_velocity.length()>150:
 				ball_phase="seek"
 				return
 			if ball_phase_left<=0:
 				var velocity:=BallPlay.return_velocity(prop.position.x,ball_return_x,actor.position.x,species,temperament_stage)
+				if signf(velocity.x)!=ball_prepare_side:velocity.x=ball_prepare_side*absf(velocity.x)
 				prop.apply_central_impulse((velocity-prop.linear_velocity)*prop.mass)
-				prop.apply_torque_impulse(velocity.x*.48)
+				prop.angular_velocity=velocity.x/RoomPhysics.RADIUS
+				ball_depth_velocity=clampf((ball_return_depth-ball_depth)*1.35,-.7,.7)
+				ball_contact_point=ball_visual_position()
+				ball_contact_age=0.0
+				ball_strike_t=0.0
 				ball_squash=.65
+				ball_squash_axis="kick"
 				ball_phase="return"
 				ball_phase_left=BallPlay.return_seconds(temperament_stage)
 				chase_left=0.0
@@ -1228,7 +1350,7 @@ func step_ball_round(delta:float)->void:
 				# reward even if refreshing needs interrupts this round.
 				ball_impact.emit(clampf(absf(velocity.x)/235.0,0,1))
 				interaction.emit("ball_hit")
-				if ball_allowed() and ball_phase=="return": begin_expression("ball_pass")
+
 		"return":
 			if ball_phase_left<=0 and not expression_active():
 				ball_phase="invite"
@@ -1242,7 +1364,11 @@ func step_ball_round(delta:float)->void:
 
 func prop_near(p: Vector2) -> bool:
 	if stock_hidden: return false
-	return prop_kind!="" and is_instance_valid(prop) and p.distance_to(prop.position)<37
+	if prop_kind=="" or not is_instance_valid(prop):return false
+	if prop_kind=="ball":
+		if ball_depth>depth+.08 and body_near(p):return false
+		return p.distance_to(ball_visual_position())<RoomPhysics.RADIUS*RoomPhysics.scale_at(room,ball_depth)+10.0
+	return p.distance_to(prop.position)<37
 
 func body_near(p: Vector2) -> bool:
 	var foot:=visual_feet()
@@ -1611,7 +1737,7 @@ func request_room_object(key:String)->void:
 		return
 	var aim:=RoomObjects.approach(room,key)
 	walk_to(aim.x,false)
-	target_depth=RoomObjects.floor_depth(aim)
+	target_depth=RoomPhysics.touch_depth(room,aim.y)
 	pending_scene=key
 	walk_timer=6.0
 	instruction.emit("O Felidraco vai até o objeto...")
@@ -1681,7 +1807,10 @@ func pointer_down(p: Vector2) -> void:
 	care_kind=""
 	if prop_near(p):
 		drag="prop"
-		prop_grab_offset=prop.position-p
+		prop_grab_offset=(ball_visual_position() if prop_kind=="ball" else prop.position)-p
+		if prop_kind=="ball":
+			ball_origin_depth=ball_depth
+			ball_depth_velocity=0.0
 		prop_return_duration=0;prop_spawn=1.0
 		feather_travel=0
 		# A presented fruit, soap or crystal captures attention instead of
@@ -1691,6 +1820,7 @@ func pointer_down(p: Vector2) -> void:
 		chase_left=0
 		walk_timer=2.8
 		prop.freeze=true
+		place_held_prop(prop.position)
 		prop.linear_velocity=Vector2.ZERO
 		prop.angular_velocity=0
 		if prop_kind in ["soap","stock_wash"]: instruction.emit("Esfregue o sabonete no corpo do Felidraco.")
@@ -1737,7 +1867,13 @@ func pointer_move(p: Vector2) -> void:
 	elif drag=="prop":
 		var old:=prop.position
 		var aim:=p+prop_grab_offset
-		prop.position=Vector2(clampf(aim.x,19,421),clampf(aim.y,20,FLOOR_Y-15))
+		if prop_kind=="ball":
+			ball_depth=RoomPhysics.ball_drag_depth(room,aim,ball_depth)
+			var physical:=RoomPhysics.ball_unproject(room,aim,ball_depth)
+			var limits:=RoomPhysics.wall_limits(room)
+			place_held_prop(Vector2(clampf(physical.x,limits.x+RoomPhysics.RADIUS,limits.y-RoomPhysics.RADIUS),clampf(physical.y,20,FLOOR_Y-RoomPhysics.RADIUS)))
+		else:
+			place_held_prop(Vector2(clampf(aim.x,19,421),clampf(aim.y,20,FLOOR_Y-15)))
 		# Inertia follows the actual drag rather than a looping wobble.
 		prop.rotation=lerpf(prop.rotation,clampf(throw_velocity.x/1800.0,-.32,.32),.32)
 		if prop_kind in ["soap","stock_wash"]: wash_stroke(old,prop.position)
@@ -1799,18 +1935,17 @@ func pointer_up(p: Vector2) -> void:
 			else: instruction.emit("Espuma completa! Toque em Enxaguar.")
 			return_prop()
 		else:
-			prop.freeze=false
-			prop.sleeping=false
 			var release_age:=maxf(0,Time.get_ticks_msec()/1000.0-last_motion_time)
 			var release_velocity:=throw_velocity*exp(-release_age*12.0)
-			prop.linear_velocity=release_velocity.limit_length(550)
-			prop.angular_velocity=release_velocity.x/24
+			release_prop_physics(release_velocity.limit_length(550),release_velocity.x/24,prop.position)
 			if kind=="ball":
+				ball_depth_velocity=clampf(-release_velocity.y/1100.0,-.55,.55)
+				ball_prev_vy=prop.linear_velocity.y;ball_prev_vx=prop.linear_velocity.x
 				if not ball_allowed(): reject(play_refusal if not play_refusal.is_empty() else "sick" if unwell else "tired")
 				else: begin_ball_round(origin_pointer.x)
 			else: instruction.emit("O objeto caiu. Pegue-o novamente.")
 	elif held=="walk":
-		target_depth=RoomObjects.floor_depth(p)
+		target_depth=RoomPhysics.touch_depth(room,p.y)
 		walk_to(p.x)
 
 # Repeated side-to-side drag reversals, rather than a single ordinary lift.

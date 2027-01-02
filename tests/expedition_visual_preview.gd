@@ -36,4 +36,5 @@ func run()->void:
  await create_timer(.32).timeout
  b.snapshot=b.sim.snapshot();b.set_paused(true);b.paused=false;b.set_process(false);b.queue_redraw()
  await capture("07-airborne")
- ui.release_presentation_audio();ui.queue_free();await process_frame;quit()
+ ui.release_presentation_audio();await create_timer(.35).timeout
+ root.remove_child(ui);ui.queue_free();b=null;ui=null;await process_frame;await process_frame;quit()

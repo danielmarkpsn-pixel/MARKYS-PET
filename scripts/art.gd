@@ -37,6 +37,16 @@ const MEAL_FOOD_1:=preload("res://assets/meal_food_1.webp")
 const MEAL_FOOD_2:=preload("res://assets/meal_food_2.webp")
 const Meal=preload("res://scripts/draco_meal.gd")
 const CareMotion=preload("res://scripts/draco_care_motion.gd")
+const RoomPhysics=preload("res://scripts/room_physics.gd")
+const BallPlay=preload("res://scripts/draco_ball_play.gd")
+const KickData=preload("res://scripts/kick_pose_data.gd")
+const KickMotion=preload("res://scripts/kick_pose_motion.gd")
+const ROOM_BALLS=preload("res://assets/room_balls_61.webp")
+const BALL_REGIONS:=[Rect2(43,29,433,434),Rect2(543,31,434,432),Rect2(1045,30,446,435),Rect2(44,527,430,441),Rect2(552,523,433,442),Rect2(1084,580,388,310)]
+var kick_motion:RefCounted
+var kick_textures:Dictionary={}
+var kick_texture_order:Array[String]=[]
+
 const BathMotion=preload("res://scripts/bath_choreography.gd")
 const CARE_SERVINGS=preload("res://assets/care_servings.webp")
 const BIRTH_CRACKS=preload("res://assets/birth_cracks.webp")
@@ -275,6 +285,8 @@ func sync_movement_metrics()->void:
 		load_movement()
 		var metrics:=motion_metrics()
 		world.set_body_metrics(metrics.x,metrics.y)
+		var strike:=kick_pose(3,false)
+		world.kick_stance=clampf(float(strike.size.x)*growth_scale()*.44+RoomPhysics.RADIUS*.78,50.0,112.0)
 
 func form_sprite() -> Dictionary:
 	if stage>=4 and guardian_atlas!=null and guardian_regions.size()==6:
@@ -711,19 +723,21 @@ func _draw() -> void:
 			var feet:Vector2=world.visual_feet()
 			# The shadow stays on the floor (or the bed), not the lifted sprite.
 			var altitude:=float(world.bath_frame().get("lift",0.0)) if room==2 and world.bath_jump_t>=0.0 else maxf(0,WorldScript.FLOOR_Y-world.actor.position.y)
-			var plane_y:float=WorldScript.FLOOR_Y-world.depth*34.0
+			var plane_y:float=RoomPhysics.plane(room,world.depth)
 			var shadow_y:float=lerpf(plane_y,WorldScript.BED_CONTACT.y,smoothstep(0.0,1.0,world.rest_progress)) if room==0 else lerpf(plane_y,205.0,world.perch_progress) if room==2 else plane_y
 			var shadow_alpha:=clampf(1-(altitude+maxf(0,-bob))/250,.17,1)
 			for i in range(5):
 				oval(Vector2(feet.x,shadow_y),Vector2((60-i*8)*shadow_alpha,13-i*1.5),Color(.04,.10,.13,.073*shadow_alpha))
-		if mode=="pet" and is_instance_valid(world) and not reduce_motion: draw_footstep_trail()
+		if mode=="pet" and is_instance_valid(world):
+			if not reduce_motion:draw_footstep_trail()
+			if world.prop_kind=="ball" and world.ball_depth>world.depth+.05 and world.drag!="prop":draw_prop(sc)
 		draw_set_transform(anchor*sc,spin,sc*scale_factor*squash*Vector2(direction,1))
 		if pet_atlas!=null and pet_regions.size()==6: sprite_pet()
 		else: creature()
 		draw_set_transform(Vector2.ZERO,0,sc)
 	if mode=="pet" and is_instance_valid(world):
 		draw_room_activity(true)
-		draw_prop(sc)
+		if world.prop_kind!="ball" or world.ball_depth<=world.depth+.05 or world.drag=="prop":draw_prop(sc)
 		draw_care_effects(sc)
 		if world.pressed and world.head_touch and world.drag in ["pet_pending","stroke"] and world.petting_strength>.02:
 			# Fine tactile feedback right under the real moving finger;
@@ -816,6 +830,8 @@ func advance_life(delta:float)->void:
 		care=world.care_kind
 		meal=world.meal_pose if world.meal_active() else {}
 		expression=world.expression_frame() if not world.meal_active() else {}
+		if world.watch_ball and world.expression_kind in ["ball_pass","ball_invite"] and not expression.is_empty():
+			expression["look_mix"]=0.0
 		if world.refusal_left>0: expression=world.refusal_frame()
 		progress=world.care_progress()
 		gesture=sin(PI*world.gesture_progress()) if world.gesture_kind!="" else 0.0
@@ -823,13 +839,13 @@ func advance_life(delta:float)->void:
 		var target:=Vector2.ZERO
 		var attentive:=false
 		if world.pressed:
-			target=world.prop.position if world.drag=="prop" else world.pointer
+			target=(world.ball_visual_position() if world.prop_kind=="ball" else world.prop.position) if world.drag=="prop" else world.pointer
 			attentive=true
 		elif world.pending_scene!="" or world.room_focus!="":
 			target=RoomObjects.point(room,world.pending_scene if world.pending_scene!="" else world.room_focus)
 			attentive=true
 		elif care!="" or world.watch_ball or world.inspection_pending:
-			target=world.prop.position
+			target=world.ball_visual_position() if world.prop_kind=="ball" else world.prop.position
 			attentive=true
 		if attentive and not resting:
 			tracking=true
@@ -1099,6 +1115,59 @@ func motion_plan()->Dictionary:
 		return PoseMotion.cycle_plan(world.gait,world.walk_presence)
 	return {}
 
+func kick_plan()->Dictionary:
+	if not is_instance_valid(world) or not world.foreground:return {}
+	if world.ball_phase=="prepare":
+		var u:float=clampf(1-world.ball_phase_left/maxf(.01,world.ball_prepare_duration),0,1)
+		if u<.28:return KickMotion.pair_plan(0,1,u/.28)
+		if u<.75:return KickMotion.pair_plan(1,2,(u-.28)/.47)
+		return KickMotion.pair_plan(2,3,(u-.75)/.25)
+	if world.ball_strike_t>=0:
+		var u:float=world.ball_strike_t
+		if u<.18:return KickMotion.pair_plan(3,4,u/.18)
+		return KickMotion.pair_plan(4,0,(u-.18)/(BallPlay.FOLLOW_SECONDS-.18))
+	return {}
+
+func kick_pose(id:int,load_texture:bool=true)->Dictionary:
+	if id==0:return motion_pose(0)
+	var entry:Dictionary=KickData.ATLAS[species][stage]
+	var path:String=entry.path
+	var tex:Texture2D
+	if load_texture:
+		if not kick_textures.has(path):kick_textures[path]=load(path)
+		kick_texture_order.erase(path);kick_texture_order.append(path)
+		while kick_texture_order.size()>3:kick_textures.erase(kick_texture_order.pop_front())
+		tex=kick_textures[path]
+	var region:Rect2=entry.regions[id-1]
+	var ratio:float=entry.heights[id]
+	var base_height:=Motion.height(stage)
+	# One scale for the entire sequence, with a shared floor baseline.
+	var max_width:=0.0
+	for i in range(4):
+		var r:Rect2=entry.regions[i]
+		max_width=maxf(max_width,float(entry.heights[i+1])*r.size.x/r.size.y)
+	if is_instance_valid(world):
+		base_height=minf(base_height,(world.room_margin-9.0)*2.0/(maxf(1,max_width)*growth_scale()*1.06))
+	var h:=base_height*ratio
+	return {"tex":tex,"region":region,"height":h,"resting":false,"source":"kick","ratio":ratio,"size":Vector2(h*region.size.x/region.size.y,h)}
+
+func kick_size(plan:Dictionary,base:Vector2)->Vector2:
+	var result:=base
+	for k in range(plan.targets.size()):
+		var target:Vector2=kick_pose(int(plan.targets[k])).size
+		result+=(target-base)*float(plan.weights[k])
+	return result
+
+func render_kick(plan:Dictionary,selected:Dictionary,rect:Rect2,tint:Color)->bool:
+	if kick_motion==null:kick_motion=KickMotion.new()
+	if not kick_motion.load_species(species):return false
+	var tex:Texture2D=selected.tex
+	kick_motion.prepare(selected.region,Vector2(tex.get_size()))
+	var base:Vector2=selected.size
+	var mesh:ArrayMesh=kick_motion.deform(species,stage,plan,base,rect.size,base.y/maxf(.01,float(selected.ratio)))
+	draw_mesh(mesh,tex,Transform2D(0,rect.size,0,rect.position),tint)
+	return true
+
 func motion_blended_size(plan:Dictionary,base:Vector2)->Vector2:
 	var result:=base
 	for k in range(plan.targets.size()):
@@ -1150,8 +1219,11 @@ func draw_living_sprite(tex:Texture2D,region:Rect2,rect:Rect2,modulate_color:Col
 
 func sprite_pet() -> void:
 	var selected:=presentation_selection()
-	var plan:=motion_plan()
-	if not plan.is_empty():
+	var strike:=kick_plan()
+	var plan:=motion_plan() if strike.is_empty() else {}
+	if not strike.is_empty():
+		selected=kick_pose(int(strike.pose))
+	elif not plan.is_empty():
 		selected=motion_pose(int(plan.pose))
 	var tex:Texture2D=selected.tex
 	var region:Rect2=selected.region
@@ -1161,7 +1233,10 @@ func sprite_pet() -> void:
 		var crouch_height:float=motion_pose(5).height
 		h=lerpf(minf(crouch_height,h*1.12),h,smoothstep(.53,1.0,world.rest_progress))
 	var w:=h*region.size.x/region.size.y
-	if not plan.is_empty():
+	if not strike.is_empty():
+		var blended:=kick_size(strike,Vector2(w,h))
+		w=blended.x;h=blended.y
+	elif not plan.is_empty():
 		var blended:=motion_blended_size(plan,Vector2(w,h))
 		w=blended.x
 		h=blended.y
@@ -1185,7 +1260,9 @@ func sprite_pet() -> void:
 			var a:=TAU*i/sparks+t*.6
 			light.a=.20+.14*sin(t*3+i)
 			sigil(Vector2(cos(a)*w*.62,sin(a)*h*.43+91-h*.5),3+stage*2,light)
-	if plan.is_empty() or not render_motion(plan,selected,rect,modulate_color):
+	if not strike.is_empty():
+		if not render_kick(strike,selected,rect,modulate_color):draw_texture_rect_region(tex,rect,region,modulate_color)
+	elif plan.is_empty() or not render_motion(plan,selected,rect,modulate_color):
 		draw_living_sprite(tex,region,rect,modulate_color,selected.source)
 		if selected.source=="growth": draw_oral_cavity(rect,modulate_color)
 	if cosmetic_style!="none" and not is_resting: draw_cosmetic(w,h)
@@ -1471,16 +1548,28 @@ func draw_prop(sc: Vector2) -> void:
 			var c:=Color(1,.88,.55,.30+.45*f)
 			star(q,2.2+2.6*f,c,4)
 	if world.meal_active() and not world.meal_pose.get("visible",true): return
-	var p:Vector2=world.prop.position
+	var p:Vector2=world.ball_visual_position() if world.prop_kind=="ball" else world.prop.position
 	var dragging:bool=world.drag=="prop"
 	var kind:String=world.prop_kind
 	var alt:=maxf(0,WorldScript.FLOOR_Y-p.y)
 	if kind=="ball":
-		for j in range(world.ball_trail.size()):
-			var tp:Vector2=world.ball_trail[j]
-			var fade:=1.0-float(j)/maxf(1.0,float(world.ball_trail.size()))
-			star(tp,3.0+5.0*fade,Color(1,.88,.48,.55*fade),4)
-	oval(Vector2(p.x,WorldScript.FLOOR_Y),Vector2(19*maxf(.3,1-alt/220),5),Color(.1,.14,.13,.19))
+		var size_factor:=RoomPhysics.scale_at(room,world.ball_depth)
+		var ground:Vector2=world.ball_ground_point()
+		var height:=maxf(0,ground.y-p.y-RoomPhysics.RADIUS*size_factor)
+		for i in range(3):
+			oval(ground,Vector2(24-i*4,7-i*1.4)*size_factor*maxf(.34,1-height/165),Color(.07,.10,.09,.09*maxf(.35,1-height/200)))
+		# Short contact effects live on the actual ground rather than following the toy.
+		if not reduce_motion and world.ball_surface_age>=0 and world.ball_surface_kind=="floor":
+			var u:float=world.ball_surface_age/.36
+			if room==3 and RoomPhysics.material(room,world.prop.position.x,world.ball_depth).step=="grass":
+				var side:=20+u*34
+				draw_texture_rect_region(ROOM_BALLS,Rect2(world.ball_surface_point-Vector2(side*.5,side*.85),Vector2(side,side)),BALL_REGIONS[5],Color(1,1,1,.7*(1-u)))
+			for i in range(5):
+				var side:=1.0 if i%2==0 else -1.0
+				var q:Vector2=world.ball_surface_point+Vector2(side*(3+i*2)*u*2,-sin(u*PI)*(3+i))
+				oval(q,Vector2(2.4,1.5)*(1+u),Color(.65,.78,.42,.44*(1-u)) if room==3 else Color(.9,.84,.70,.35*(1-u)))
+	else:
+		oval(Vector2(p.x,WorldScript.FLOOR_Y),Vector2(19*maxf(.3,1-alt/220),5),Color(.1,.14,.13,.19))
 	if kind=="ball" and world.ball_phase=="invite" and not dragging:
 		# The next playable touch target is visible without covering the pet.
 		var shimmer:=.5+.5*sin(world.motion_clock*4.0)
@@ -1488,6 +1577,7 @@ func draw_prop(sc: Vector2) -> void:
 	if world.prop.freeze and not dragging and world.care_kind=="" and world.prop_return_duration<=0 and world.refusal_left<=0:
 		draw_arc(p,24+sin(t*3)*2,0,TAU,32,Color("#ffebbbbd"),2.2,true)
 	var item_scale:=sc*lerpf(.35,1.0,smoothstep(0.0,1.0,world.prop_spawn))
+	if kind=="ball":item_scale*=RoomPhysics.scale_at(room,world.ball_depth)
 	if world.meal_active() and not world.meal_liquid and world.meal_side<0: item_scale.x=-item_scale.x
 	draw_set_transform(p*sc,world.prop.rotation,item_scale)
 	match kind:
@@ -1500,7 +1590,15 @@ func draw_prop(sc: Vector2) -> void:
 				paint_serving((58.0 if row==1 else 56.0)*care_item_scale(),row,level,tint)
 			else: paint_fruit(50.0*care_item_scale(),world.meal_food)
 		"ball":
-			paint_item("ball",46.0,world.ball_squash)
+			var compression:float=world.ball_squash
+			var vertical:bool=world.ball_squash_axis=="vertical"
+			var shape:=Vector2(1+.22*compression,1-.26*compression) if vertical else Vector2(1-.26*compression,1+.22*compression)
+			var shift:=Vector2(0,5.4*compression) if vertical else Vector2(signf(p.x-220)*5.4*compression,0) if world.ball_squash_axis=="horizontal" else Vector2.ZERO
+			# Deform along the world collision normal, then rotate the artwork
+			# inside that envelope so the seams roll without the squash spinning.
+			var transform:=Transform2D(0.0,item_scale*shape,0.0,p*sc+shift*item_scale)*Transform2D(world.prop.rotation,Vector2.ZERO)
+			draw_set_transform_matrix(transform)
+			draw_texture_rect_region(ROOM_BALLS,Rect2(-21,-21,42,42),BALL_REGIONS[clampi(room,0,4)])
 		"fruit":
 			paint_fruit(48.0*care_item_scale(),world.meal_food)
 		"banquet":

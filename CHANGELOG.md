@@ -1,3 +1,10 @@
+## v0.61 — Bola, profundidade e movimentos da casa
+
+- 72 poses pintadas em seis atlas: três faixas de crescimento, seis espécies, quatro quadros exclusivos de preparação, pata erguida, chute e recuperação. Malhas de interpolação com correspondência medida, sem duplicar silhuetas.
+- Cinco bolas ilustradas e um efeito de grama, física real de restituição, atrito, rolagem, colisão contínua e som de contato associadas à superfície. A bola acompanha o plano de profundidade e o Felidraco se aproxima da posição real, olha, chuta e aguarda a devolução.
+- Projeção, sombras e ordem de desenho em profundidade, limites físicos por cômodo e materiais distintos no centro e nas bordas da área de circulação.
+- Teste automatizado da física, 72 quadros e sequência real de contato; captura de cada fase e de cinco cômodos no CI. Ajuste do encerramento das capturas das Expedições e do jardim para permitir a liberação de áudio e recursos.
+
 ## v0.60 — Jardim vivo e banho com contato
 
 - 24 quadros de oito cultivos, mais vaso, sementes, regador e cesta ilustrados. Estados reais de semente, broto, sede, flor, fruto e colheita; tempo e inventário preservados.

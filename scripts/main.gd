@@ -42,6 +42,7 @@ const Catalog=preload("res://scripts/care_catalog.gd")
 const Guide=preload("res://scripts/care_guide.gd")
 const Personality=preload("res://scripts/draco_personality.gd")
 const Emotion=preload("res://scripts/draco_emotion.gd")
+const RoomPhysics=preload("res://scripts/room_physics.gd")
 const BallPlay=preload("res://scripts/draco_ball_play.gd")
 const Habits=preload("res://scripts/draco_habits.gd")
 const SupplyIcon=preload("res://scripts/supply_icon.gd")
@@ -1636,6 +1637,7 @@ func draw_house() -> void:
 	art.world.meal_sound.connect(on_meal_sound)
 	art.world.care_sound.connect(on_meal_sound)
 	art.world.ball_impact.connect(on_ball_impact)
+	art.world.ball_surface_contact.connect(on_ball_surface_contact)
 	art.world.expression_sound.connect(on_expression_sound)
 	art.world.performance_stopped.connect(stop_timed_voice)
 	art.world.care_authorizer=authorize_care
@@ -1865,8 +1867,10 @@ func on_room_action(kind:String)->void:
 	refresh_stats()
 
 func on_body_sound(kind:String)->void:
-	if screen!="house" or not app_active: return
-	play_game_foley("footstep" if kind=="step" else "landing",-17 if kind=="step" else -5)
+	if screen!="house" or not app_active or not is_instance_valid(art) or not is_instance_valid(art.world): return
+	var material:=RoomPhysics.material(room,art.world.actor.position.x,art.world.depth)
+	var volume:=lerpf(-23.0,-12.0,float(material.sound)) if kind=="step" else lerpf(-15.0,-5.0,float(material.sound))
+	play_game_foley("footstep" if kind=="step" else "landing",volume)
 
 func local_day_phase() -> String:
 	var h:int=Time.get_time_dict_from_system().hour
@@ -2247,6 +2251,10 @@ func on_meal_sound(kind:String,food:String)->void:
 		play_game_foley("shake",-8.0)
 		return
 	meal_player.play()
+
+func on_ball_surface_contact(power:float,where:String)->void:
+	if not app_active or not pet.sound or screen!="house":return
+	play_game_foley("bump" if where=="wall" else "landing",lerpf(-28.0,-13.0,power))
 
 func on_ball_impact(power:float)->void:
 	# Reuse the care Foley bus; a ball pass and a meal cannot overlap.
