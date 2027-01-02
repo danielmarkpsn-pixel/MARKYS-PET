@@ -1,44 +1,42 @@
 extends Control
-const Symbol=preload("res://scripts/element_symbol.gd")
-var progress:=0.0
-var ripe:=false
-var thirsty:=false
-var color:=Color("#9dd29e")
-var species:=2
-var t:=0.0
+const Visual=preload("res://scripts/garden_visual.gd")
+const Supply=preload("res://scripts/supply_icon.gd")
+const Catalog=preload("res://scripts/care_catalog.gd")
+var plot:Dictionary={}
+var stamp:=0.0
+var transition:Dictionary={}
+var reduced:=false
 func _ready()->void: mouse_filter=Control.MOUSE_FILTER_IGNORE
-func _process(delta:float)->void:
-	t+=delta
+func _process(_delta:float)->void:
 	queue_redraw()
 func _draw()->void:
-	draw_set_transform(Vector2.ZERO,0,size/Vector2(96,98))
-	draw_circle(Vector2(48,47),43,Color("#29484c"))
-	draw_arc(Vector2(48,47),42,0,TAU,48,Color("#52766d"),1.5,true)
-	draw_set_transform(Vector2(48,78),0,size/Vector2(96,98))
-	draw_colored_polygon(PackedVector2Array([Vector2(-31,-3),Vector2(31,-3),Vector2(24,17),Vector2(-24,17)]),Color("#9e684f"))
-	draw_set_transform(Vector2.ZERO,0,size/Vector2(96,98))
-	var soil:=PackedVector2Array()
-	for i in range(32):
-		var a:=TAU*i/32
-		soil.append(Vector2(48,75)+Vector2(cos(a)*31,sin(a)*8))
-	draw_colored_polygon(soil,Color("#76513e"))
-	if progress<=0: return
-	var h:=16+progress*37
-	var top:=Vector2(48+sin(t*2)*1.4,74-h)
-	draw_line(Vector2(48,75),top,Color("#8bbf72"),3.5,true)
-	for i in range(2 if progress<.4 else 4):
-		var y:=74-h*(.22+.19*i)
-		var side:float=1 if i%2==0 else -1
-		var root:=Vector2(48,y)
-		var end:=root+Vector2(side*(12+i*1.5),-10-i)
-		draw_colored_polygon(PackedVector2Array([root,end+Vector2(-side*4,-8),end,end+Vector2(-side*12,5)]),Color("#85bc76").lightened(i*.06))
-		draw_line(root,end,Color("#cee7a2"),1,true)
-	if progress>.33:
-		draw_circle(top,11 if ripe else 6,color.darkened(.2))
-		Symbol.paint(self,top,8 if ripe else 4,species,color.lightened(.4))
-	if ripe:
-		for i in range(3):
-			var p:=top+Vector2.from_angle(t+i*TAU/3)*18
-			draw_circle(p,2.1,Color("#ffe8a7"))
-	if thirsty:
-		Symbol.paint(self,Vector2(75,27),8,1,Color("#9cdef5"))
+	draw_set_transform(Vector2.ZERO,0,size/Vector2(110,115))
+	var feet:=Vector2(55,108)
+	var u:=clampf(float(Time.get_ticks_msec()-int(transition.get("start",0)))/1050.0,0,1)
+	var action:=str(transition.get("kind","")) if u<1 and not reduced else ""
+	if action=="harvest":
+		Visual.paint(self,feet,105,transition.get("old",{}),stamp,1-smoothstep(.25,.85,u))
+		Visual.paint(self,feet,105,{},stamp,smoothstep(.25,.85,u))
+		Visual.prop(self,3,Rect2(65,67,44,45))
+		for i in range(2):
+			var q:=clampf(u*1.6-i*.22,0,1)
+			if q>=1:continue
+			var p:=Vector2(35+i*30,40).lerp(Vector2(89,89),q)-Vector2(0,sin(q*PI)*21)
+			Supply.paint(self,p,11,Catalog.item(str(transition.old.item)))
+		return
+	Visual.paint(self,feet,105,{} if action=="plant" and u<.8 else plot,stamp)
+	if action=="plant":
+		Visual.prop(self,1,Rect2(63,13,43,43))
+		var q:=smoothstep(0,.8,u)
+		if q<1:
+			var p:=Vector2(83,34).lerp(Vector2(55,75),q)-Vector2(0,sin(PI*q)*12)
+			draw_circle(p,3.0,Color("#d8a263"))
+	elif action=="water":
+		var sc:=size/Vector2(110,115)
+		draw_set_transform(Vector2(85,29)*sc,-.39*sin(PI*u),sc)
+		Visual.prop(self,2,Rect2(-23,-21,49,36))
+		draw_set_transform(Vector2.ZERO,0,sc)
+		for i in range(8):
+			var q:=fposmod(u*2.6-i*.11,1.0)
+			var p:=Vector2(70,32).lerp(Vector2(52+i%3*5,77),q)
+			draw_line(p,p+Vector2(-1,5),Color(.65,.92,1,.85*sin(PI*u)),2.4,true)

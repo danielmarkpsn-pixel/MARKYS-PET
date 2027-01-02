@@ -20,6 +20,7 @@ const Meal=preload("res://scripts/draco_meal.gd")
 const CareMotion=preload("res://scripts/draco_care_motion.gd")
 const Balance=preload("res://scripts/balance_reaction.gd")
 const RoomObjects=preload("res://scripts/room_interaction.gd")
+const BathMotion=preload("res://scripts/bath_choreography.gd")
 signal scene_action(kind:String)
 signal movement_sound(kind:String)
 var departing:=false
@@ -37,9 +38,14 @@ var bath_jump_entering:=true
 var bath_crouch:=0.0
 var bath_exit_target:=-1.0
 var splash_t:=-1.0
+var splash_strength:=1.0
+var bath_water_contact:=false
+var bath_wet:=0.0
+var bath_from_scale:=1.0
+var bath_to_scale:=1.0
 var shake_t:=-1.0
 const TUB_FEET:=Vector2(128,205)
-const TUB_EXIT:=Vector2(216,338)
+const TUB_EXIT:=Vector2(255,338)
 # Pantry serving (dan, 2027-01-01): food rests on the pantry shelf,
 # the doors open and the item travels visibly to the Felidraco's mouth.
 var pantry_open:=0.0
@@ -695,36 +701,65 @@ func finish_inspection()->void:
 		spontaneous.emit("sniff")
 
 func shower_on()->bool:
-	# Water runs over him inside the tub while rinsing, and through the
-	# automatic bath's scrub phase; manual scrubbing is foam only.
+	# Water runs over the coat only during the rinse phase.
+	# Scrubbing produces localized foam, not an open shower.
 	if room!=2 or perch_progress<.55 or bath_jump_t>=0.0: return false
 	if care_kind not in ["soap","stock_wash"]: return false
-	return wash_rinse_progress()>0.0 or not wash_manual_finish
+	return wash_rinse_progress()>0.0
+
+func bath_busy()->bool:
+	return room==2 and (bath_jump_t>=0.0 or shake_t>=0.0 or perch_progress>.02 and care_kind!="")
+
+func bath_frame()->Dictionary:
+	if bath_jump_t<0.0:return {}
+	return BathMotion.sample(bath_jump_entering,bath_jump_t/maxf(.01,bath_jump_dur),bath_jump_from,bath_jump_to)
+
+func bath_rim_in_front()->bool:
+	if room!=2:return false
+	if bath_jump_t>=0.0:return bool(bath_frame().overlap)
+	return perch_progress>.95
+
+func bath_approach()->float:
+	return clamp_destination(255.0)
 
 func begin_bath_jump(entering:bool)->void:
-	if bath_jump_t>=0.0 or shake_t>=0.0: return
+	if room!=2 or not foreground or sleep_goal or bath_jump_t>=0.0 or shake_t>=0.0 or is_airborne() or not is_instance_valid(actor):return
+	if entering and perch_progress>.5 or not entering and perch_progress<.5:return
 	bath_jump_entering=entering
-	bath_jump_t=0.0
-	bath_jump_dur=.88 if entering else .82
 	bath_jump_from=visual_feet()
-	bath_jump_to=TUB_FEET if entering else TUB_EXIT
+	bath_from_scale=visual_scale()
+	bath_jump_to=TUB_FEET if entering else Vector2(bath_approach(),FLOOR_Y)
+	bath_to_scale=.74 if entering else 1.0
+	bath_jump_t=0.0
+	bath_jump_dur=BathMotion.ENTRY_DURATION if entering else BathMotion.EXIT_DURATION
+	bath_water_contact=false
 	perch_goal=1.0 if entering else 0.0
-	facing=-1.0 if entering and bath_jump_from.x>TUB_FEET.x else 1.0
+	facing=signf(bath_jump_to.x-bath_jump_from.x)
+	if facing==0:facing=1.0
 	cancel_expression()
 	interrupt_gesture()
+	cancel_jump()
+	actor.velocity=Vector2.ZERO
 	target_x=actor.position.x
 	active_move=false
+	moving=false;walk_presence=0.0;land_recovery=0.0
 	walk_timer=99.0
-	interaction.emit("jump")
+	instruction.emit("Preparando para entrar na banheira…" if entering else "Saindo da banheira…")
+
+func bath_splash(strength:float)->void:
+	splash_t=0.0;splash_strength=strength
+	care_sound.emit("splash",prop_kind)
 
 func update_bath(delta:float)->void:
 	if splash_t>=0.0:
 		splash_t+=delta
-		if splash_t>1.0: splash_t=-1.0
+		if splash_t>1.0:splash_t=-1.0
 	if shake_t>=0.0:
 		shake_t+=delta
-		if shake_t>=1.15:
-			shake_t=-1.0
+		bath_wet=clampf(1.0-shake_t/BathMotion.DRY_DURATION,0,1)
+		if shake_t>=BathMotion.DRY_DURATION:
+			shake_t=-1.0;bath_wet=0.0
+			instruction.emit("Prontinho, patinhas secas!")
 			if bath_exit_target>=0.0:
 				var dest:=bath_exit_target
 				bath_exit_target=-1.0
@@ -732,39 +767,44 @@ func update_bath(delta:float)->void:
 	if bath_jump_t<0.0:
 		bath_crouch=0.0
 		return
-	bath_jump_t+=delta
-	var u:=clampf(bath_jump_t/bath_jump_dur,0,1)
-	bath_crouch=sin(PI*clampf(u/.20,0,1)) if u<.20 else 0.0
-	var jump_u:=smoothstep(.20,1.0,u)
-	perch_progress=jump_u if bath_jump_entering else 1.0-jump_u
+	var previous:=bath_jump_t/bath_jump_dur
+	bath_jump_t=minf(bath_jump_dur,bath_jump_t+delta)
+	var u:=bath_jump_t/bath_jump_dur
+	var frame:=bath_frame()
+	bath_crouch=float(frame.compression)
+	perch_progress=float(frame.travel) if bath_jump_entering else 1.0-float(frame.travel)
+	if previous<BathMotion.TAKEOFF and u>=BathMotion.TAKEOFF:
+		interaction.emit("bath_hop")
+		if not bath_jump_entering and not bath_water_contact:
+			bath_water_contact=true;bath_splash(.48)
+	if bath_jump_entering and u>=BathMotion.LAND and not bath_water_contact:
+		bath_water_contact=true;bath_wet=1.0;bath_splash(1.0)
 	if u>=1.0:
 		var entering:=bath_jump_entering
-		bath_jump_t=-1.0
-		bath_crouch=0.0
+		bath_jump_t=-1.0;bath_crouch=0.0
 		perch_progress=1.0 if entering else 0.0
-		actor.position=Vector2(TUB_FEET.x if entering else TUB_EXIT.x,FLOOR_Y)
+		actor.position=Vector2(TUB_FEET.x if entering else bath_jump_to.x,FLOOR_Y)
 		actor.velocity=Vector2.ZERO
 		target_x=actor.position.x
-		splash_t=0.0
-		care_sound.emit("splash",prop_kind)
+		depth=0.0;target_depth=0.0
 		land_pulse=.55
 		if entering:
 			facing=1.0
 			instruction.emit("Esfregue o sabonete nos quatro lados do corpo.")
+			if bath_exit_target>=0.0:begin_bath_jump(false)
 		else:
-			# Out of the tub: shake dry, droplets flying, then walk on.
-			shake_t=0.0
-			care_sound.emit("rustle",prop_kind)
+			# Paw contact on floor, then shake the water from the coat;
+			# never spawn a tub splash on the floor.
+			movement_sound.emit("landing")
+			shake_t=0.0;bath_wet=1.0
+			care_sound.emit("shake",prop_kind)
+			instruction.emit("Sacudindo as gotinhas do pelo…")
 			expression_sound.emit("bath")
 
 func visual_feet() -> Vector2:
 	if not is_instance_valid(actor): return Vector2(220,FLOOR_Y)
 	if room==2 and bath_jump_t>=0.0:
-		# Crouch, then a real arc into (or out of) the tub.
-		var u:=clampf(bath_jump_t/bath_jump_dur,0,1)
-		var jump_u:=smoothstep(.20,1.0,u)
-		var height:=92.0 if bath_jump_entering else 74.0
-		return bath_jump_from.lerp(bath_jump_to,jump_u)-Vector2(0,sin(PI*jump_u)*height)
+		return bath_frame().feet
 	if room==2 and perch_progress>0:
 		var u:=smoothstep(0,1,perch_progress)
 		return (actor.position-Vector2(0,depth*34.0)).lerp(TUB_FEET,u)
@@ -778,7 +818,8 @@ func visual_scale() -> float:
 	# Keep broad adult elemental wings within the mattress and scene instead
 	# of cutting off a wing at the room boundary.
 	var bed_scale:=.64 if temperament_stage>=3 else .70 if temperament_stage==2 else .76
-	if room==2 and perch_progress>0: return lerpf(1.0-depth*.10,.74,perch_progress)
+	if room==2 and bath_jump_t>=0.0:return lerpf(bath_from_scale,bath_to_scale,float(bath_frame().travel))
+	if room==2 and perch_progress>0:return .74
 	return lerpf(1.0-depth*.10,bed_scale,rest_progress) if room==0 else 1.0-depth*.10
 
 func is_airborne() -> bool:
@@ -840,7 +881,12 @@ func presentation_grounded(delta:float,grounded:bool)->void:
 
 func walk_to(x: float, manual := true) -> void:
 	if sleep_goal or rest_progress>.02 or not foreground or balance.blocked(): return
+	if room==2 and (bath_jump_t>=0.0 or shake_t>=0.0):
+		bath_exit_target=clamp_destination(x)
+		return
 	if room==2 and perch_progress>.5 and bath_jump_t<0.0 and shake_t<0.0:
+		if care_kind!="":
+			bath_exit_target=clamp_destination(x);return
 		# Hop out and shake dry before walking on the floor.
 		if manual: pending_scene="";room_focus=""
 		bath_exit_target=clamp_destination(x)
@@ -914,6 +960,10 @@ func _physics_process(delta: float) -> void:
 		stock_hidden=true
 	update_serve(delta)
 	update_bath(delta)
+	if room==2 and (bath_jump_t>=0.0 or shake_t>=0.0):
+		actor.velocity=Vector2.ZERO;moving=false;walk_presence=0.0
+		update_turn(delta)
+		return
 	if touch_kind!="":
 		touch_strength=move_toward(touch_strength,0.0,delta*(1.7 if pressed and drag=="prop" else 3.3))
 		if touch_strength<=.001: touch_kind=""
@@ -1505,7 +1555,7 @@ func update_care(delta: float) -> void:
 		care_kind="";meal_pose={};touch_strength=0;touch_kind=""
 		if done=="fruit": menu_index+=1
 		care_t=0.0
-		if done in ["soap","stock_wash"]: care_sound.emit("shake",prop_kind)
+		if done in ["soap","stock_wash"] and not leave_tub: care_sound.emit("shake",prop_kind)
 		interaction.emit("bath" if done=="soap" else "tickle" if done=="feather" else done)
 		if leave_tub: begin_bath_jump(false)
 		if prop_kind==done:
@@ -1543,6 +1593,16 @@ func activate_room(key:String)->void:
 
 func request_room_object(key:String)->void:
 	if key.is_empty() or sleep_goal: return
+	if key.begins_with("plot_") and room==3:
+		scene_action.emit(key);return
+	if key=="tub":
+		if bath_jump_t>=0.0 or shake_t>=0.0:return
+		if perch_progress>.5:
+			activate_room(key);return
+		if pending_scene=="tub":return
+		var approach:=bath_approach()
+		walk_to(approach,false);target_depth=.48;pending_scene="tub";walk_timer=6.0
+		instruction.emit("O Felidraco vai até a borda da banheira…");return
 	if key=="pantry":
 		activate_room(key)
 		return

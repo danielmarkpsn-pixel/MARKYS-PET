@@ -1,3 +1,10 @@
+## v0.60 — Jardim vivo e banho com contato
+
+- 24 quadros de oito cultivos, mais vaso, sementes, regador e cesta ilustrados. Estados reais de semente, broto, sede, flor, fruto e colheita; tempo e inventário preservados.
+- Os três canteiros aparecem no jardim da casa e abrem a ficha correspondente ao toque. Transições de plantio, rega e colheita não repetem transações.
+- Entrada e saída da banheira com preparação, poses reais de salto, oclusão da borda, respingo no contato e secagem após pouso. Troca de cômodo aguarda o fim do cuidado.
+- Teste de regressão de cultivo e trajetória de banho.
+
 ## v0.59 — Expedições Míticas
 - 15 etapas solo autorais, com desbloqueio sequencial, objetivos específicos, até três estrelas por etapa, melhorias persistentes e bônus sem repetição.
 - Pico: distância e ondas de pedras com ritmo, abertura e material distintos.
@@ -204,6 +211,7 @@
 - Schema de cofre aceita v9/v10 e duração opcional do ovo. Funcionalidades online futuras permanecem desligadas; nenhum APK gerado.
 
 # Encantics — Histórico de versões
+
 
 ## v0.33 — Disparada dos Cristais
 

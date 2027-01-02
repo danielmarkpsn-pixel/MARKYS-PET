@@ -87,6 +87,7 @@ jobs:
           godot --headless --path . --script res://tests/test_dash_refinement.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_trails.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_garden.gd --fixed-fps 60 | tee -a build/test-results.txt
+          godot --headless --path . --script res://tests/test_bath_garden_detail.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_echo.gd --fixed-fps 60 | tee -a build/test-results.txt
           godot --headless --path . --script res://tests/test_share.gd --fixed-fps 60 | tee -a build/test-results.txt
 
@@ -146,7 +147,7 @@ jobs:
             test -s "build/screenshots/v48-$name.png"
           done
 
-      - name: Validar nascimento e Arenas 0.59
+      - name: Validar nascimento e Arenas 0.60
         shell: bash
         run: |
           set -euo pipefail
@@ -164,6 +165,16 @@ jobs:
           if grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:|CAPTURE FAILED' build/expeditions-preview.log; then exit 1; fi
           for name in 01-map 02-briefing 03-mountain 04-result 05-vault-briefing 06-vault 07-airborne; do
             test -s "build/screenshots/v59-$name.png"
+          done
+
+      - name: Validar visual de cultivo e banho
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a timeout 90 godot --path . --resolution 480x900 --fixed-fps 60 --audio-driver Dummy --script res://tests/garden_bath_visual_preview.gd 2>&1 | tee build/detail60.log
+          if grep -E 'SCRIPT ERROR|Invalid polygon|^ERROR:|CAPTURE FAILED' build/detail60.log; then exit 1; fi
+          for name in 01-jardim-vivo 02-cultivos 03-sede 04-rega 05-colheita 06-plantio 07-preparacao 08-salto 09-contato 10-espuma 11-enxague 12-saida 13-secagem 14-patas-secas; do
+            test -s "build/screenshots/v60-$name.png"
           done
 
       - name: Validar gráficos e poses da Disparada
@@ -203,7 +214,7 @@ jobs:
         if: always() && github.event_name == 'push' && !contains(github.event.head_commit.message, '[build-apk]')
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.59-PREVIA
+          name: ENCANTICS-v0.60-PREVIA
           path: |
             build/screenshots/v43-*.png
             build/screenshots/v44-*.png
@@ -211,6 +222,8 @@ jobs:
             build/screenshots/v47-*.png
             build/screenshots/v48-*.png
             build/screenshots/v50-*.png
+            build/screenshots/v60-*.png
+            build/detail60.log
             build/trials-*.log
             build/dash-preview.log
             build/preview47.log
@@ -320,19 +333,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.59-debug.apk"
-          test -s build/Encantics-v0.59-debug.apk
-          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.59-debug.apk
-          (cd build && sha256sum Encantics-v0.59-debug.apk > SHA256SUMS.txt)
-          printf "Versão: 0.59.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
+          godot --headless --path . --export-debug Android "$PWD/build/Encantics-v0.60-debug.apk"
+          test -s build/Encantics-v0.60-debug.apk
+          "$MARKYS_ANDROID_SDK/build-tools/36.1.0/apksigner" verify --verbose build/Encantics-v0.60-debug.apk
+          (cd build && sha256sum Encantics-v0.60-debug.apk > SHA256SUMS.txt)
+          printf "Versão: 0.60.0\nCommit: %s\nBuild: %s\n" "$GITHUB_SHA" "$GITHUB_RUN_ID" > build/BUILD_INFO.txt
 
       - name: Disponibilizar APK
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-apk]'))
         uses: actions/upload-artifact@v4
         with:
-          name: ENCANTICS-v0.59-ANDROID
+          name: ENCANTICS-v0.60-ANDROID
           path: |
-            build/Encantics-v0.59-debug.apk
+            build/Encantics-v0.60-debug.apk
             build/SHA256SUMS.txt
             build/BUILD_INFO.txt
             build/trials-*.log

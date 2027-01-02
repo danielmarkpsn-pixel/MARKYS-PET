@@ -106,6 +106,7 @@ const SocialPlaza=preload("res://scripts/social_plaza.gd")
 const ExpandedArcade=preload("res://scripts/arcade_expanded.gd")
 const GameIcon=preload("res://scripts/game_station_icon.gd")
 const Garden=preload("res://scripts/garden_catalog.gd")
+const GardenVisual=preload("res://scripts/garden_visual.gd")
 const GardenPlot=preload("res://scripts/garden_plot_icon.gd")
 const Games=preload("res://scripts/game_catalog.gd")
 const Trails=preload("res://scripts/trail_catalog.gd")
@@ -219,6 +220,8 @@ var garden_bars:Array[Panel]=[]
 var garden_buttons:Array[Button]=[]
 var garden_icons:Array[Control]=[]
 var garden_refresh:=0.0
+var garden_transitions:Array[Dictionary]=[{}, {}, {}]
+var garden_focus:=-1
 var game_timer_fill:Panel
 var game_goal_fill:Panel
 var game_goal_label:Label
@@ -1706,17 +1709,22 @@ func refresh_home_feedback()->void:
 	if screen!="house" or not is_instance_valid(status_label) or not is_instance_valid(art) or not is_instance_valid(art.world): return
 	var w=art.world
 	var wash:bool=w.wash_ready()
-	var instructed:bool=w.care_kind!="" or w.serve_kind!="" or w.drag=="prop" or w.ball_phase!="" or w.bath_jump_t>=0 or wash
+	var instructed:bool=w.care_kind!="" or w.serve_kind!="" or w.drag=="prop" or w.ball_phase!="" or w.bath_jump_t>=0 or w.shake_t>=0 or w.perch_progress>.5 or w.pending_scene=="tub" or wash
 	if not instructed: home_instruction=""
 	var instruction:=home_instruction
 	if instructed and instruction.is_empty():
 		if wash: instruction="Espuma completa! Toque em Enxaguar."
+		elif w.bath_jump_t>=0: instruction="Entrando na banheira…" if w.bath_jump_entering else "Saindo da banheira…"
+		elif w.shake_t>=0: instruction="Sacudindo as gotinhas do pelo…"
+		elif w.pending_scene=="tub": instruction="Indo até a banheira…"
+		elif w.perch_progress>.5 and w.care_kind=="": instruction="Esfregue o sabonete nos quatro lados; toque no chão para sair."
 		elif w.care_kind in ["soap","stock_wash"]: instruction="Enxaguando a espuma…"
 		elif w.serve_kind!="": instruction="O lanche está chegando."
 		elif w.care_kind in ["fruit","banquet","stock_food"]: instruction="Seu Felidraco está comendo."
 	if is_instance_valid(wash_button):
 		var title:="Enxaguar" if wash else "Sabonete"
 		if wash_button.text!=title: fit_icon_title(wash_button,title)
+		wash_button.disabled=w.bath_jump_t>=0 or w.shake_t>=0 or w.care_kind!=""
 	var view:=HomeFeedback.select(pet.save_error,instruction,HomeFeedback.live_text(home_result,home_result_until,elapsed),pet.care_warning(),first_visit_hint,"" if art.show_speech_bubble and art.t<art.speech_until else HomeFeedback.live_text(home_reaction,home_reaction_until,elapsed),Personality.text("sleep",pet.species) if pet.sleeping else HOME_HINTS[room])
 	if view==home_view: return
 	home_view=view
@@ -1762,6 +1770,12 @@ func change_room(next_room:int)->void:
 		if pet.sleeping: toggle_sleep()
 		feedback("Espere "+pet.pet_name+" se levantar...",false)
 		return
+	var w=art.world
+	if room==2 and (w.perch_progress>.02 or w.bath_busy()):
+		next_room_request=next_room;room_request_phase="bath";room_request_age=0
+		if w.care_kind=="":w.walk_to(w.bath_approach(),false)
+		feedback("Espere "+pet.pet_name+" sair da banheira e se secar.",false)
+		return
 	if DisplayServer.get_name()=="headless":
 		do_room_transition(next_room)
 		return
@@ -1789,7 +1803,15 @@ func update_room_request(delta:float)->void:
 		if not pet.sleeping and w.rest_progress<=.02 and (not w.expression_active() or room_request_age>2.0):
 			if DisplayServer.get_name()=="headless": do_room_transition(dest)
 			else: begin_room_exit(dest)
+	elif room_request_phase=="bath":
+		if w.care_kind!="":return
+		if w.bath_jump_t>=0 or w.shake_t>=0:return
+		if w.perch_progress>.02:
+			w.walk_to(w.bath_approach(),false);return
+		if DisplayServer.get_name()=="headless":do_room_transition(dest)
+		else:begin_room_exit(dest)
 	elif room_request_phase=="walk":
+		if w.bath_busy():return
 		if not pet.sleeping and not w.is_airborne() and w.perch_progress<=.02 and (absf(w.actor.position.x-w.target_x)<9 or room_request_age>2.0):
 			do_room_transition(dest)
 
@@ -1825,11 +1847,17 @@ func on_room_action(kind:String)->void:
 	if kind=="bed":
 		if not pet.sleeping: toggle_sleep()
 		return
+	if kind.begins_with("plot_"):
+		garden_focus=int(kind.trim_prefix("plot_"))
+		call_deferred("open_garden")
+		return
 	if kind=="arcade":
 		call_deferred("open_arcade")
 		return
 	var messages:Dictionary={"lamp":"Luminária ajustada.","window":"Uma brisa passa pela janela.","cauldron":"A poção borbulha e solta vapor.","hearth":"O fogo encantado mudou.","pantry":"A dispensa se abre…","tub":"Splash! Hora do banho.","mirror":"O Felidraco observa o próprio reflexo.","faucet":"A torneira encantada mudou.","flowers":"O Felidraco mexeu nas flores!","fountain":"A fonte responde com ondas de água.","arch":"O Felidraco observa a trilha.","toys":"Escolha um brinquedo na estante."}
 	if kind=="pantry": food_menu_index=art.world.menu_index
+	if kind=="tub":
+		feedback("Hora de cuidar do pelo.",false);refresh_stats();return
 	play_game_foley("pour" if kind in ["faucet","tub","fountain","cauldron"] else "object",-6)
 	feedback(messages.get(kind,"O Felidraco descobriu algo novo!"),false)
 	if kind in ["mirror","flowers","arch","fountain","cauldron"]:
@@ -2233,12 +2261,13 @@ func wash_action()->void:
 	first_visit_hint=false
 	if not is_instance_valid(art) or not is_instance_valid(art.world): return
 	var w=art.world
+	if w.bath_jump_t>=0 or w.shake_t>=0 or w.care_kind!="":return
 	if w.wash_ready(): w.begin_manual_rinse();return
 	if w.prop_kind not in ["soap","stock_wash"]: w.select_prop("soap")
 	if not authorize_care(w.prop_kind).is_empty(): w.reject(authorize_care(w.prop_kind));return
 	if w.room==2 and w.scrub<=0.0 and w.perch_progress<=.02 and w.pending_scene!="tub":
 		w.request_room_object("tub")
-		feedback("O Felidraco pula na banheira! Depois, esfregue o sabonete.",false)
+		feedback("Vamos até a borda da banheira.",false)
 	else: feedback("Esfregue o sabonete nos quatro lados do corpo.",false)
 
 func choose_object(kind: String) -> void:
@@ -2312,6 +2341,7 @@ func on_world_interaction(kind: String) -> void:
 			express("angry",maxf(1.0,art.world.stubborn_duration),"")
 		"wake": toggle_sleep()
 		"settled": feedback(Personality.text("sleep",pet.species),false); vocalize("sleep"); voice_next=elapsed+22
+		"bath_hop":play_game_foley("wing",-13)
 		"jump":
 			play_game_foley("wing",-8)
 			vocalize("jump")
@@ -2337,6 +2367,9 @@ func refresh_stats() -> void:
 		refresh_trail()
 		return
 	if screen!="house" or not pet.born: return
+	if room==3 and is_instance_valid(art):
+		art.garden_plots=pet.garden_plots.duplicate(true)
+		art.garden_stamp=now()
 	for i in range(bars.size()):
 		if is_instance_valid(bars[i]):
 			var target_w:=METER_W*float(pet.needs[i])/100.0
@@ -2705,20 +2738,28 @@ func select_crop(key:String)->void:
 	redraw()
 
 func garden_action(slot:int)->void:
-	pet.advance(now())
+	var stamp:=now()
+	pet.advance(stamp)
 	if show_loss(): return
-	var phase:=Garden.phase(pet.garden_plots[slot],now())
+	var old:Dictionary=pet.garden_plots[slot].duplicate(true)
+	var phase:=Garden.phase(old,stamp)
+	var success:=false
 	match phase:
 		"empty":
-			garden_notice="Semente plantada!" if pet.plant_crop(slot,garden_crop,now()) else "Moedas insuficientes."
+			success=pet.plant_crop(slot,garden_crop,stamp)
+			garden_notice="Semente plantada!" if success else "Moedas insuficientes."
 		"thirsty":
-			garden_notice="Regado! Agora espere amadurecer." if pet.water_crop(slot,now()) else "Ainda não precisa de água."
+			success=pet.water_crop(slot,stamp)
+			garden_notice="Regado! Agora espere amadurecer." if success else "Ainda não precisa de água."
 		"ripe":
-			var item:String=pet.harvest_crop(slot,now())
-			garden_notice="Colheita na despensa: "+str(Catalog.item(item).get("name",""))+"!" if not item.is_empty() else "Despensa cheia; use alguns itens."
+			var item:String=pet.harvest_crop(slot,stamp)
+			success=not item.is_empty()
+			garden_notice="Colheita na despensa: "+str(Catalog.item(item).get("name",""))+"!" if success else "Despensa cheia; use alguns itens."
 		_: return
-	pet.save()
-	play_game_foley("pour" if phase=="thirsty" else "confirm" if phase=="ripe" else "select",-12)
+	if success:
+		garden_transitions[slot]={"kind":{"empty":"plant","thirsty":"water","ripe":"harvest"}[phase],"start":Time.get_ticks_msec(),"old":old}
+		pet.save()
+		play_game_foley("pour" if phase=="thirsty" else "confirm" if phase=="ripe" else "select",-12)
 	redraw()
 
 func draw_garden()->void:
@@ -2749,12 +2790,14 @@ func draw_garden()->void:
 		var plot:Dictionary=pet.garden_plots[i]
 		var item:Dictionary=Catalog.item(str(plot.get("item","")))
 		var c:=Color(item.get("color","#83bd65"))
-		panel(Rect2(28,y,424,130),PANEL,16,c.darkened(.45))
+		panel(Rect2(28,y,424,130),PANEL,16,GOLD if garden_focus==i else c.darkened(.45))
 		var plant=GardenPlot.new()
-		plant.position=Vector2(35,y+17)
-		plant.size=Vector2(96,98)
-		plant.color=c
-		plant.species=int(item.get("element",2)) if int(item.get("element",2))>=0 else 2
+		plant.position=Vector2(34,y+7)
+		plant.size=Vector2(110,115)
+		plant.plot=plot
+		plant.stamp=now()
+		plant.transition=garden_transitions[i]
+		plant.reduced=reduce_motion
 		content.add_child(plant)
 		garden_icons.append(plant)
 		label(Rect2(140,y+8,304,29),"Canteiro %d · %s" % [i+1,item.get("name","Vazio")],15,CREAM,BOLD)
@@ -2765,7 +2808,7 @@ func draw_garden()->void:
 		garden_buttons.append(button(Rect2(326,y+60,112,51),"",func(): garden_action(i),GOLD,BG,14,10))
 		label(Rect2(140,y+88,182,23),"Rende 2 itens" if not plot.is_empty() else "Escolha uma semente",12,c)
 	label(Rect2(25,790,430,30),garden_notice if not garden_notice.is_empty() else "Cresce no tempo real. Volte para regar.",13,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(28,830,207,42),"Voltar ao jardim",func(): room=3; home(),TEAL,BG,15)
+	button(Rect2(28,830,207,42),"Voltar ao jardim",func(): garden_focus=-1; room=3; home(),TEAL,BG,15)
 	button(Rect2(245,830,207,42),"Praça dos Felidracos",open_plaza,GOLD,BG,15)
 	refresh_garden()
 
@@ -2777,11 +2820,11 @@ func refresh_garden()->void:
 		var phase:=Garden.phase(plot,stamp)
 		var amount:=Garden.progress(plot,stamp)
 		var left:=pet.format_age(Garden.remaining(plot,stamp),true)
-		garden_icons[i].progress=maxf(.04,amount) if not plot.is_empty() else 0
-		garden_icons[i].ripe=phase=="ripe"
-		garden_icons[i].thirsty=phase=="thirsty"
+		garden_icons[i].plot=plot
+		garden_icons[i].stamp=stamp
 		garden_bars[i].size.x=maxf(1,178*amount)
-		garden_labels[i].text={"empty":"Pronto para plantar","sprout":"Brotando · água em "+left,"thirsty":"Precisa de água","growing":"Amadurece em "+left,"ripe":"Pronto para colher"}[phase]
+		var phase_name:=GardenVisual.stage_name(plot,stamp)
+		garden_labels[i].text={"empty":"Pronto para plantar","sprout":phase_name+" · água em "+left,"thirsty":"Com sede · regue agora","growing":phase_name+" · "+left,"ripe":"Maduro · pronto para colher"}[phase]
 		garden_buttons[i].text={"empty":"Plantar","sprout":"Crescendo","thirsty":"Regar","growing":"Crescendo","ripe":"Colher"}[phase]
 		garden_buttons[i].disabled=phase in ["sprout","growing"] or (phase=="empty" and pet.coins<int(Garden.CROPS[garden_crop].price))
 

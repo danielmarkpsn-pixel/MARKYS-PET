@@ -4,6 +4,9 @@ class_name MagicArt
 # Original procedural creature art with optional illustrated room atlas.
 var species := 0
 var room := 0
+const GardenVisual=preload("res://scripts/garden_visual.gd")
+var garden_plots:Array=[]
+var garden_stamp:=0.0
 var mode := "pet"
 var cracks := 0
 var birth_elapsed:=0.0
@@ -34,6 +37,7 @@ const MEAL_FOOD_1:=preload("res://assets/meal_food_1.webp")
 const MEAL_FOOD_2:=preload("res://assets/meal_food_2.webp")
 const Meal=preload("res://scripts/draco_meal.gd")
 const CareMotion=preload("res://scripts/draco_care_motion.gd")
+const BathMotion=preload("res://scripts/bath_choreography.gd")
 const CARE_SERVINGS=preload("res://assets/care_servings.webp")
 const BIRTH_CRACKS=preload("res://assets/birth_cracks.webp")
 const PANTRY=preload("res://assets/pantry.webp")
@@ -528,12 +532,21 @@ func draw_bath_splash()->void:
 	if not is_instance_valid(world): return
 	if world.splash_t>=0.0 and world.splash_t<.80:
 		var u:float=world.splash_t/.80
-		var grow:=.55+.75*smoothstep(0.0,.45,u)
+		var grow:float=(.55+.75*smoothstep(0.0,.45,u))*lerpf(.72,1.0,world.splash_strength)
 		var rect:=Rect2(Vector2(128,202)-Vector2(78,50)*grow,Vector2(156,100)*grow)
-		bath_prop(1,rect,Color(1,1,1,.95*(1.0-smoothstep(.45,1.0,u))))
+		bath_prop(1,rect,Color(1,1,1,.95*world.splash_strength*(1.0-smoothstep(.45,1.0,u))))
+		# Rings stay on the water plane rather than following the creature.
+		for i in range(3):
+			var ring:=clampf(u-float(i)*.13,0,1)
+			if ring<=0:continue
+			var points:=PackedVector2Array()
+			for j in range(41):
+				var a:=float(j)*TAU/40.0
+				points.append(Vector2(128,175)+Vector2(cos(a),sin(a)*.27)*(10+ring*72))
+			draw_polyline(points,Color(.76,.98,1,.75*(1-ring)*world.splash_strength),1.8,true)
 	if world.shake_t>=0.0:
 		# Droplets fly off the coat in bursts while he shakes dry.
-		var u:=clampf(world.shake_t/1.15,0,1)
+		var u:=clampf(world.shake_t/BathMotion.DRY_DURATION,0,1)
 		var env:=sin(PI*u)
 		var feet:Vector2=world.visual_feet()
 		var center:=feet-Vector2(0,world.body_height*.52*world.visual_scale())
@@ -555,20 +568,15 @@ func draw_room_activity(foreground:bool)->void:
 		# when it overlaps that surface. It is no longer a single flat image.
 		if room==0 and world.rest_progress>.58:
 			room_occluder([Vector2(36,194),Vector2(76,198),Vector2(154,198),Vector2(219,192),Vector2(225,226),Vector2(38,238)])
-		if room==2 and world.perch_progress>.22:
-			room_occluder([Vector2(32,186),Vector2(64,202),Vector2(128,208),Vector2(185,200),Vector2(220,178),Vector2(212,222),Vector2(179,239),Vector2(61,240),Vector2(36,216)])
+		if room==2 and world.bath_rim_in_front():
+			room_occluder([Vector2(24,177),Vector2(53,190),Vector2(103,195),Vector2(154,192),Vector2(197,178),Vector2(218,168),Vector2(211,204),Vector2(195,226),Vector2(153,240),Vector2(59,240),Vector2(30,221)])
 		if room==3:
 			room_occluder([Vector2(0,318),Vector2(18,328),Vector2(40,348),Vector2(57,373),Vector2(81,400),Vector2(0,400)])
 			room_occluder([Vector2(440,314),Vector2(421,329),Vector2(405,350),Vector2(387,378),Vector2(370,400),Vector2(440,400)])
 		# Counter/lip touches show depth. The water ripples originate at
 		# actual tiles, and the character can pass in front of the furniture.
 		if room==2: draw_bath_splash()
-		if room==2 and not reduce_motion and float(pulses.get("tub",0))>0.0:
-			var v:=float(pulses.tub)/2.2
-			for i in range(9):
-				var q:=Vector2(55+i*15,179-fposmod(t*34+i*11,67))
-				draw_circle(q,5+float(i%3)*3,Color(.62,.93,1,.15*v))
-				draw_arc(q,5+float(i%3)*3,0,TAU,22,Color(.84,.98,1,.55*v),1.1,true)
+
 		if room==3 and not reduce_motion and float(pulses.get("flowers",0))>0.0:
 			for i in range(10):
 				var u:=1.0-float(pulses.flowers)/2.2
@@ -616,6 +624,12 @@ func draw_room_activity(foreground:bool)->void:
 			var a:=float(pulses.mirror)/2.2
 			draw_line(Vector2(367,91),Vector2(405,58),Color(1,1,.9,.6*a),3,true)
 	elif room==3:
+		for i in range(GardenVisual.POTS.size()):
+			var plot:Dictionary=garden_plots[i] if i<garden_plots.size() else {}
+			var anchor:Vector2=GardenVisual.POTS[i]
+			GardenVisual.paint(self,anchor,76,plot,garden_stamp)
+			if GardenVisual.Garden.phase(plot,garden_stamp)=="thirsty":
+				draw_circle(anchor-Vector2(0,66),4,Color("#87dbf4"))
 		var strength:=.5+float(pulses.get("fountain",0))/2.2
 		for i in range(12):
 			var u:=fposmod(t*.95+i*.10,1.0)
@@ -696,7 +710,7 @@ func _draw() -> void:
 		if is_instance_valid(world):
 			var feet:Vector2=world.visual_feet()
 			# The shadow stays on the floor (or the bed), not the lifted sprite.
-			var altitude:=maxf(0,WorldScript.FLOOR_Y-world.actor.position.y)
+			var altitude:=float(world.bath_frame().get("lift",0.0)) if room==2 and world.bath_jump_t>=0.0 else maxf(0,WorldScript.FLOOR_Y-world.actor.position.y)
 			var plane_y:float=WorldScript.FLOOR_Y-world.depth*34.0
 			var shadow_y:float=lerpf(plane_y,WorldScript.BED_CONTACT.y,smoothstep(0.0,1.0,world.rest_progress)) if room==0 else lerpf(plane_y,205.0,world.perch_progress) if room==2 else plane_y
 			var shadow_alpha:=clampf(1-(altitude+maxf(0,-bob))/250,.17,1)
@@ -762,6 +776,10 @@ func raw_body_pose()->Dictionary:
 				squash=Vector2(1.0,1.0+breath*.8)
 			"walk":
 				spin+=clampf(world.accel_x/10000.0,-.035,.035)
+		if world.bath_jump_t>=0.0:
+			var frame:Dictionary=world.bath_frame()
+			spin=world.facing*.085*sin(TAU*float(frame.air))
+			squash=Vector2(1.0+.02*float(frame.compression),1.0-.025*float(frame.compression))
 		if world.turn_progress<1.0 and not world.is_airborne() and not world.balance.holds_body():
 			spin+=world.turn_to*.038*sin(PI*world.turn_progress)
 		squash=squash.clamp(Vector2(.96,.96),Vector2(1.04,1.04))
@@ -825,7 +843,7 @@ func advance_life(delta:float)->void:
 		look=Vector2(0,.10);tracking=true;resting=false
 	elif is_instance_valid(world) and world.shake_t>=0.0:
 		# Shaking dry after the bath: eyes squeezed shut, happy mouth.
-		var shake_u:=clampf(world.shake_t/1.15,0,1)
+		var shake_u:=clampf(world.shake_t/BathMotion.DRY_DURATION,0,1)
 		var shake_env:=sin(PI*shake_u)
 		expression={"oral":.65*shake_env,"open":.30*shake_env,"eyes":.94*shake_env,
 			"look":Vector2.ZERO,"look_mix":shake_env,"quiet":.35*shake_env,
@@ -878,7 +896,7 @@ func performance_pose()->Dictionary:
 		return world.balance.pose(species,stage)
 	if is_instance_valid(world) and world.shake_t>=0.0:
 		# Whole-body shake to dry off: fast roll that decays, feet planted.
-		var shake_u:=clampf(world.shake_t/1.15,0,1)
+		var shake_u:=clampf(world.shake_t/BathMotion.DRY_DURATION,0,1)
 		var shake_env:=sin(PI*shake_u)
 		var shake_wave:=sin(world.shake_t*30.0)*shake_env
 		return {"bob":-1.6*absf(shake_wave),"tilt":.085*shake_wave,
@@ -1050,6 +1068,14 @@ func motion_pose(id:int)->Dictionary:
 func motion_plan()->Dictionary:
 	if not is_instance_valid(world) or not world.foreground or world.balance.holds_body() or world.irritation_left>0 or walk_cycle_regions.size()!=20 or jump_cycle_regions.size()!=20:
 		return {}
+	if world.bath_jump_t>=0.0:
+		var frame:Dictionary=world.bath_frame()
+		var phase:String=frame.phase
+		if phase=="prepare":return PoseMotion.pair_plan(0,5,float(frame.compression))
+		if phase=="airborne":
+			var air:float=frame.air
+			return PoseMotion.pair_plan(5,6,smoothstep(0.0,.22,air)*(1.0-smoothstep(.72,1.0,air)))
+		return PoseMotion.pair_plan(5,0,smoothstep(BathMotion.LAND,1.0,world.bath_jump_t/world.bath_jump_dur))
 	if world.rest_progress>.001:
 		if world.rest_progress<.53: return PoseMotion.pair_plan(0,5,smoothstep(0.0,.53,world.rest_progress))
 		return {}
@@ -1148,6 +1174,9 @@ func sprite_pet() -> void:
 	if is_resting: modulate_color=Color("#cfdefa")
 	if mood in ["sad","cry","sick"] or health<45: modulate_color=Color("#c3c7bd") if mood=="sick" else Color("#d5d3de")
 	elif mood=="tired": modulate_color=Color("#e0dcdf")
+	# A wet coat has a subtle cooler sheen until the shake finishes.
+	if is_instance_valid(world) and room==2 and world.bath_wet>0.01:
+		modulate_color=modulate_color.lerp(Color("#d3edf0"),world.bath_wet*.19)
 	# Growth and magical power physically alter the aura.
 	var sparks:=stage+floori(magic_power/30)
 	if sparks>0 and not is_resting and not reduce_motion:
