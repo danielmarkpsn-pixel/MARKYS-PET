@@ -21,7 +21,7 @@ func run()->void:
 	await capture("02-rachaduras")
 	ui.advance_birth(1.45);await capture("03-espiando")
 	ui.advance_birth(1.24);await capture("04-salto")
-	ui.advance_birth(2);await capture("05-nascimento")
+	ui.advance_birth(Birth.DURATION);await capture("05-nascimento")
 	ui.name_field.text="Maré";ui.adopt();ui.pet.needs=[95.,95.,45.,75.,100.,50.];ui.pet.sleeping=true
 	ui.open_arcade();ui.room=0;ui.home();await create_timer(.4).timeout
 	await capture("06-cama")

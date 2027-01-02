@@ -105,7 +105,7 @@ func run() -> void:
 	ui.begin_legacy_egg()
 	await capture("18-ovo-legado")
 	ui.advance_incubation(60)
-	ui.advance_birth(5.0)
+	ui.advance_birth(preload("res://scripts/draco_birth_motion.gd").DURATION)
 	ui.name_field.text="Estrela"
 	ui.adopt()
 	await capture("19-geracao")
