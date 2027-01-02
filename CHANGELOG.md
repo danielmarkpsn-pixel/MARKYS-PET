@@ -1,3 +1,12 @@
+## v0.59 — Expedições Míticas
+- 15 etapas solo autorais, com desbloqueio sequencial, objetivos específicos, até três estrelas por etapa, melhorias persistentes e bônus sem repetição.
+- Pico: distância e ondas de pedras com ritmo, abertura e material distintos.
+- Guardião: preserve a quantidade de cristais após o tempo mínimo; corrente, frequência de itens e velocidade crescem conforme a etapa.
+- Voo: sequência de correntes aprendível, velocidade e intervalos próprios; metas de esquiva, vidas e tempo.
+- Nove objetos ilustrados: variedades de pedras, 2 power-ups, portal e 3 troféus. 18 poses traseiras novas: repouso, passada, ápice. Seis cenários adicionais completos, um ambiente próprio por etapa.
+- Progressão local, sem alterar protocolo multiplayer ou backup em nuvem. Não substitui o modo livre.
+- Teste de todas as etapas com controlador de QA, validade de metas, desbloqueio, persistência e recompensas sem duplicação.
+
 # v0.58 — Casa Viva, controles e Arenas Míticas
 - Nascimento com luz no ninho, pouso mais legível, saudação por elemento e indicação de quando o ovo pode ser aquecido de novo.
 - Primeira visita com convite opcional para acariciar; casa com valores visíveis e uma área única para instruções, resultados e alertas.

@@ -3,11 +3,26 @@ const Rig=preload("res://scripts/draco_motion_library.gd")
 const BG_PATH:="res://assets/trials_realms.webp"
 const PROP_PATH:="res://assets/trials_props.webp"
 const REGIONS:=[Rect2(9,31,652,462),Rect2(700,1,588,520),Rect2(5,524,695,673),Rect2(710,616,581,501)]
+static var expedition_atlas:Texture2D
 static var stage_atlas:Texture2D
 static var sky:Texture2D
 static var bg:Texture2D
 static var atlas:Texture2D
-static func background(index:int)->Texture2D:
+static func background(index:int,phase:=1)->Texture2D:
+	if phase>1:
+		var source:Texture2D
+		if phase>=4:
+			if expedition_atlas==null:expedition_atlas=load("res://assets/expedition_realms_59.webp")
+			source=expedition_atlas
+		else:
+			if stage_atlas==null:stage_atlas=load("res://assets/trials_stages_58.webp")
+			source=stage_atlas
+		if source!=null:
+			var tile:=Vector2(source.get_size())/Vector2(3,2)
+			var region:=AtlasTexture.new();region.atlas=source
+			region.region=Rect2(Vector2(index,(phase-2)%2)*tile+Vector2.ONE*2,tile-Vector2.ONE*4)
+			region.filter_clip=true
+			return region
 	if index==2:
 		if sky==null:sky=load("res://assets/trials_sky_51.webp")
 		return sky
@@ -23,6 +38,14 @@ static func prop(canvas:CanvasItem,index:int,bounds:Rect2,tint:=Color.WHITE)->Re
 	canvas.draw_texture_rect_region(atlas,rect,r,tint)
 	return rect
 static func background_region(canvas:CanvasItem,index:int,target:Rect2,vertical:float,phase:=1,opacity:=1.0)->void:
+	if phase>=4:
+		var tex:=background(index,phase)
+		if tex!=null:
+			var wh:=Vector2(tex.get_size())
+			var h:=minf(wh.y,wh.x*target.size.y/target.size.x)
+			var w:=h*target.size.x/target.size.y
+			canvas.draw_texture_rect_region(tex,target,Rect2(Vector2((wh.x-w)*.5,clampf(vertical,0,1)*(wh.y-h)),Vector2(w,h)),Color(1,1,1,opacity))
+			return
 	if phase>1:
 		if stage_atlas==null:stage_atlas=load("res://assets/trials_stages_58.webp")
 		if stage_atlas!=null:

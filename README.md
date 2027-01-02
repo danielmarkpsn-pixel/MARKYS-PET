@@ -8,7 +8,10 @@ criatura crescer. Arte e código originais, sem publicidade e sem compras.
 Histórico completo de versões: [CHANGELOG.md](CHANGELOG.md).
 Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 
-## Estado atual (v0.58)
+## Estado atual (v0.59)
+
+- Expedições solo nas três Arenas Míticas: 5 etapas por arena, 45 estrelas, metas de distância/cristais/esquiva, restrições de impacto e tempo, desbloqueio e recompensa por novas estrelas. Partidas livres e online mantêm suas regras. Progresso da expedição é salvo localmente junto ao perfil do dispositivo; sincronização em nuvem ainda não incluída.
+- Assets pintados para rochas, amuletos, armaduras, portal e troféus; 18 novas poses traseiras de repouso, passada e ápice do salto; 6 ambientes adicionais, com cenário próprio para cada etapa.
 - Cadastro do nome na metade superior da tela, reflow quando o teclado ocupa mais espaço, sem perder o texto. Primeira visita opcional, feedback de cuidados e preferência de movimento reduzido.
 - Seis cenários novos nas fases 2 e 3 das Arenas Míticas; perspectiva das correntes no voo, aceleração de pedras, guardião com giro progressivo, power-ups alternados e poses interpoladas da biblioteca original nas arenas. A Copa usa nomes das espécies.
 - Felidracos: identidade oficial das seis criaturas, com as ilustrações e movimentos completos da v0.55 restaurados na casa, praça, arenas e jogos. Nascimento encenado, balões contextuais, Foley original e curvas Blender do guardião e da mamãe permanecem.
@@ -23,7 +26,7 @@ Privacidade e público infantil: [PRIVACY.md](PRIVACY.md).
 - Banho em quatro regiões com espuma localizada, enxágue separado, jatos, água e limpeza completa. Sabão floral também aumenta a alegria. Inventário debitado somente após a conclusão.
 - Eco da voz: até 30 segundos, processamento e reprodução local sem guardar nem enviar a gravação.
 - Melhor resposta dos controles, tolerância de salto, ajuste de plataformas e voo, gestos sequenciais e áudio contextual com a biblioteca existente.
-- APK de teste: artefato `ENCANTICS-v0.58-ANDROID`. Multiplayer das Arenas necessita de endpoint WSS público antes de ficar disponível pela internet.
+- APK de teste: artefato `ENCANTICS-v0.59-ANDROID`. Multiplayer das Arenas necessita de endpoint WSS público antes de ficar disponível pela internet.
 
 ## Histórico anterior (até v0.48)
 
@@ -107,7 +110,7 @@ node --test online/*.test.mjs
 
 O GitHub Actions roda a mesma suíte a cada push na `main`. O APK de
 desenvolvimento é manual (ou um push explicitamente marcado com `[build-apk]`): Actions → *Encantics - Validação e Android manual* →
-Run workflow → artefato `ENCANTICS-v0.58-ANDROID`.
+Run workflow → artefato `ENCANTICS-v0.59-ANDROID`.
 
 > A chave do APK de desenvolvimento é temporária e muda entre builds.
 > Antes de distribuir para crianças, gere uma chave de lançamento própria,

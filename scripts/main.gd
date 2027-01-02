@@ -72,6 +72,8 @@ const ShareBridge=preload("res://scripts/share_bridge.gd")
 const ShareCard=preload("res://scripts/share_card.gd")
 const ElementSymbol = preload("res://scripts/element_symbol.gd")
 const AdventureArcade=preload("res://scripts/adventure_arcade.gd")
+const ExpeditionArt=preload("res://scripts/expedition_art.gd")
+const TrialCampaign=preload("res://scripts/trial_campaign.gd")
 const TrialRules=preload("res://scripts/dragon_trials_state.gd")
 const TrialBoard=preload("res://scripts/dragon_trials_board.gd")
 const TrialArt=preload("res://scripts/dragon_trials_art.gd")
@@ -82,6 +84,10 @@ var trial_client
 var trial_board
 var trial_mode:="mountain"
 var trial_level:=1
+var trial_mission:=0
+var trial_book:Dictionary={}
+var trial_mission_result:Dictionary={}
+var trial_mission_saved:=true
 var trial_online:=false
 var trial_projection:=false
 var trial_result:Dictionary={}
@@ -578,7 +584,7 @@ func _process(delta: float) -> void:
 	if app_active and screen=="plaza" and is_instance_valid(plaza): refresh_plaza()
 	if app_active and screen=="trials_game" and is_instance_valid(trial_board) and is_instance_valid(trial_timer):
 		var v:Dictionary=trial_board.snapshot
-		if not v.is_empty():trial_timer.text="%02d s"%floori(float(v.elapsed)) if trial_mode=="sky" else "%02d s"%ceili(maxf(0,float(v.duration)-float(v.elapsed)))
+		if not v.is_empty():trial_timer.text="%02d s"%floori(float(v.elapsed)) if trial_mode=="sky" and trial_mission==0 else "%02d s"%ceili(maxf(0,float(v.duration)-float(v.elapsed)))
 	tick_habit_room(delta)
 	update_room_request(delta)
 	if app_active and screen=="coop" and coop_due>=0 and Time.get_ticks_msec()>=coop_due:
@@ -621,7 +627,7 @@ func _process(delta: float) -> void:
 				pet.needs[1]=maxf(0,float(pet.needs[1])-.008)
 				pet.needs[2]=maxf(0,float(pet.needs[2])-.016)
 			refresh_stats()
-	if app_active and pet.born and pet.sleeping and screen in ["arcade_menu","arcade_detail","arcade_tutorial","competition_cup","game","result","medals","trials_menu","trials_detail","trials_room","trials_game","trials_result"]:
+	if app_active and pet.born and pet.sleeping and screen in ["arcade_menu","arcade_detail","arcade_tutorial","competition_cup","game","result","medals","trials_menu","trials_detail","trials_campaign","trials_mission","trials_room","trials_game","trials_result"]:
 		arcade_rest_tick+=minf(delta,1.0)
 		if arcade_rest_tick>=1.0:
 			arcade_rest_tick-=1.0
@@ -1106,6 +1112,8 @@ func redraw() -> void:
 		"competition_cup": draw_competition_cup()
 		"trials_menu": draw_trials_menu()
 		"trials_detail": draw_trials_detail()
+		"trials_campaign": draw_trials_campaign()
+		"trials_mission": draw_trials_mission()
 		"trials_room": draw_trials_room()
 		"trials_game": draw_trials_game()
 		"trials_result": draw_trials_result()
@@ -5603,20 +5611,20 @@ func draw_dash_result()->void:
 # Arenas Míticas: three new original trials. Separate from the old cup
 # and its journal; no migration or overwrite of existing records.
 func trial_index()->int:return maxi(0,TrialRules.MODES.find(trial_mode))
-func trial_thumbnail(rect:Rect2,index:int)->void:
+func trial_thumbnail(rect:Rect2,index:int,phase:=1)->void:
 	var image:=TextureRect.new()
-	image.position=rect.position;image.size=rect.size;image.texture=TrialArt.background(index)
+	image.position=rect.position;image.size=rect.size;image.texture=TrialArt.background(index,phase)
 	image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	image.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(image)
 func open_trials()->void:
 	if is_instance_valid(trial_client):trial_client.close_room()
-	trial_notice="";screen="trials_menu";redraw()
+	trial_mission=0;trial_notice="";screen="trials_menu";redraw()
 func open_trial_detail(index:int)->void:
-	trial_mode=TrialRules.MODES[clampi(index,0,2)];trial_notice="";screen="trials_detail";redraw()
+	trial_mode=TrialRules.MODES[clampi(index,0,2)];trial_mission=0;trial_notice="";screen="trials_detail";redraw()
 func draw_trials_menu()->void:
 	label(Rect2(26,18,340,48),"Arenas Míticas",33,GOLD,DISPLAY_FONT)
 	button(Rect2(365,23,88,40),"Voltar",open_arcade,PANEL,CREAM,15,11)
-	label(Rect2(27,74,426,32),"Solo contra 3 Felidracos · salas online privadas",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(27,74,426,32),"Campanha de 15 etapas · partidas livres · online",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in range(3):
 		var y:=120.0+i*230
 		button(Rect2(28,y,424,213),"",func():open_trial_detail(i),PANEL_DARK,CREAM,15,15)
@@ -5635,13 +5643,14 @@ func draw_trials_detail()->void:
 	panel(Rect2(28,367,424,188),PANEL,15)
 	label(Rect2(45,377,389,28),"Como jogar",20,GOLD,BOLD)
 	var rules:=world_wrap(Rect2(45,407,390,136),TRIAL_RULES[i],17,CREAM,BOLD);rules.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	label(Rect2(28,568,424,31),"Dificuldade apenas da IA",18,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(28,568,424,31),"Partida livre · dificuldade da IA",18,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	for j in range(3):
 		var level:=j+1
 		button(Rect2(28+j*143,606,137,53),["Fácil","Normal","Difícil"][j],func():trial_level=level;redraw(),GOLD if trial_level==level else PANEL,BG if trial_level==level else CREAM,17,11)
 	label(Rect2(34,663,412,27),"Três fases: perigos aumentam para todos.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	button(Rect2(28,704,424,68),"Jogar solo",start_trial_solo,TEAL,BG,21)
-	button(Rect2(28,785,424,66),"Competir online",open_trial_room,GOLD,BG,20)
+	button(Rect2(28,700,424,68),"Campanha · 5 etapas",open_trials_campaign,GOLD,BG,22)
+	button(Rect2(28,783,207,65),"Jogar livre",start_trial_solo,TEAL,BG,19)
+	button(Rect2(245,783,207,65),"Online",open_trial_room,PANEL,CREAM,19)
 func trial_can_play()->bool:
 	if not pet.born:return false
 	pet.advance(now())
@@ -5649,10 +5658,12 @@ func trial_can_play()->bool:
 	trial_projection=not pet.can_play()
 	return true
 func start_trial_solo()->void:
+	trial_mission=0
 	if not trial_can_play():return
 	trial_online=false;trial_local_id=0;trial_result={};trial_reward=0;trial_session+=1
 	screen="trials_game";redraw()
 func open_trial_room()->void:
+	trial_mission=0
 	if not trial_can_play():return
 	trial_client.close_room();trial_notice="";screen="trials_room";redraw()
 func join_trial_room()->void:
@@ -5706,14 +5717,14 @@ func draw_trials_game()->void:
 	var i:=trial_index()
 	var short:String=["Pico das Escamas","Guardião Acorrentado","Voo da Mamãe Felidraco"][i]
 	label(Rect2(18,15,354,42),short,24,GOLD,DISPLAY_FONT)
-	trial_timer=label(Rect2(365,15,95,42),"%02d s"%int(TrialRules.DURATIONS[i]),20,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	label(Rect2(20,61,290,32),"Sala privada · tempo real" if trial_online else "Você × 3 rivais · "+["Fácil","Normal","Difícil"][trial_level-1],14,CREAM,BOLD)
+	trial_timer=label(Rect2(365,15,95,42),"%02d s"%int(TrialCampaign.stage(trial_mode,trial_mission).seconds if trial_mission>0 else TrialRules.DURATIONS[i]),20,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(20,61,290,32),"Sala privada · tempo real" if trial_online else "Etapa %d · "%trial_mission+str(TrialCampaign.stage(trial_mode,trial_mission).name) if trial_mission>0 else "Você × 3 rivais · "+["Fácil","Normal","Difícil"][trial_level-1],14,CREAM,BOLD)
 	if not trial_online:
 		trial_pause_button=button(Rect2(329,61,126,32),"Pausar",toggle_trial_pause,PANEL,CREAM,14,9)
 	else:label(Rect2(329,61,126,32),"Sem pausa",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	trial_board=TrialBoard.new();trial_board.position=Vector2(18,100);trial_board.size=Vector2(444,706)
 	trial_board.mode=trial_mode;trial_board.species=pet.species;trial_board.stage=pet.growth_stage();trial_board.difficulty=trial_level
-	trial_board.online=trial_online
+	trial_board.online=trial_online;trial_board.mission_level=trial_mission
 	if trial_online:trial_board.client=trial_client
 	var session:=trial_session
 	trial_board.completed.connect(func(v):call_deferred("finish_trial",session,v))
@@ -5731,10 +5742,20 @@ func toggle_trial_pause()->void:
 	trial_board.set_paused(not trial_board.paused);trial_pause_button.text="Continuar" if trial_board.paused else "Pausar"
 func abandon_trial()->void:
 	if trial_online:trial_client.close_room()
-	trial_session+=1;trial_notice="";screen="trials_detail";redraw()
+	trial_session+=1;trial_notice="";screen="trials_mission" if trial_mission>0 else "trials_detail";redraw()
 func finish_trial(session:int,v:Dictionary)->void:
 	if screen!="trials_game" or session!=trial_session or not bool(v.get("complete",false)):return
 	trial_session+=1;trial_result=v.duplicate(true)
+	if trial_mission>0 and not trial_online:
+		trial_mission_result=TrialCampaign.evaluate(trial_mode,trial_mission,v)
+		var outcome:=TrialCampaign.record(campaign_path(),trial_book,trial_mode,trial_mission,trial_mission_result)
+		trial_mission_saved=bool(outcome.saved)
+		trial_reward=int(outcome.bonus)
+		pet.coins+=trial_reward
+		pet.save()
+		vocalize("win" if int(trial_mission_result.get("stars",0))>0 else "happy")
+		screen="trials_result";redraw()
+		return
 	if not trial_online:
 		var rank:int=trial_result.ranks[0]
 		trial_reward=pet.reward_trial(rank,float(v.elapsed),not trial_projection)
@@ -5743,6 +5764,8 @@ func finish_trial(session:int,v:Dictionary)->void:
 	vocalize("win" if trial_result.ranks[trial_local_id]==1 else "happy")
 	screen="trials_result";redraw()
 func draw_trials_result()->void:
+	if trial_mission>0:
+		draw_trials_mission_result();return
 	label(Rect2(25,20,430,42),TrialRules.TITLES[trial_index()],28,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	var rank:int=trial_result.ranks[trial_local_id] if not trial_result.is_empty() else 4
 	trial_thumbnail(Rect2(28,79,424,193),trial_index())
@@ -5762,3 +5785,90 @@ func draw_trials_result()->void:
 	label(Rect2(28,638,424,42),"Recompensa solo: +%d moedas"%trial_reward if not trial_online else "Partida online de teste · sem prêmios persistentes",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,705,424,70),"Jogar novamente",open_trial_room if trial_online else start_trial_solo,TEAL,BG,21)
 	button(Rect2(28,792,424,60),"Outras arenas",open_trials,PANEL,CREAM,18)
+
+# Expeditions do not alter ranked or private-room competition rules.
+func campaign_path()->String:return pet.save_path+".expeditions"
+func open_trials_campaign()->void:
+	trial_book=TrialCampaign.read_book(campaign_path())
+	trial_mission=0;screen="trials_campaign";redraw()
+func select_trial_mission(level:int)->void:
+	if not TrialCampaign.unlocked(trial_book,trial_mode,level):return
+	trial_mission=level;screen="trials_mission";redraw()
+func expedition_icon(rect:Rect2,index:int)->void:
+	var icon:=TextureRect.new();icon.position=rect.position;icon.size=rect.size
+	icon.texture=ExpeditionArt.icon(index);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	content.add_child(icon)
+func draw_trials_campaign()->void:
+	label(Rect2(24,14,335,46),"Expedições",34,GOLD,DISPLAY_FONT)
+	button(Rect2(367,20,85,42),"Voltar",func():open_trial_detail(trial_index()),PANEL,CREAM,15)
+	trial_thumbnail(Rect2(28,76,424,143),trial_index())
+	panel(Rect2(28,180,424,39),PANEL_DARK,10)
+	var total:=0
+	for level in range(1,6):total+=TrialCampaign.stars_at(trial_book,trial_mode,level)
+	label(Rect2(42,183,396,35),"%s · %d/15 estrelas"%[["Escalada","Câmara","Voo"][trial_index()],total],19,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	for level in range(1,6):
+		var y:=236+(level-1)*119
+		var cfg:=TrialCampaign.stage(trial_mode,level)
+		var allowed:=TrialCampaign.unlocked(trial_book,trial_mode,level)
+		var b:=button(Rect2(28,y,424,109),"",func():select_trial_mission(level),PANEL if allowed else PANEL_DARK,CREAM,18,13)
+		b.disabled=not allowed
+		label(Rect2(43,y+9,42,35),"%02d"%level,24,GOLD if allowed else MUTED,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+		label(Rect2(94,y+8,344,35),str(cfg.name),20,CREAM if allowed else MUTED,BOLD)
+		label(Rect2(94,y+48,228,30),TrialCampaign.title_goal(trial_mode,int(cfg.goal)),15,TEAL if allowed else MUTED,BOLD)
+		if allowed:star_row(Rect2(321,y+47,112,37),TrialCampaign.stars_at(trial_book,trial_mode,level))
+		else:label(Rect2(313,y+49,127,25),"Bloqueado",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	button(Rect2(28,838,424,39),"Voltar à arena",func():open_trial_detail(trial_index()),PANEL,CREAM,15)
+func draw_trials_mission()->void:
+	var cfg:=TrialCampaign.stage(trial_mode,trial_mission)
+	if cfg.is_empty():return
+	label(Rect2(25,15,340,45),"Etapa %02d / 05"%trial_mission,27,GOLD,DISPLAY_FONT)
+	button(Rect2(366,20,86,42),"Voltar",open_trials_campaign,PANEL,CREAM,15)
+	trial_thumbnail(Rect2(28,75,424,250),trial_index(),trial_mission)
+	panel(Rect2(28,273,424,57),PANEL_DARK,11)
+	label(Rect2(35,277,410,45),str(cfg.name),24,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,344,424,238),PANEL,15)
+	label(Rect2(44,354,392,36),"Metas da etapa",22,GOLD,BOLD)
+	var lines:=[TrialCampaign.title_goal(trial_mode,int(cfg.goal))+" após %ds (limite %ds)"%[int(cfg.hold),int(cfg.seconds)] if trial_mode=="vault" else TrialCampaign.title_goal(trial_mode,int(cfg.goal))+" em %ds"%int(cfg.seconds),"Conclua com até %d impactos"%int(cfg.hits) if int(cfg.hits)>0 else "Conclua sem sofrer impactos","Cumpra as duas metas em até %ds"%int(cfg.par)]
+	for j in range(3):
+		var y:=399+j*55
+		star_row(Rect2(42,y-3,102,42),j+1)
+		var line:=world_wrap(Rect2(153,y,285,48),lines[j],16,CREAM,BOLD)
+		line.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	panel(Rect2(28,598,424,126),PANEL_DARK,12)
+	var hints:=["Arraste o medalhão para subir e desviar. Observe os corredores entre as pedras.","Mova-se e salte sobre a corrente. Pegue cristais, armadura e multiplicador. A corrente continua perigosa em repouso.","Corrente vermelha baixa: PULAR. Corrente amarela alta: ABAIXAR. Observe a aproximação e o tempo do salto."]
+	var hint:=world_wrap(Rect2(42,609,310 if trial_mode=="vault" else 396,102),hints[trial_index()],17,CREAM,BOLD);hint.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	if trial_mode=="vault":
+		expedition_icon(Rect2(367,606,52,57),3);expedition_icon(Rect2(367,660,52,57),4)
+	button(Rect2(28,747,424,73),"Iniciar expedição",start_trial_mission,TEAL,BG,22)
+	label(Rect2(28,829,424,35),"Melhor resultado nesta etapa",15,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	star_row(Rect2(170,861,140,30),TrialCampaign.stars_at(trial_book,trial_mode,trial_mission))
+func start_trial_mission()->void:
+	if not TrialCampaign.unlocked(trial_book,trial_mode,trial_mission) or not trial_can_play():return
+	trial_online=false;trial_local_id=0;trial_result={};trial_mission_result={};trial_reward=0;trial_session+=1
+	screen="trials_game";redraw()
+func draw_trials_mission_result()->void:
+	var cfg:=TrialCampaign.stage(trial_mode,trial_mission)
+	var stars:=int(trial_mission_result.get("stars",0))
+	label(Rect2(25,18,430,46),str(cfg.name),28,GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	trial_thumbnail(Rect2(28,78,424,208),trial_index(),trial_mission)
+	if stars>0:expedition_icon(Rect2(159,83,162,104),ExpeditionArt.trophy(trial_mode))
+	star_row(Rect2(110,173,260,85),stars,true)
+	panel(Rect2(28,249,424,57),PANEL_DARK,12)
+	label(Rect2(35,252,410,50),"Etapa concluída!" if stars>0 else "Tente outra vez",30,TEAL if stars>0 else GOLD,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
+	panel(Rect2(28,324,424,256),PANEL,15)
+	var score:=int(trial_mission_result.get("score",0))
+	var hits:=int(trial_mission_result.get("hits",0))
+	var elapsed:=float(trial_mission_result.get("time",0))
+	var rows:=[["Objetivo","%d / %d %s"%[score,int(cfg.goal),TrialCampaign.unit(trial_mode)]],["Impactos","%d / %d"%[hits,int(cfg.hits)]],["Tempo","%.1fs / %ds"%[elapsed,int(cfg.par)]]]
+	for j in range(3):
+		var y:=340+j*76
+		label(Rect2(43,y,170,34),rows[j][0],19,CREAM,BOLD)
+		label(Rect2(215,y,221,34),rows[j][1],19,GOLD,BOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+		star_row(Rect2(43,y+35,108,28),j+1 if stars>j else 0)
+	label(Rect2(28,597,424,54),"Novas estrelas: +%d moedas"%trial_reward if trial_mission_saved else "Não foi possível salvar. Tente novamente.",18,TEAL if trial_mission_saved else GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var advance:=stars>0 and trial_mission<5 and trial_mission_saved
+	if advance:button(Rect2(28,662,424,66),"Próxima etapa",func():select_trial_mission(trial_mission+1),GOLD,BG,21)
+	else:button(Rect2(28,662,424,66),"Ver expedições",open_trials_campaign,GOLD,BG,21)
+	button(Rect2(28,740,424,63),"Repetir etapa",start_trial_mission,TEAL,BG,20)
+	button(Rect2(28,817,424,57),"Mapa de etapas",open_trials_campaign,PANEL,CREAM,17)

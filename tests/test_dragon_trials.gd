@@ -69,12 +69,15 @@ func run()->void:
 	# Real multi-touch: preserve directional finger while a second taps jump.
 	var board=Board.new();board.mode="vault";board.size=Vector2(428,680);board.fixed_seed=5;root.add_child(board)
 	board.countdown=0;board.sim.begin()
-	touch(board,2,Vector2(130,618),true)
+	touch(board,2,Vector2(155,618),true)
+	check(board.direction==Vector2.ZERO,"center of visible vault medallion is neutral")
+	board.control_up(2)
+	touch(board,2,Vector2(185,618),true)
 	touch(board,3,Vector2(355,620),true)
 	check(board.move_finger==2 and board.sim.players[0].move.x>0 and board.sim.players[0].jump>0,"two-finger move plus independent jump")
 	touch(board,3,Vector2(355,620),false)
 	check(board.move_finger==2 and board.direction.x>0,"releasing jump keeps movement held")
-	touch(board,2,Vector2(130,618),false)
+	touch(board,2,Vector2(185,618),false)
 	check(board.direction==Vector2.ZERO and board.sim.players[0].move==Vector2.ZERO,"release clears movement")
 	board.queue_free();await process_frame
 	var ui=Scene.instantiate();ui.pet.save_path="user://trials_test48.json";root.add_child(ui);await process_frame

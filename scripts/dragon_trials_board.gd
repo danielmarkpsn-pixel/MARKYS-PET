@@ -3,6 +3,8 @@ extends Control
 # with perspective, physical shadows, telegraphs, particles and local poses.
 signal completed(view:Dictionary)
 signal cue(kind:String)
+const ExpeditionArt=preload("res://scripts/expedition_art.gd")
+const Campaign=preload("res://scripts/trial_campaign.gd")
 const Rules=preload("res://scripts/dragon_trials_state.gd")
 const Art=preload("res://scripts/dragon_trials_art.gd")
 const ArenaPose=preload("res://scripts/felidraco_arena_pose.gd")
@@ -57,6 +59,8 @@ var phase_mix:=1.0
 var finished:=false
 var paused:=false
 var fixed_seed:=-1
+var mission_level:=0
+var mission:Dictionary={}
 var last_input:=""
 func _ready()->void:
 	clip_contents=true;mouse_filter=MOUSE_FILTER_STOP
@@ -64,7 +68,11 @@ func _ready()->void:
 		local_id=client.slot;client.snapshot_received.connect(receive_snapshot)
 		if not client.view.is_empty():receive_snapshot(client.view)
 	else:
-		sim.setup(mode,[species,(species+2)%6,(species+3)%6,(species+5)%6],[1,2,3],difficulty,fixed_seed if fixed_seed>=0 else randi(),[stage,stage,stage,stage])
+		mission=Campaign.stage(mode,mission_level)
+		if mission.is_empty():
+			sim.setup(mode,[species,(species+2)%6,(species+3)%6,(species+5)%6],[1,2,3],difficulty,fixed_seed if fixed_seed>=0 else randi(),[stage,stage,stage,stage])
+		else:
+			sim.setup(mode,[species],[],1,int(mission.seed),[stage],mission_level)
 		snapshot=sim.snapshot()
 	queue_redraw()
 func _exit_tree()->void:
@@ -127,7 +135,7 @@ func control_down(id:int,p:Vector2)->void:
 		move_finger=id;anchor=p;thumb=p
 		# Immediate directional response on the fixed pad, or freely drag on the field.
 		if p.y>=566:
-			anchor=Vector2(104,618) if mode=="vault" else Vector2(214,618)
+			anchor=Vector2(MOVE_RECT.get_center().x,618) if mode=="vault" else Vector2(214,618)
 			update_move(p)
 		elif not snapshot.is_empty() and local_id<snapshot.players.size():
 			var player:Dictionary=snapshot.players[local_id]
@@ -300,7 +308,7 @@ func actor_draw(a:Dictionary)->void:
 	var ratio:=size/Vector2(W,H)
 	draw_set_transform((foot-Vector2(0,z-bounce))*ratio,tilt,ratio)
 	if mode in ["mountain","sky"]:
-		var action:="jump" if z>0 else "slide" if a.duck>0 else "run"
+		var action:="jump" if z>0 else "slide" if a.duck>0 else "idle" if mode=="sky" or Vector2(a.v).length()<10 else "run"
 		var gait:float=float(a.gait) if mode=="mountain" else clock*.85+float(a.id)*.16
 		if mode=="sky" and action=="slide":
 			var frame:=Runner.frame_info(int(a.species),h,gait,action)
@@ -310,6 +318,9 @@ func actor_draw(a:Dictionary)->void:
 				rect.position.y*=factor;rect.size.y*=factor
 				draw_texture_rect_region(frame.tex,rect,frame.region,Color(1,1,1,alpha))
 		else:
+			if mode=="sky" and action=="jump":
+				var progress:=1.0-float(a.jump)/Rules.JUMP_TIME
+				if progress>.28 and progress<.72:action="apex"
 			Runner.rear(self,Vector2.ZERO,int(a.species),h,gait,alpha,action)
 	else:
 		var r:=pose_resources(a.species,form)
@@ -330,23 +341,30 @@ func actor_draw(a:Dictionary)->void:
 		draw_colored_polygon(PackedVector2Array([top+Vector2(-5,-5),top+Vector2(5,-5),top+Vector2(0,2)]),AQUA)
 	text_at("VOCÊ" if a.id==local_id else Rules.rival_name(a,local_id),foot+Vector2(-34,22),11,col,68,HORIZONTAL_ALIGNMENT_CENTER)
 func stage_background(index:int,vertical:float)->void:
+	if mission_level>0:
+		Art.background_region(self,index,FIELD,vertical,mission_level)
+		return
 	if phase_mix<1:Art.background_region(self,index,FIELD,vertical,last_phase)
 	Art.background_region(self,index,FIELD,vertical,displayed_phase,smoothstep(0,1,phase_mix))
 
 func mountain_scene()->void:
-	stage_background(0,1.0-clampf(render_camera/Rules.SUMMIT,0,1))
+	stage_background(0,1.0-clampf(render_camera/maxf(1,float(snapshot.get("summit",Rules.SUMMIT))),0,1))
 	var phase:=clampi(int(snapshot.get("phase",1)),1,3)
 	draw_rect(FIELD,[Color(.02,.07,.12,.17),Color(.39,.22,.10,.13),Color(.08,.20,.38,.20)][phase-1])
 	# World-space altitude checkpoints scroll independently of the painted peaks.
-	for altitude in range(0,int(Rules.SUMMIT)+1,200):
+	var summit:=int(snapshot.get("summit",Rules.SUMMIT))
+	for altitude in range(0,summit+1,200):
 		var start:=project_point(Vector2(31,altitude));var end:=project_point(Vector2(397,altitude))
 		if start.y<84 or start.y>550:continue
-		var c:=GOLD if altitude==int(Rules.SUMMIT) else Color(.56,.89,.83,.52)
-		draw_line(start,end,c,2.4 if altitude==int(Rules.SUMMIT) else 1.3,true)
+		var c:=GOLD if altitude==summit else Color(.56,.89,.83,.52)
+		draw_line(start,end,c,2.4 if altitude==summit else 1.3,true)
 		for j in [0,1]:
 			var q:=start.lerp(end,j)
 			draw_circle(q,4,c);draw_line(q,q-Vector2(0,18),c,2,true)
-		text_at("CUME" if altitude==int(Rules.SUMMIT) else "%dm"%altitude,Vector2(start.x+5,start.y-6),12,c)
+		text_at("CUME" if altitude==summit else "%dm"%altitude,Vector2(start.x+5,start.y-6),12,c)
+		if altitude==summit:
+			var gate:=projected(Vector2(214,altitude))
+			ExpeditionArt.paint(self,5,Rect2(Vector2(gate.x-85*gate.z,gate.y-108*gate.z),Vector2(170,112)*gate.z))
 	# Sort all physical objects by projected ground to respect occlusion.
 	var order:=[]
 	for a in snapshot.players:order.append({"type":"actor","obj":a,"y":project_point(a.p).y})
@@ -361,11 +379,11 @@ func mountain_scene()->void:
 			draw_circle(p-Vector2(0,s*.8+j*8),maxf(1,s*.20-j),Color(.76,.65,.47,.17))
 		var ratio:=size/Vector2(W,H)
 		draw_set_transform((p-Vector2(0,s*.55))*ratio,-float(r.roll),ratio)
-		Art.prop(self,3,Rect2(-s*1.14,-s*1.14,s*2.28,s*2.28));draw_set_transform(Vector2.ZERO,0,ratio)
+		ExpeditionArt.paint(self,mini(2,(mission_level-1)/2) if mission_level>0 else phase-1,Rect2(-s*1.28,-s*1.28,s*2.56,s*2.56));draw_set_transform(Vector2.ZERO,0,ratio)
 	# Altitude strip tracks each competitor even when their sprite is off camera.
 	draw_rect(Rect2(403,108,19,401),Color("#151c31d9"));draw_line(Vector2(413,121),Vector2(413,494),Color("#d6c18d"),2)
 	for a in snapshot.players:
-		var y:=lerpf(494,121,clampf(a.p.y/Rules.SUMMIT,0,1));draw_circle(Vector2(413,y),5,color_of(a.id))
+		var y:=lerpf(494,121,clampf(a.p.y/float(summit),0,1));draw_circle(Vector2(413,y),5,color_of(a.id))
 func vault_scene()->void:
 	stage_background(1,.50)
 	var phase:=clampi(int(snapshot.get("phase",1)),1,3)
@@ -387,15 +405,10 @@ func vault_scene()->void:
 			var c:=GOLD if item.kind=="double" else AQUA
 			var center:=p-Vector2(0,12+lift)
 			draw_circle(center,20,Color(c.r,c.g,c.b,.21))
-			draw_circle(center,15,Color("#25334a"))
-			draw_arc(center,20,-PI*.5,-PI*.5+TAU*clampf(float(item.ttl)/14.0,0,1),40,c,2.4,true)
-			if item.kind=="double":
-				text_at("×2",center+Vector2(-18,6),16,c,36,HORIZONTAL_ALIGNMENT_CENTER)
-			else:
-				var shield:=PackedVector2Array([center+Vector2(-10,-9),center+Vector2(0,-13),center+Vector2(10,-9),center+Vector2(8,5),center+Vector2(0,12),center+Vector2(-8,5)])
-				draw_colored_polygon(shield,Color("#53cfc9"))
-				shield.append(shield[0]);draw_polyline(shield,CREAM,1.8,true)
-				draw_line(center+Vector2(0,-9),center+Vector2(0,8),Color("#dafbf3"),1.5,true)
+			ExpeditionArt.paint(self,3 if item.kind=="double" else 4,Rect2(center-Vector2.ONE*23,Vector2.ONE*46))
+			draw_arc(center,23,-PI*.5,-PI*.5+TAU*clampf(float(item.ttl)/14.0,0,1),40,c,2.0,true)
+			if item.kind=="double":text_at("×2",center+Vector2(-18,27),12,GOLD,36,HORIZONTAL_ALIGNMENT_CENTER)
+
 	draw_circle(Rules.CENTER,16,Color("#2c2348"));draw_arc(Rules.CENTER,15,0,TAU,32,GOLD,3,true)
 	draw_chain(Rules.CENTER,endpoint,Color("#ff806e") if wake!="sweep" else Color("#ffcc87"),9)
 	var dragon:=endpoint
@@ -446,6 +459,20 @@ func sky_scene()->void:
 
 func draw_hud()->void:
 	draw_rect(Rect2(0,0,W,72),INK)
+	if mission_level>0 and not mission.is_empty():
+		var p:Dictionary=snapshot.players[0]
+		var score:=Campaign.metric(mode,p)
+		var target:=int(mission.goal)
+		text_at("%s   %d / %d"%[Campaign.unit(mode),score,target],Vector2(12,24),18,GOLD)
+		text_at("Impactos: %d / %d"%[int(p.hits),int(mission.hits)],Vector2(250,24),14,AQUA if int(p.hits)<=int(mission.hits) else Color("#ffad87"),166,HORIZONTAL_ALIGNMENT_RIGHT)
+		draw_style_box(style_box(Color("#322848"),Color("#826438"),6,1),Rect2(12,32,404,11))
+		if score>0:draw_style_box(style_box(Color("#7ae2b6"),GOLD,5,1),Rect2(12,32,404*clampf(float(score)/target,0,1),11))
+		var remain:=maxi(0,ceili(float(mission.par)-float(snapshot.elapsed)))
+		var status:="Meta de tempo: %ds"%remain if remain>0 else "Meta de tempo encerrada"
+		if mode=="sky":status="Vidas: %d / 3  ·  "%int(p.lives)+status
+		if mode=="vault" and float(snapshot.elapsed)<float(mission.get("hold",0)):status="Proteja o tesouro por %ds"%ceili(float(mission.hold)-float(snapshot.elapsed))
+		text_at(status,Vector2(12,62),13,CREAM,404,HORIZONTAL_ALIGNMENT_CENTER)
+		return
 	var count:int=snapshot.players.size()
 	for a in snapshot.players:
 		var width:=W/count;var x:=int(a.id)*width;var c:=color_of(a.id)
@@ -499,4 +526,5 @@ func _draw()->void:
 		draw_rect(FIELD,Color(.04,.06,.13,.57))
 		draw_style_box(style_box(INK,GOLD,19,2),Rect2(45,228,338,125))
 		text_center("PAUSADO" if paused else str(ceili(countdown)),282,42,GOLD)
+		if mission_level>0 and not paused:text_center(str(mission.name),250,17,GOLD)
 		text_center("Vermelha: pule  •  Amarela: abaixe" if mode=="sky" and not paused else "Prepare seu Felidraco!" if not paused else "Continue quando quiser",322,15,CREAM)
