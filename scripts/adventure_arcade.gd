@@ -504,7 +504,7 @@ func hurdle_depth(distance:float)->float:
 
 func hurdle_project(lane:float,distance:float)->Vector2:
 	var d:=hurdle_depth(distance)
-	return Vector2(W*.5+lane*(14.0+152.0*d),lerpf(83.0,FLOOR,d))
+	return Vector2(W*.5+lane*(38.0+172.0*d),lerpf(83.0,FLOOR,d))
 
 func hurdle_strip_visible(far_z:float,near_z:float)->bool:
 	return far_z>near_z and hurdle_project(0,near_z).y-hurdle_project(0,far_z).y>=.25
@@ -535,6 +535,15 @@ func draw_ground()->void:
 			for side in [-1.08,1.08]:
 				var lp:=hurdle_project(side,z0);var d:=.12+.88*hurdle_depth(z0)
 				if not RearArt.prop(self,lp,5,36*d): A.gem(self,lp,7*d,species)
+	# Bordas de lava e névoa no horizonte dão acabamento à pista.
+	for side in [-1.02,1.02]:
+		var edge:=PackedVector2Array()
+		for i in range(13): edge.append(hurdle_project(side,far*(1.0-float(i)/12.0)))
+		draw_polyline(edge,Color(1.0,.42,.12,.28),13.0,true)
+		draw_polyline(edge,Color(1.0,.63,.22,.85),5.0,true)
+		draw_polyline(edge,Color(1.0,.90,.62),1.6,true)
+	for i in range(5):
+		draw_rect(Rect2(W*.5-70+i*7,80-i*3,140-i*14,14+i*2),Color(1.0,.78,.52,.09))
 	# Far objects first. Their sizes, collision plane and shadow all agree.
 	var visible:=objects.duplicate()
 	visible.sort_custom(func(a,b):return float(a.x)>float(b.x))
@@ -597,9 +606,11 @@ func draw_festival()->void:
 			draw_circle(p,19,Color(1,.81,.29,.12))
 			if not RearArt.prop(self,p+Vector2(0,10+sin(clock*2+float(o.phase))*3),5,32): A.gem(self,p+Vector2(0,sin(clock*2+float(o.phase))*3),13,(species+2)%6,1)
 		else:
-			draw_circle(p,16,Color(.52,.20,.47,.66))
-			draw_arc(p,20,clock*2,clock*2+TAU*.75,28,Color("#f5a5d6"),2.6,true)
-			draw_circle(p+Vector2(-5,-2),3,CREAM);draw_circle(p+Vector2(5,-2),3,CREAM)
+			# Nuvem de tempestade ilustrada, girando: o perigo fica fácil de reconhecer.
+			var pulse:=1.0+sin(clock*4.0+float(o.phase))*.07
+			draw_set_transform(p*size/Vector2(W,H),clock*1.6+float(o.phase),size/Vector2(W,H))
+			ObjArt.centered(self,"storm_zone",Vector2.ZERO,Vector2(48,48)*pulse)
+			draw_set_transform(Vector2.ZERO,0,size/Vector2(W,H))
 	hero(actor+Vector2(0,18),69,false,actor.distance_to(target)>6)
 	for i in range(cargo):
 		A.gem(self,actor+Vector2((i-1)*14,-65),7,i+species)
@@ -631,10 +642,7 @@ func _draw()->void:
 		draw_string(FONT,n.p+Vector2(-18,-18*(1-float(n.left))),n.text,HORIZONTAL_ALIGNMENT_CENTER,50,19,GOLD)
 	draw_rect(Rect2(0,0,W,40),Color("#211a3eea"))
 	for i in range(3):
-		var c:=Color("#ffc7b6") if i<lives else Color("#634d6b")
-		draw_circle(Vector2(24+i*22,19),7,c)
-		draw_circle(Vector2(24+i*22,17),3,c.lightened(.25))
-	draw_string(FONT,Vector2(112,25),"%02d / 20"%score,HORIZONTAL_ALIGNMENT_CENTER,112,17,GOLD)
+		ObjArt.centered(self,"heart",Vector2(24+i*28,20),Vector2(25,25),Color.WHITE if i<lives else Color(.28,.24,.36,.8))
 	draw_string(FONT,Vector2(242,25),Games.level_name(difficulty),HORIZONTAL_ALIGNMENT_RIGHT,167,13,CREAM)
 	if flash>0: draw_rect(Rect2(0,40,W,H-40),Color(1,.28,.18,.16*flash/.35))
 	if not started:

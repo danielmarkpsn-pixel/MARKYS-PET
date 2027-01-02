@@ -3220,7 +3220,7 @@ func draw_game() -> void:
 	game_goal_fill=panel(Rect2(203,728,1,9),GOLD,5)
 	for mark in [5,12]: panel(Rect2(203+245*float(mark)/20-1,726,2,13),CREAM,1)
 	update_game_goal()
-	label(Rect2(25,756,430,28),"2 moedas/ponto · Sem gastar energia do Felidraco" if game_projection else "2 moedas por ponto · Energia %d%%"%roundi(pet.needs[2]),16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	label(Rect2(25,756,430,28),"2 moedas/ponto · Sem gastar energia do Felidraco" if game_projection else "Cada ponto vale 2 moedas",16,TEAL,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(25,800,430,55),"Encerrar e receber recompensa",finish_game,PANEL,CREAM,17,14)
 
 func update_game_goal()->void:
@@ -3228,7 +3228,7 @@ func update_game_goal()->void:
 	var tier:=Games.medal(game_hits)
 	var target:int=[5,12,20,20][tier]
 	var name:String=["Bronze","Prata","Ouro","Ouro!"][tier]
-	game_goal_label.text="Meta: "+name+" · %d/%d" % [mini(game_hits,target),target] if tier<3 else "Medalha de ouro!"
+	game_goal_label.text=name+": faltam %d" % (target-game_hits) if tier<3 else "Medalha de ouro!"
 	var col:=Games.medal_color(target)
 	game_goal_label.add_theme_color_override("font_color",col)
 	game_goal_fill.size.x=clampf(245*float(game_hits)/20.0,1,245)

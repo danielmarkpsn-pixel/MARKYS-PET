@@ -537,6 +537,7 @@ func _draw()->void:
 		draw_circle(spark.p,2.7,Color(spark.c.r,spark.c.g,spark.c.b,clampf(float(spark.life)*2,0,1)))
 	for n in notices:
 		var p:Vector2=n.p+Vector2(0,-15*(1.0-minf(1,float(n.life))))
+		p.x=clampf(p.x,72.0,W-72.0)
 		draw_string(FONT,p-Vector2(123,0),n.text,HORIZONTAL_ALIGNMENT_CENTER,246,15,n.c)
 	draw_rect(Rect2(0,0,W,60),Color("#211b39f5"))
 	for i in range(4):
