@@ -135,6 +135,9 @@ const STAT_GLYPHS := ["food","bath","moon","hearts","health","magic"]
 const STAT_ICONS := ["food","bath","bed","heart","clinic","echo"]
 const CARE_EFFECTS := ["food","bath","sleep","play","health","magic"]
 const STAT_COLORS := [Color("#e7aa6d"),Color("#87c8dc"),Color("#b8a7de"),Color("#e6a3b7"),Color("#8ed1ae"),Color("#c6a8df")]
+# Only the separately packaged QA build exports the age_test feature.
+var age_test_mode:=OS.has_feature("age_test")
+var age_test_notice:=""
 var pet = Pet.new()
 var screen := "select"
 var room := 0
@@ -410,7 +413,8 @@ func _ready() -> void:
 	soundscape=Soundscape.new()
 	add_child(soundscape)
 	# A previously activated restore is always local, even if cloud access is later disabled.
-	if pet.save_path==Pet.SAVE_PATH: pet.save_path=CloudArchive.active_profile()
+	if age_test_mode and pet.save_path==Pet.SAVE_PATH: pet.save_path="user://encantics_teste_idade.json"
+	elif pet.save_path==Pet.SAVE_PATH: pet.save_path=CloudArchive.active_profile()
 	rng.randomize()
 	sound_player = AudioStreamPlayer.new()
 	sound_player.bus="Effects"
@@ -695,6 +699,7 @@ func learn_contact(kind:String)->bool:
 	return true
 
 func tick_growth(delta:float) -> void:
+	if age_test_mode: return # Keep the selected developmental age fixed during QA.
 	# Only foreground time spent with the active Felidraco or in a minigame.
 	# OS suspension/large resume deltas cannot jump developmental stages.
 	if not app_active or not pet.born or not screen in ["house","game","garden","echo","routine","trail","plaza"]: return
@@ -1503,7 +1508,7 @@ func fit_name_keyboard(keyboard_override:float=-1.0)->void:
 func update_home_safe_area()->void:
 	if OS.get_name()!="Android" or not is_inside_tree(): return
 	var fit:=Transform2D.IDENTITY
-	if screen in ["select","egg_shop","hatch","birth","name","house","settings"]:
+	if screen in ["select","egg_shop","hatch","birth","name","house","settings"] or (age_test_mode and screen=="growth"):
 		var device:=Rect2(DisplayServer.get_display_safe_area())
 		var window_transform:=get_window().get_screen_transform().affine_inverse()
 		var safe:=Rect2(window_transform*device.position,window_transform*device.end-window_transform*device.position)
@@ -1573,16 +1578,19 @@ func draw_house() -> void:
 	# A idade e a contagem para a próxima fase ficam na tela de crescimento.
 	level_label=label(Rect2(22,100,90,20),"Nível %d" % pet.level(),15,TEAL,BOLD)
 	growth_label=null
-	panel(Rect2(116,106,342,9),Color("#35525b"),4)
-	xp_fill=panel(Rect2(116,106,maxf(1,XP_W*pet.growth_progress()),9),GOLD,4)
-	var growth_hit:=Button.new()
-	growth_hit.position=Vector2(22,98)
-	growth_hit.size=Vector2(436,24)
-	growth_hit.focus_mode=Control.FOCUS_NONE
-	growth_hit.flat=true
-	for style in ["normal","hover","pressed","focus"]: growth_hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
-	growth_hit.pressed.connect(open_growth)
-	content.add_child(growth_hit)
+	if age_test_mode:
+		button(Rect2(116,99,342,24),"TESTES · Mudar idade  ›",open_growth,GOLD,BG,14,7)
+	else:
+		panel(Rect2(116,106,342,9),Color("#35525b"),4)
+		xp_fill=panel(Rect2(116,106,maxf(1,XP_W*pet.growth_progress()),9),GOLD,4)
+		var growth_hit:=Button.new()
+		growth_hit.position=Vector2(22,98)
+		growth_hit.size=Vector2(436,24)
+		growth_hit.focus_mode=Control.FOCUS_NONE
+		growth_hit.flat=true
+		for style in ["normal","hover","pressed","focus"]: growth_hit.add_theme_stylebox_override(style,StyleBoxEmpty.new())
+		growth_hit.pressed.connect(open_growth)
+		content.add_child(growth_hit)
 	need_alerts.clear()
 	for i in range(6):
 		var x:=16+i*75
@@ -3773,8 +3781,9 @@ func draw_progress()->void:
 		world_wrap(Rect2(42,476,396,54),progress_notice,14,GOLD,BOLD)
 	panel(Rect2(26,556,428,123),PANEL,18)
 	label(Rect2(42,563,396,31),"Rede Encantada",20,CREAM,BOLD)
-	label(Rect2(42,594,396,22),"Conexão opcional com autorização pontual.",14,MUTED)
-	button(Rect2(42,625,396,44),"Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
+	label(Rect2(42,594,396,22),"Desativada na edição de testes." if age_test_mode else "Conexão opcional com autorização pontual.",14,MUTED)
+	var network_button:=button(Rect2(42,625,396,44),"Somente offline" if age_test_mode else "Abrir rede  ›",func(): open_network("progress"),PANEL_DARK,TEAL,15)
+	network_button.disabled=age_test_mode
 	button(Rect2(27,700,426,60),"Voltar às preferências",func(): screen="settings"; redraw(),GOLD,BG,20)
 	footer("Encantics • Versão "+str(ProjectSettings.get_setting("application/config/version","")).trim_suffix(".0"))
 
@@ -3820,6 +3829,7 @@ func on_world_balance(phase:String)->void:
 	voice_next=elapsed+5
 
 func open_network(back: String="settings") -> void:
+	if age_test_mode: return
 	if not parent_unlocked or consent_scope not in ["","network"]:
 		network_return=back
 		open_parents_gate("network")
@@ -4145,35 +4155,58 @@ func growth_hint() -> String:
 	return "Próxima fase: "+pet.format_age(pet.growth_remaining(),true)+"  ›"
 
 func open_growth() -> void:
+	age_test_notice=""
 	screen="growth"
 	redraw()
 
+func select_test_age(stage_index:int)->bool:
+	# This capability does not exist in the normal Android export. Only
+	# chronological age changes; inventory, genetics, needs and bonds stay intact.
+	if not age_test_mode or screen!="growth" or not pet.born or stage_index<0 or stage_index>=Pet.GROWTH_THRESHOLDS.size() or not pet.pending_legacy.is_empty() or not pet.pending_loss.is_empty():
+		return false
+	var previous:float=pet.growth_seconds
+	pet.growth_seconds=float(Pet.GROWTH_THRESHOLDS[stage_index])
+	if not pet.save():
+		pet.growth_seconds=previous
+		pet.sync_current()
+		age_test_notice="Não foi possível salvar. Tente novamente."
+		redraw()
+		return false
+	growth_announcement=""
+	home()
+	return true
+
 func draw_growth() -> void:
-	brand("CRESCIMENTO DO FELIDRACO")
+	brand("TESTE DE IDADE · OFFLINE" if age_test_mode else "CRESCIMENTO DO FELIDRACO")
 	label(Rect2(25,151,430,40),pet.pet_name+" está crescendo",26,CREAM,DISPLAY_FONT,HORIZONTAL_ALIGNMENT_CENTER)
 	label(Rect2(25,194,430,28),str(pet.profile().trait)+" • Vínculo "+str(floori(pet.bond))+"% • "+pet.format_age(pet.growth_seconds),16,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var current:int=pet.growth_stage()
 	for i in range(Pet.GROWTH_STAGES.size()):
 		var y:=239+i*102
 		var highlight:=i==current
-		var unlocked:=i<=current
+		var unlocked:=age_test_mode or i<=current
 		var col:=TEAL if highlight else GOLD if unlocked else MUTED
 		panel(Rect2(28,y,424,94),PANEL if highlight else PANEL_DARK,15,col if highlight else Color("#426069"))
 		var mini=make_art(Rect2(38,y+4,81,82),pet.species,"pet_icon")
 		mini.stage=i
-		label(Rect2(130,y+7,307,29),Pet.GROWTH_STAGES[i],20,CREAM if unlocked else MUTED,BOLD)
-		var line:String="Fase atual • "+str(pet.milestones()[i]) if highlight else "Concluída • "+str(pet.milestones()[i]) if unlocked else "A partir de "+str(pet.milestones()[i])
+		label(Rect2(130,y+7,208 if age_test_mode else 307,29),Pet.GROWTH_STAGES[i],20,CREAM if unlocked else MUTED,BOLD)
+		if age_test_mode:
+			var pick:=button(Rect2(342,y+6,96,46),"Testar",func(): select_test_age(i),TEAL if highlight else GOLD,BG,15,9)
+			pick.accessibility_name="Testar idade: "+Pet.GROWTH_STAGES[i]
+		var line:String="Fase atual • "+str(pet.milestones()[i]) if highlight else str(pet.milestones()[i]) if age_test_mode else "Concluída • "+str(pet.milestones()[i]) if unlocked else "A partir de "+str(pet.milestones()[i])
 		label(Rect2(130,y+34,304,21),line,13,col,BOLD)
 		label(Rect2(130,y+55,304,18),Personality.stage_hint(pet.species,i),12,MUTED)
 		panel(Rect2(130,y+78,294,7),Color("#34535b"),4)
 		var amount:float=1.0 if i<current else pet.growth_progress() if highlight else 0.0
 		if amount>0: panel(Rect2(130,y+78,maxf(1,294*amount),7),col,4)
-	if pet.ready_to_depart():
+	if age_test_mode:
+		label(Rect2(25,748,430,36),age_test_notice if not age_test_notice.is_empty() else "Escolha uma idade para voltar à casa e testar.",14,GOLD,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	elif pet.ready_to_depart():
 		button(Rect2(28,750,424,35),"Celebrar a jornada (opcional)  ›",ask_departure,GOLD,BG,14,9)
 	else:
 		label(Rect2(25,752,430,28),"Às 100h você pode celebrar uma nova jornada.",14,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,792,424,57),"Voltar para casa",home,TEAL,BG,19)
-	footer("O tempo de crescimento pausa fora do jogo.")
+	footer("Idade fixa até a próxima escolha • Dados de teste" if age_test_mode else "O tempo de crescimento pausa fora do jogo.")
 
 func open_collection() -> void:
 	var old_memories:int=pet.legacy.size()
@@ -5701,7 +5734,8 @@ func draw_trials_detail()->void:
 	label(Rect2(34,663,412,27),"Três fases: perigos aumentam para todos.",13,MUTED,BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	button(Rect2(28,700,424,68),"Campanha · 5 etapas",open_trials_campaign,GOLD,BG,22)
 	button(Rect2(28,783,207,65),"Jogar livre",start_trial_solo,TEAL,BG,19)
-	button(Rect2(245,783,207,65),"Online",open_trial_room,PANEL,CREAM,19)
+	var online_button:=button(Rect2(245,783,207,65),"Offline (teste)" if age_test_mode else "Online",open_trial_room,PANEL,CREAM,19)
+	online_button.disabled=age_test_mode
 func trial_can_play()->bool:
 	if not pet.born:return false
 	pet.advance(now())
@@ -5714,6 +5748,7 @@ func start_trial_solo()->void:
 	trial_online=false;trial_local_id=0;trial_result={};trial_reward=0;trial_session+=1
 	screen="trials_game";redraw()
 func open_trial_room()->void:
+	if age_test_mode: return
 	trial_mission=0
 	if not trial_can_play():return
 	trial_client.close_room();trial_notice="";screen="trials_room";redraw()
